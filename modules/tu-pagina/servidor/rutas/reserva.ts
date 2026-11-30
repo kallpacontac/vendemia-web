@@ -21,6 +21,7 @@ import { huellaIp, limitar, log, rpc, servidor } from '@/modules/tu-pagina/servi
 import { paginaDe } from '@/modules/tu-pagina/servidor/pagina';
 import { datosFrescos, DIAS_GOOGLE } from '@/modules/tu-pagina/servidor/escaparate';
 import { crearEvento, ocupadoDe } from '@/modules/agenda-google/servidor/google';
+import { huellaDeReserva } from '@/modules/fideliza/servidor/google';
 import { sumarDias } from '@/modules/tu-pagina/dominio/agenda';
 
 const Cuerpo = z.object({
@@ -38,6 +39,8 @@ const Cuerpo = z.object({
   beneficiario: z.string().max(80).optional(),
   /** Citas: el nombre de la sede elegida (secciones.citas.sedes). */
   sede: z.string().max(60).optional(),
+  /** El token de «entra con Google» para el descuento (tu-pagina 0041), firmado por el servidor. */
+  google: z.string().max(400).optional(),
 });
 
 const responder = (cuerpo: unknown, status = 200) =>
@@ -138,12 +141,17 @@ export async function POST(req: Request) {
     }
     // «20 % si reservas por aquí», una vez por celular (sql/0038). Antes de apartar: el adelanto se
     // calcula sobre el precio ya rebajado. Un fallo no tumba la reserva: queda a precio de carta.
-    let descuento: { pct: number; precio: number; antes: number } | { usado: true } | undefined;
+    let descuento: { pct: number; precio: number; antes: number } | { usado: true } | { sinGoogle: true } | undefined;
     if (datos.tipo === 'cita' && r.codigo && esc.descuentoWeb) {
-      const d = await rpc<{ status: string; pct?: number; precio?: number; precio_antes?: number }>(servidor(), 'cita_srv_descuento_web', { p_slug: c.slug, p_codigo: r.codigo, p_telefono: c.telefono })
+      // 0041: si el negocio pide Google, va la huella del token (comprobado aquí) o nada.
+      const args = esc.descuentoGoogle
+        ? { p_slug: c.slug, p_codigo: r.codigo, p_telefono: c.telefono, p_google: huellaDeReserva(c.google, c.slug) }
+        : { p_slug: c.slug, p_codigo: r.codigo, p_telefono: c.telefono };
+      const d = await rpc<{ status: string; pct?: number; precio?: number; precio_antes?: number }>(servidor(), 'cita_srv_descuento_web', args)
         .catch((e) => { log('tu_pagina_descuento_error', { mensaje: e instanceof Error ? e.message.slice(0, 120) : 'x' }); return null; });
       if (d?.status === 'ok' && d.pct) descuento = { pct: d.pct, precio: Number(d.precio), antes: Number(d.precio_antes) };
       else if (d?.status === 'usado') descuento = { usado: true };
+      else if (d?.status === 'sin_google') descuento = { sinGoogle: true };
     }
     // Apartada: cuánto tiempo tiene para pagar (sql/0024; sin ella, las 24 h de siempre y la
     // página no enseña plazo) y a dónde pagar (sin la 0017 o sin métodos: por WhatsApp).

@@ -47,6 +47,44 @@ import {
 import { CONTRA_ENTREGA, aPagarAntes, avisoAlPedir, metodosAlPedir } from '@/modules/tu-pagina/dominio/cobroPedidos';
 import { montoAdelanto, type Sede } from '@/modules/tu-pagina/dominio/adelantoCitas';
 import { precioConDescuento } from '@/modules/tu-pagina/dominio/promos';
+import { FIDELIZA_URL } from '@/modules/fideliza/dominio/config';
+
+/**
+ * El descuento con Google (tu-pagina 0041, 30-nov-2026). La vuelta de Google trae `#g=<token firmado>`:
+ * se guarda en esta pestaña (sessionStorage, 2 h de validez en el servidor) y se quita de la URL.
+ * El token viaja con la reserva y lo comprueba el servidor; aquí no se lee nada de él.
+ */
+const claveGoogle = (slug: string) => `tp_google:${slug}`;
+function useGoogleDescuento(slug: string, activo: boolean): string {
+  const [token, setToken] = useState('');
+  useEffect(() => {
+    if (!activo) return;
+    try {
+      const m = window.location.hash.match(/(?:^#|&)g=([A-Za-z0-9_.-]+)/);
+      if (m) {
+        sessionStorage.setItem(claveGoogle(slug), m[1]);
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+      }
+      setToken(sessionStorage.getItem(claveGoogle(slug)) ?? '');
+    } catch {
+      /* sin almacenamiento: reserva igual, a precio normal */
+    }
+  }, [slug, activo]);
+  return token;
+}
+
+/** Arriba de la reserva: «Entra con Google para tu −15 %», o que ya entró. */
+function GoogleDescuento({ esc, slug, item, token }: { esc: Datos; slug: string; item: Item; token: string }) {
+  if (!esc.descuentoGoogle || !esc.descuentoWeb) return null;
+  if (token) return <p className="tp-google-desc tp-google-desc--ok" role="status"><Check size={16} aria-hidden="true" /> Entraste con Google: tu −{esc.descuentoWeb} % se aplica al confirmar.</p>;
+  const ir = `${FIDELIZA_URL}/api/fideliza/publico/google?ir=reserva&pagina=${encodeURIComponent(slug)}&servicio=${encodeURIComponent(item.id)}`;
+  return (
+    <div className="tp-google-desc">
+      <span><b>−{esc.descuentoWeb} % en tu primera reserva</b><small>Entra con tu cuenta de Google para aplicarlo. Sin Google puedes reservar igual, a precio normal.</small></span>
+      <a className="tp-boton tp-google-desc__ir" href={ir}>Entrar con Google</a>
+    </div>
+  );
+}
 import PagoConLector, { useLectorActivo } from '@/modules/tu-pagina/publico/PagoConLector';
 import InvitarTarjeta from '@/modules/tu-pagina/publico/InvitarTarjeta';
 
@@ -107,7 +145,7 @@ interface Hecho {
   /** «Antes de tu cita» (secciones.citas.indicaciones): solo en citas. */
   indicaciones?: string[];
   /** «−20 % por reservar aquí» (sql/0038): aplicado, o ya usado antes por ese celular. */
-  descuento?: { pct: number; precio: number; antes: number } | { usado: true };
+  descuento?: { pct: number; precio: number; antes: number } | { usado: true } | { sinGoogle: true };
   /** 26-nov-2026: lo que pidió y cuánto cuesta, a la vista en la pantalla final (no solo en el mensaje). */
   pidio?: { servicio: string; precio: number | null };
 }
@@ -235,7 +273,9 @@ export default function Escaparate({ esc: todo, slug, whatsapp, puedePedir, pued
         )}
         {hecho.descuento && ('precio' in hecho.descuento
           ? <p className="tp-descuento-hecho" role="status">¡Se aplicó tu −{hecho.descuento.pct} % por reservar aquí! Pagas {soles(hecho.descuento.precio)} en vez de {soles(hecho.descuento.antes)}.</p>
-          : <p className="tp-descuento-hecho tp-descuento-hecho--usado" role="status">Tu descuento por reservar aquí ya lo usaste antes: esta cita va a precio normal.</p>)}
+          : 'sinGoogle' in hecho.descuento
+            ? <p className="tp-descuento-hecho tp-descuento-hecho--usado" role="status">El descuento por reservar aquí es entrando con Google: esta cita va a precio normal.</p>
+            : <p className="tp-descuento-hecho tp-descuento-hecho--usado" role="status">Tu descuento por reservar aquí ya lo usaste antes: esta cita va a precio normal.</p>)}
         {hecho.apartada?.plazo && <PlazoApartada plazo={hecho.apartada.plazo} />}
         {hecho.apartada && (
           <ol className="tp-pago" aria-label="Cómo confirmar tu cita">
@@ -697,7 +737,9 @@ export function CamposCliente({ d, errores, alCambiar, extra }: {
   );
 }
 
-function ResumenCita({ item, esc, inicio, profesional, esBarberia, sede = '' }: {
+function ResumenCita({ item, esc, inicio, profesional, esBarberia, sede = '', google = '' }: {
+  /** El token de Google (0041): si el descuento lo pide y no entró, se enseña el precio normal. */
+  google?: string;
   item: Item;
   esc: Datos;
   inicio: string;
@@ -710,7 +752,7 @@ function ResumenCita({ item, esc, inicio, profesional, esBarberia, sede = '' }: 
   const nombreProfesional = esc.agenda.equipo.find((persona) => persona.id === profesional)?.nombre
     ?? (esBarberia ? 'Cualquiera' : 'El primero libre');
   // «−20 % por reservar aquí» (sql/0038): lo que se espera pagar; la base dice al final si aplica.
-  const conDescuento = Boolean(esc.descuentoWeb && item.precio && item.precio > 0);
+  const conDescuento = Boolean(esc.descuentoWeb && item.precio && item.precio > 0 && (!esc.descuentoGoogle || google));
   const precioWeb = conDescuento ? precioConDescuento(item.precio, esc.descuentoWeb!) : item.precio;
   return (
     <section className="tp-reserva-resumen" aria-label="Resumen de tu cita">
@@ -901,6 +943,7 @@ export function useEnviar(ruta: string) {
 
 function Reservar({ item, esc, slug, alTerminar, presentacion, esBarberia = false }: { item: Item; esc: Datos; slug: string; alTerminar: (h: Hecho) => void; presentacion?: 'inline' | 'agenda'; esBarberia?: boolean }) {
   const { cliente, setCliente, recordar } = useCliente();
+  const googleToken = useGoogleDescuento(slug, Boolean(esc.descuentoGoogle));
   const [profesional, setProfesional] = useState<string>('');
   // Con una sola sede no se pregunta; con 2 o más, es obligatoria (sql/0023 la guarda en la cita).
   const sedes = esc.sedes ?? [];
@@ -994,6 +1037,7 @@ function Reservar({ item, esc, slug, alTerminar, presentacion, esBarberia = fals
       nombre: cliente.nombre,
       telefono: cliente.telefono,
       web: '',
+      ...(esc.descuentoGoogle && googleToken ? { google: googleToken } : {}),
     });
     if (j.status === 'ok' && typeof j.codigo === 'string') {
       recordar(cliente);
@@ -1028,6 +1072,7 @@ function Reservar({ item, esc, slug, alTerminar, presentacion, esBarberia = fals
   }
 
   if (presentacion === 'agenda') return <>
+    <GoogleDescuento esc={esc} slug={slug} item={item} token={googleToken} />
     <div className="tp-agenda-widget__calendario">
       <span className="tp-agenda-widget__paso">{esc.pideProfesional ? `2 · ${esBarberia ? 'BARBERO' : 'PROFESIONAL'} Y DÍA` : '2 · DÍA'}</span>
       {eligeSede && <ElegirSede sedes={sedes} valor={sede} alElegir={(x) => { setSede(x); setFallo(''); }} />}
@@ -1046,7 +1091,7 @@ function Reservar({ item, esc, slug, alTerminar, presentacion, esBarberia = fals
       <span className="tp-agenda-widget__paso">4 · TUS DATOS</span>
       <h3>Revisa y separa tu cita</h3>
       <CamposCliente d={cliente} errores={errores} alCambiar={(k, val) => { setCliente((c) => ({ ...c, [k]: val })); setErrores((e) => ({ ...e, [k]: undefined })); }} />
-      <ResumenCita item={item} esc={esc} inicio={inicio} profesional={profesional} esBarberia={esBarberia} sede={sede} />
+      <ResumenCita item={item} esc={esc} inicio={inicio} profesional={profesional} esBarberia={esBarberia} sede={sede} google={googleToken} />
       {fallo && <p className="tp-aviso" role="alert">{fallo}</p>}
       <button type="button" className="tp-boton" disabled={enviando} onClick={() => void confirmar()}>{enviando ? 'Separando…' : 'Separar mi cita'}</button>
       <p className="tp-nota">{notaAntes}</p>
@@ -1056,6 +1101,7 @@ function Reservar({ item, esc, slug, alTerminar, presentacion, esBarberia = fals
 
   return (
     <Detalle item={item}>
+      <GoogleDescuento esc={esc} slug={slug} item={item} token={googleToken} />
       {eligeSede && <ElegirSede sedes={sedes} valor={sede} alElegir={(x) => { setSede(x); setFallo(''); }} />}
       {esc.pideProfesional && <ElegirProfesional equipo={equipoVisible} valor={profesional} alElegir={setProfesional} esBarberia={esBarberia}
         paso={presentacion === 'inline' ? `02 / ${esBarberia ? 'BARBERO' : 'PROFESIONAL'}` : undefined} />}
@@ -1102,7 +1148,7 @@ function Reservar({ item, esc, slug, alTerminar, presentacion, esBarberia = fals
             errores={errores}
             alCambiar={(k, val) => { setCliente((c) => ({ ...c, [k]: val })); setErrores((e) => ({ ...e, [k]: undefined })); }}
           />
-          <ResumenCita item={item} esc={esc} inicio={inicio} profesional={profesional} esBarberia={esBarberia} sede={sede} />
+          <ResumenCita item={item} esc={esc} inicio={inicio} profesional={profesional} esBarberia={esBarberia} sede={sede} google={googleToken} />
           {fallo && <p className="tp-aviso" role="alert">{fallo}</p>}
           <button type="button" className="tp-boton" disabled={enviando} onClick={() => void confirmar()}>
             {enviando ? 'Separando…' : 'Separar mi cita'}

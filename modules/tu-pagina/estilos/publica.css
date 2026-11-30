@@ -1735,3 +1735,11 @@ button.tp-canchas__casilla { cursor: pointer; }
 @keyframes tp-popup-fondo { from { opacity: 0; } }
 @keyframes tp-popup-entra { from { opacity: 0; transform: translateY(16px) scale(.96); } }
 @media (prefers-reduced-motion: reduce) { .tp-popup, .tp-popup__caja { animation: none; } }
+
+/* Descuento con Google (tu-pagina 0041). */
+.tp-google-desc{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 14px;padding:12px 14px;border-radius:14px;border:1px solid var(--tp-borde);background:var(--tp-papel);color:inherit;text-align:left}
+.tp-google-desc b{display:block;font-size:15px}
+.tp-google-desc small{display:block;font-size:13px;opacity:.75}
+.tp-google-desc__ir{flex:none;margin:0;white-space:nowrap}
+.tp-google-desc--ok{justify-content:flex-start;gap:8px;font-weight:600;font-size:14px}
+@media (max-width:520px){.tp-google-desc{flex-direction:column;align-items:stretch}}

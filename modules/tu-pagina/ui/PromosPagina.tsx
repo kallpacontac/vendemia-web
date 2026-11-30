@@ -28,8 +28,27 @@ export function DescuentoWebEditor({ valor, alCambiar }: { valor: DescuentoWeb; 
           ))}
         </div>
       </div>
+      {/* 30-nov-2026 (tu-pagina 0041): cómo se comprueba que es su primera vez. */}
+      <div className="tp-panel-campo">
+        <span>¿Cómo comprobamos que es su primera vez?</span>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }} role="radiogroup" aria-label="Cómo se comprueba">
+          <button type="button" role="radio" aria-checked={!valor.google}
+            className={`btn btn-sm ${!valor.google ? 'btn-primary' : 'btn-ghost'}`} onClick={() => alCambiar({ ...valor, google: false })}>
+            Por su celular
+          </button>
+          <button type="button" role="radio" aria-checked={Boolean(valor.google)}
+            className={`btn btn-sm ${valor.google ? 'btn-primary' : 'btn-ghost'}`} onClick={() => alCambiar({ ...valor, google: true })}>
+            Con su cuenta de Google
+          </button>
+        </div>
+        <small className="muted">
+          {valor.google
+            ? 'Más seguro: entra con Google antes de reservar y el descuento es uno por cuenta (y por celular). Cambiar de número no sirve. Sin Google reserva igual, a precio normal.'
+            : 'Lo más simple: uno por celular. Alguien podría repetirlo reservando con otro número.'}
+        </small>
+      </div>
       <small className="muted">
-        Solo en citas reservadas desde tu página, una vez por cliente (por su celular). Un corte de S/ 35 queda en
+        Solo en citas reservadas desde tu página, una vez por cliente. Un corte de S/ 35 queda en
         {' '}S/ {precioConDescuento(35, pct).toFixed(2).replace('.', ',')}. La Caja ya propone el precio rebajado y el adelanto se calcula sobre él.
         Si la cita se cancela o no la paga, el cliente puede usarlo otra vez.
       </small>

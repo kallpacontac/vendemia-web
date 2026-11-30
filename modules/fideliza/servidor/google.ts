@@ -15,7 +15,7 @@
  *     que añadir el URI de redirección `${FIDELIZA_URL}/api/fideliza/publico/google`.
  */
 import 'server-only';
-import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { FIDELIZA_URL } from '@/modules/fideliza/dominio/config';
 
 export function configGoogleTarjeta() {
@@ -30,11 +30,13 @@ const DURA_MS = 10 * 60_000;
 
 /** Lo que se recuerda entre la ida y la vuelta. `t`: enlace de la tarjeta (guardar); `s`: negocio (recuperar). */
 export interface Ida {
-  m: 'guardar' | 'recuperar' | 'entrar';
+  m: 'guardar' | 'recuperar' | 'entrar' | 'reserva';
   t?: string;
   s?: string;
   d?: string;
   de?: string;
+  /** reserva: el servicio que estaba mirando, para volver a él. */
+  v?: string;
   nonce?: string;
   n: string; // el «state» que viaja a Google
   e: number; // caduca (ms)
@@ -42,8 +44,8 @@ export interface Ida {
 
 const clave = () => createHash('sha256').update(`vendemia:fz-google:${configGoogleTarjeta().secreto}`).digest();
 
-export function nuevaIda(m: Ida['m'], datos: Pick<Ida, 't' | 's' | 'd' | 'de'>): Ida {
-  return { m, ...datos, ...(m === 'entrar' ? { nonce: randomBytes(18).toString('base64url') } : {}), n: randomBytes(18).toString('base64url'), e: Date.now() + DURA_MS };
+export function nuevaIda(m: Ida['m'], datos: Pick<Ida, 't' | 's' | 'd' | 'de' | 'v'>): Ida {
+  return { m, ...datos, ...(m === 'entrar' || m === 'reserva' ? { nonce: randomBytes(18).toString('base64url') } : {}), n: randomBytes(18).toString('base64url'), e: Date.now() + DURA_MS };
 }
 
 export function cookieDe(ida: Ida): string {
@@ -121,3 +123,33 @@ export async function huellaDeCodigo(codigo: string, nonce?: string): Promise<st
 
 /** sha256 con prefijo del identificador de Google: lo único que se guarda (sql/0028). */
 export const huella = (sub: string) => createHash('sha256').update(`vendemia:fideliza:google:${sub}`).digest('hex');
+
+/*
+ * ── El descuento de la reserva, comprobado con Google (tu-pagina 0041, 30-nov-2026) ─────────────
+ * La vuelta de Google es siempre esta ruta (fideliza), pero la reserva vive en la agenda (otro
+ * dominio). Se devuelve a la página un token FIRMADO con la huella y el negocio, válido 2 h; el
+ * servidor de la reserva lo comprueba antes de pasar la huella a Postgres. Nada de Google viaja.
+ */
+const claveReserva = () => createHash('sha256').update(`vendemia:reserva-google:${configGoogleTarjeta().secreto}`).digest();
+const DURA_RESERVA_MS = 2 * 60 * 60_000;
+
+export function firmarReserva(huellaGoogle: string, slug: string): string {
+  const datos = Buffer.from(JSON.stringify({ h: huellaGoogle, s: slug, e: Date.now() + DURA_RESERVA_MS })).toString('base64url');
+  return `${datos}.${createHmac('sha256', claveReserva()).update(datos).digest('base64url')}`;
+}
+
+/** La huella del token, si la firma vale, es de ESTE negocio y no caducó. */
+export function huellaDeReserva(token: string | null | undefined, slug: string): string | null {
+  if (!token || token.length > 400 || !configGoogleTarjeta().listo) return null;
+  const [datos, firma] = token.split('.');
+  if (!datos || !firma) return null;
+  const esperada = Buffer.from(createHmac('sha256', claveReserva()).update(datos).digest('base64url'));
+  const dada = Buffer.from(firma);
+  if (esperada.length !== dada.length || !timingSafeEqual(esperada, dada)) return null;
+  try {
+    const d = JSON.parse(Buffer.from(datos, 'base64url').toString('utf8')) as { h?: string; s?: string; e?: number };
+    return d.s === slug.toLowerCase() && Number(d.e) > Date.now() && /^[0-9a-f]{64}$/.test(d.h ?? '') ? d.h! : null;
+  } catch {
+    return null;
+  }
+}

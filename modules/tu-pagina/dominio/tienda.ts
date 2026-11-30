@@ -26,7 +26,7 @@ import { sumarMin, type DatosAgenda } from '@/modules/tu-pagina/dominio/agenda';
 import { fechaCorta, telefonoBonito, telefonoNormal } from '@/modules/tu-pagina/dominio/envio';
 import { normalizarCobro, type CobroPedidos } from '@/modules/tu-pagina/dominio/cobroPedidos';
 import { indicacionesDe, porcentajeAdelanto, sedesDe, whatsappCitasDe, type Sede } from '@/modules/tu-pagina/dominio/adelantoCitas';
-import { pctDescuentoWeb } from '@/modules/tu-pagina/dominio/promos';
+import { pctDescuentoWeb, descuentoConGoogle } from '@/modules/tu-pagina/dominio/promos';
 import { categoriasOcultasDe, claveCategoria, type AparienciaPagina } from '@/modules/tu-pagina/dominio/apariencia';
 
 /* ── Lo que llega de la base ─────────────────────────────────────────────── */
@@ -187,6 +187,8 @@ export interface Escaparate {
   adelantoCitas?: number;
   /** % de descuento en la primera cita reservada por la página (dominio/promos.ts). 0 = nada. */
   descuentoWeb?: number;
+  /** El descuento pide entrar con Google (tu-pagina 0041). */
+  descuentoGoogle?: boolean;
   /** «Antes de tu cita»: tolerancia, sede… (secciones.citas.indicaciones). */
   indicacionesCitas?: string[];
   /** «Comunícate con nosotros» tras reservar (secciones.citas.whatsapp). Sin él, el de la página. */
@@ -334,6 +336,7 @@ export function armarEscaparate(c: DatosCrudos, como?: ComoSeOfrece | null): Esc
     cobro: normalizarCobro(como?.cobroPedidos),
     adelantoCitas: porcentajeAdelanto(como?.citas),
     descuentoWeb: pctDescuentoWeb(como?.descuentoWeb),
+    descuentoGoogle: descuentoConGoogle(como?.descuentoWeb),
     indicacionesCitas: indicacionesDe(como?.citas),
     whatsappCitas: whatsappCitasDe(como?.citas) || undefined,
     sedes: sedesDe(como?.citas),

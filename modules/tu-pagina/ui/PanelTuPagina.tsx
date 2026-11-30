@@ -348,7 +348,7 @@ function MiPagina({ companyId, nombre, pagina, agendaNube, alGuardar }: {
             fideliza: { ...tarjeta, activo: Boolean(tarjeta.activo && tarjeta.slug), slug: tarjeta.slug ?? '' },
             // Guardar reemplaza la clave entera: se mandan sus sedes, indicaciones y plazo tal cual.
             ...(citasCfg || listaIndicaciones.length || numeroCitas ? { citas: { ...citasCfg, validacion: validacionCitas, indicaciones: listaIndicaciones, whatsapp: numeroCitas } } : {}),
-            descuentoWeb: { activo: Boolean(reservar && descuentoWeb.activo), pct: descuentoWeb.pct ?? 20 },
+            descuentoWeb: { activo: Boolean(reservar && descuentoWeb.activo), pct: descuentoWeb.pct ?? 20, google: descuentoWeb.google === true },
             popup: { ...popup, activo: Boolean(popup.activo && (popup.titulo?.trim() || popup.texto?.trim())), titulo: popup.titulo?.trim() ?? '', texto: popup.texto?.trim() ?? '' },
           },
           distritos: distritos.split(/[,\n]/).map((d) => d.trim()).filter(Boolean),

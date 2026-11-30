@@ -13,13 +13,15 @@ import { z } from 'zod';
 import { pagina, type Negocio } from '@/modules/fideliza/servidor/html';
 import { cuerpo as leerCuerpo, fallo, huellaIp, limitar, log, NO_CACHE, ok } from '@/modules/fideliza/servidor/http';
 import { rpc, servidor } from '@/modules/fideliza/servidor/supabase';
-import { borrarCookie, configGoogleTarjeta, cookieDe, huellaDeCodigo, leerIda, nuevaIda, urlAutorizar } from '@/modules/fideliza/servidor/google';
+import { borrarCookie, configGoogleTarjeta, cookieDe, firmarReserva, huellaDeCodigo, leerIda, nuevaIda, urlAutorizar } from '@/modules/fideliza/servidor/google';
+import { AGENDA_URL } from '@/modules/tu-pagina/dominio/config';
 import { registroDe } from '@/modules/fideliza/dominio/registro';
 
 const SLUG = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
 const TOKEN = /^[A-Za-z0-9_-]{30,64}$/;
 const PLACA = /^[A-Za-z0-9_-]{22,64}$/;
 const INVITACION = /^[A-HJKMNP-Z2-9]{6}$/;
+const SERVICIO = /^[A-Za-z0-9_-]{1,64}$/;
 
 const Guardar = z.object({ accion: z.literal('guardar'), token: z.string().regex(TOKEN) });
 
@@ -97,9 +99,32 @@ export async function GET(req: Request) {
     }
   }
 
+  // 30-nov-2026 (tu-pagina 0041): el descuento de la reserva con Google. Vuelve a la agenda.
+  if (q.get('ir') === 'reserva') {
+    const slug = (q.get('pagina') ?? '').toLowerCase();
+    if (!SLUG.test(slug)) return aviso('Ese enlace no es válido.', 404);
+    const servicio = q.get('servicio') ?? '';
+    const ida = nuevaIda('reserva', { s: slug, v: SERVICIO.test(servicio) ? servicio : undefined });
+    return ir(urlAutorizar(ida.n, ida.nonce), cookieDe(ida));
+  }
+
   // La vuelta de Google.
   const ida = leerIda(req.headers.get('cookie'), q.get('state'));
   if (!ida) return aviso('Se cortó la conexión con Google.');
+  if (ida.m === 'reserva') {
+    if (!ida.s || !SLUG.test(ida.s) || !ida.nonce) return aviso('Ese enlace no es válido.');
+    const base = `${AGENDA_URL}/${ida.s}/reservar?${ida.v ? `servicio=${encodeURIComponent(ida.v)}&` : ''}`;
+    const codigo = q.get('code');
+    if (q.get('error') || !codigo) return ir(`${base}google=cancelado`, borrarCookie(), 303);
+    try {
+      const h = await huellaDeCodigo(codigo, ida.nonce);
+      // En el «#»: no llega a ningún servidor ni a los registros; la página lo guarda y lo quita.
+      return ir(`${base}google=ok#g=${firmarReserva(h, ida.s)}`, borrarCookie(), 303);
+    } catch (e) {
+      log('google_vuelta_error', { modo: ida.m, mensaje: e instanceof Error ? e.message.slice(0, 120) : 'x' });
+      return ir(`${base}google=error`, borrarCookie(), 303);
+    }
+  }
   if (ida.m === 'entrar') {
     if (!ida.s || !SLUG.test(ida.s) || !ida.nonce) return aviso('Ese enlace no es válido.');
     const codigo = q.get('code');

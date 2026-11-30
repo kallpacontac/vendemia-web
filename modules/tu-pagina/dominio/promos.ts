@@ -12,7 +12,13 @@ export interface DescuentoWeb {
   activo?: boolean;
   /** 1–90. */
   pct?: number;
+  /** tu-pagina 0041: true = solo con su cuenta de Google (uno por cuenta y por celular). */
+  google?: boolean;
 }
+
+/** ¿El descuento pide entrar con Google? Solo si además está vigente. */
+export const descuentoConGoogle = (cfg: unknown): boolean =>
+  pctDescuentoWeb(cfg) > 0 && (cfg as DescuentoWeb | null | undefined)?.google === true;
 
 export interface PopupPagina {
   activo?: boolean;
