@@ -44,10 +44,12 @@ import { REGISTRO_ACTUAL, type ModoRegistro, type Registro } from '@/modules/fid
 
 /** Espera entre un sello y el siguiente a la misma persona (cooldown_hours, sql/0015: máx. 7 días). */
 const ESPERAS = [0, 1, 2, 3, 5, 7];
+// 30-nov-2026 (Alvaro: «simplifícalo, aterrízalo para un dueño de negocio»): qué se le pide al
+// cliente y qué gana el negocio con cada opción, en palabras de mostrador.
 const METODOS_REGISTRO: { id: ModoRegistro; titulo: string; ayuda: string }[] = [
-  { id: 'nombre-celular', titulo: 'Nombre y celular', ayuda: 'El cliente llena ambos campos. En caja lo pueden buscar por celular.' },
-  { id: 'google-perfil', titulo: 'Google y perfil opcional', ayuda: 'Crea su tarjeta con Google y puede completar sus datos después.' },
-  { id: 'solo-google', titulo: 'Solo Google', ayuda: 'Entra con Google y muestra el QR de su tarjeta en caja.' },
+  { id: 'nombre-celular', titulo: 'Con su nombre y celular', ayuda: 'Lo más rápido. En caja lo encuentras escribiendo su celular.' },
+  { id: 'google-perfil', titulo: 'Con su cuenta de Google', ayuda: 'Más seguro: nadie saca tarjeta con un número ajeno. Después puede dejarte su nombre y celular.' },
+  { id: 'solo-google', titulo: 'Solo con Google, sin pedir datos', ayuda: 'Un toque y listo. En caja te muestra su QR; no tendrás su celular.' },
 ];
 
 interface Club {
@@ -183,11 +185,14 @@ function EditorClub({ contexto }: { contexto: ReturnType<typeof useFideliza> }) 
 
   if (otroTipo) {
     return (
-      <div className={conBarra ? 'cfg-wrap--barra' : undefined} style={{ maxWidth: 560 }}>
-        {/* 30-nov-2026: el botón quedaba pegado al texto. */}
-        <div className="card" style={{ display: 'grid', gap: 12, justifyItems: 'start' }}>
-          <b>Tu programa es de {reglaActual === 'points' ? 'puntos por gasto' : 'visitas'}</b>
-          <Link className="btn btn-ghost" href="/panel/fideliza/programa">Editar el programa</Link>
+      <div className={conBarra ? 'cfg-wrap--barra' : undefined} style={{ maxWidth: 760 }}>
+        {/* 30-nov-2026: la misma barra que el programa (Programa.tsx), no una tarjeta suelta. */}
+        <div className="fz-panel-aviso fz-panel-aviso--info" style={{ marginBottom: 16 }}>
+          <span style={{ flex: 1 }}>
+            <b>{c.nombre || 'Tu club'}</b> · programa de {reglaActual === 'points' ? 'puntos por gasto' : 'visitas'}
+            <small className="muted" style={{ display: 'block' }}>Cuántas {reglaActual === 'points' ? 'compras' : 'visitas'} y qué premio, en sus reglas.</small>
+          </span>
+          <Link className="btn btn-ghost btn-sm" href="/panel/fideliza/programa">Cambiar reglas</Link>
         </div>
         {opcionesRegistro}
         {datos?.alta && <VistaRegistro registro={c.registro} negocio={c.negocio} logo={c.logo} color={c.color} club={c.nombre} />}
@@ -612,37 +617,44 @@ function EditorClub({ contexto }: { contexto: ReturnType<typeof useFideliza> }) 
 function OpcionesRegistro({ registro, google, editable, alCambiar }: {
   registro: Registro; google: boolean; editable: boolean; alCambiar: (r: Registro) => void;
 }) {
+  /** Lo que se puede afinar dentro de la opción elegida: casillas chicas, sin otra tarjeta. */
+  const casilla = (texto: string, on: boolean, cambiar: () => void) => (
+    <label className="fz-registro__extra">
+      <input type="checkbox" checked={on} disabled={!editable} onChange={cambiar} />
+      <span>{texto}</span>
+    </label>
+  );
   return (
-    <section className="card fz-club__sec">
-      <h3 className="fz-club__paso">Registro de clientes</h3>
-      <fieldset className="fz-club__registro">
-        <legend className="field-label">Cómo se crea la tarjeta</legend>
-        {METODOS_REGISTRO.map((metodo) => (
-          <label key={metodo.id}>
-            <input type="radio" name="fz-modo-registro" checked={registro.modo === metodo.id}
-              disabled={!editable || (!google && metodo.id !== 'nombre-celular')}
-              onChange={() => alCambiar({ ...registro, modo: metodo.id, correo: metodo.id === 'nombre-celular' ? false : registro.correo })} />
-            <span><b>{metodo.titulo}</b><small className="fz-def">{metodo.ayuda}</small></span>
-          </label>
-        ))}
-      </fieldset>
-      {!google && <small className="fz-def">El acceso con Google se puede elegir cuando esté configurado.</small>}
-      {registro.modo === 'google-perfil' && (
-        <ul className="fz-club__opciones">
-          <Opcion nombre="Nombre" ayuda="El cliente puede añadirlo desde su tarjeta." on={registro.nombre} editable={editable}
-            alternar={() => alCambiar({ ...registro, nombre: !registro.nombre })} />
-          <Opcion nombre="Celular" ayuda="El cliente puede añadirlo para que lo encuentren en caja." on={registro.celular} editable={editable}
-            alternar={() => alCambiar({ ...registro, celular: !registro.celular })} />
-        </ul>
-      )}
-      {registro.modo === 'nombre-celular' && (
-        <ul className="fz-club__opciones">
-          <Opcion nombre="Ofrecer correo opcional" ayuda="El cliente decide si deja su correo." on={registro.correo} editable={editable}
-            alternar={() => alCambiar({ ...registro, correo: !registro.correo })} />
-        </ul>
-      )}
-      <small className="fz-def">Tu elección se aplica a las tarjetas nuevas.</small>
-    </section>
+    <div className="card" style={{ marginBottom: 16 }}>
+      <b>¿Cómo sacan su tarjeta tus clientes?</b>
+      <p className="fz-def" style={{ marginTop: 4 }}>Elige qué les pides. Solo cambia para las tarjetas nuevas: las que ya existen siguen igual.</p>
+      <ul className="fz-lista fz-registro" style={{ marginTop: 8 }} role="radiogroup" aria-label="Cómo sacan su tarjeta">
+        {METODOS_REGISTRO.map((metodo) => {
+          const sinGoogle = !google && metodo.id !== 'nombre-celular';
+          const elegido = registro.modo === metodo.id;
+          return (
+            <li key={metodo.id} className={elegido ? 'fz-registro--on' : undefined}>
+              <label className="fz-registro__op">
+                <input type="radio" name="fz-modo-registro" checked={elegido} disabled={!editable || sinGoogle}
+                  onChange={() => alCambiar({ ...registro, modo: metodo.id, correo: metodo.id === 'nombre-celular' ? false : registro.correo })} />
+                <span>
+                  <b>{metodo.titulo}</b>
+                  <span className="muted">{sinGoogle ? 'Disponible cuando Vendemia active el acceso con Google.' : metodo.ayuda}</span>
+                </span>
+              </label>
+              {elegido && metodo.id === 'nombre-celular' && casilla('Pedir también su correo (el cliente puede dejarlo vacío)', registro.correo,
+                () => alCambiar({ ...registro, correo: !registro.correo }))}
+              {elegido && metodo.id === 'google-perfil' && (
+                <div className="fz-registro__extras">
+                  {casilla('Ofrecerle dejar su nombre', registro.nombre, () => alCambiar({ ...registro, nombre: !registro.nombre }))}
+                  {casilla('Ofrecerle dejar su celular', registro.celular, () => alCambiar({ ...registro, celular: !registro.celular }))}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 

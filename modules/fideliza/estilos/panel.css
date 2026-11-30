@@ -669,3 +669,13 @@ fieldset.fz-club__registro small{display:block}
 .fz-amigo__reglas li{margin:3px 0}
 /* Promociones: «Trae a un amigo» como fila; su formulario se despliega dentro, sin márgenes extra. */
 .fz-avisos__fila .fz-amigo__cuerpo{padding:12px 0 2px;border-top:1px dashed var(--line);margin-top:4px}
+
+/* Registro de clientes (30-nov-2026): filas como «Líneas de la tarjeta», no recuadros grandes. */
+.fz-registro li{display:block;padding:12px 0}
+.fz-registro__op{display:flex;align-items:flex-start;gap:10px;cursor:pointer}
+.fz-registro__op input{margin-top:3px;flex:none}
+.fz-registro__op>span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.fz-registro__op .muted{font-size:13px}
+.fz-registro__extras{display:grid;gap:6px}
+.fz-registro__extra{display:flex;align-items:center;gap:8px;margin:8px 0 0 26px;font-size:13px;color:var(--ink-soft);cursor:pointer}
+.fz-registro--on .fz-registro__op b{color:var(--ink)}
