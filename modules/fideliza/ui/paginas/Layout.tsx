@@ -15,21 +15,25 @@ import Topbar from '@/components/panel/Topbar';
 import { ProveedorFideliza, useFideliza } from '@/modules/fideliza/ui/Contexto';
 import { Cargando, Fallo, SinConexion, SinPermiso } from '@/modules/fideliza/ui/Estados';
 import NavSecciones from '@/modules/fideliza/ui/NavSecciones';
-import { seccionesDe } from '@/modules/fideliza/ui/secciones';
+import { ayudaDe, seccionesDe } from '@/modules/fideliza/ui/secciones';
 import '@/modules/fideliza/estilos/panel.css';
 
 function Marco({ children }: { children: React.ReactNode }) {
   const ruta = usePathname();
   const { rol, puede, cargando, error, recargar, companyId, modo } = useFideliza();
+  const secciones = seccionesDe(modo, (permiso) => !rol || puede(permiso));
+  // 30-nov-2026 (Alvaro: «que se entienda para qué es cada punto»): bajo el título, para qué sirve
+  // la pantalla abierta, en una línea. Sin ella, la descripción general de antes.
+  const ayuda = ayudaDe(secciones, ruta);
 
   return (
     <main className="main main--fideliza">
       <div className="wrap">
         <Topbar
           titulo="Fideliza"
-          sub={modo === 'fidelizacion' ? 'Tu página, tarjeta de puntos, placas NFC/QR y Google Wallet' : 'Tu página de enlaces y tus placas NFC/QR'}
+          sub={ayuda ?? (modo === 'fidelizacion' ? 'Tu página, tarjeta de puntos, placas NFC/QR y Google Wallet' : 'Tu página de enlaces y tus placas NFC/QR')}
         />
-        <NavSecciones secciones={seccionesDe(modo, (permiso) => !rol || puede(permiso))} ruta={ruta} />
+        <NavSecciones secciones={secciones} ruta={ruta} />
         <SinConexion />
         {!companyId || (cargando && !rol) ? (
           <Cargando texto="Cargando Fideliza…" />
