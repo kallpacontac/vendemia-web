@@ -625,7 +625,7 @@ test('secciones: pocas arriba, ninguna página perdida y a cada quien lo suyo', 
 
   // 20-nov-2026 (maqueta aprobada): 5 pestañas y el engranaje.
   const dueno = secciones.seccionesDe('fidelizacion', todo);
-  assert.deepEqual(nombres(dueno), ['Inicio', 'Caja', 'Clientes', 'Avisos', 'Mi club', 'Ajustes']);
+  assert.deepEqual(nombres(dueno), ['Inicio', 'Caja', 'Clientes', 'Promociones', 'Mi club', 'Ajustes']);
   // Las direcciones no cambian: hay placas impresas y enlaces que llevan a ellas. El asistente
   // (/programa) ya no tiene pestaña, pero sigue abriendo «Mi club» («Opciones avanzadas»).
   const rutas = dueno.flatMap((s) => [...s.paginas.map((p) => p.href), ...(s.tambien ?? [])].map((h) => h.replace('/panel/fideliza', ''))).sort();
@@ -650,7 +650,7 @@ test('secciones: pocas arriba, ninguna página perdida y a cada quien lo suyo', 
   assert.equal(abierta('/panel/fideliza'), 'Inicio');
   assert.equal(abierta('/panel/fideliza/numeros'), 'Inicio');
   assert.equal(abierta('/panel/fideliza/clientes/abc'), 'Clientes');
-  assert.equal(abierta('/panel/fideliza/campanas'), 'Avisos');
+  assert.equal(abierta('/panel/fideliza/campanas'), 'Promociones');
   assert.equal(abierta('/panel/fideliza/club'), 'Mi club');
   assert.equal(abierta('/panel/fideliza/programa'), 'Mi club');
   assert.equal(abierta('/panel/fideliza/placas/abc'), 'Mi club');
