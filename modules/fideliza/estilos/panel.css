@@ -679,3 +679,34 @@ fieldset.fz-club__registro small{display:block}
 .fz-registro__extras{display:grid;gap:6px}
 .fz-registro__extra{display:flex;align-items:center;gap:8px;margin:8px 0 0 26px;font-size:13px;color:var(--ink-soft);cursor:pointer}
 .fz-registro--on .fz-registro__op b{color:var(--ink)}
+
+/* Sello NFC (sql/0031, 30-nov-2026): el fotocheck del profe, en QR y placas. */
+.fz-sellos{margin-bottom:18px;display:grid;gap:12px}
+.fz-sellos__cab{display:flex;gap:14px;align-items:flex-start}
+.fz-sellos__cab h2{font-size:17px;margin:2px 0 4px}
+.fz-sellos__cab p{color:var(--ink-soft);font-size:13.5px;line-height:1.5;margin:0;max-width:64ch}
+.fz-sellos__lista{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.fz-sellos__fila{border:1px solid #e8e8e3;border-radius:16px;background:#fff}
+.fz-sellos__fila--off .fz-sellos__abrir b,.fz-sellos__fila--off .fz-sellos__abrir small{opacity:.6}
+.fz-sellos__fila-cab{display:flex;align-items:center;gap:12px;padding:12px 14px}
+.fz-sellos__fila-cab .toggle{border:0;padding:0;flex:none}
+.fz-sellos__abrir{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;text-align:left;background:none;border:0;padding:0;cursor:pointer;color:inherit;font:inherit}
+.fz-sellos__abrir b{font-size:14.5px}
+.fz-sellos__abrir small{grid-column:1;color:#6b6c66;font-size:12.5px;margin-top:2px}
+.fz-sellos__abrir svg{grid-column:2;grid-row:1/span 2;align-self:center;color:#8a8b84;transition:transform .2s}
+.fz-sellos__fila--abierta .fz-sellos__abrir svg{transform:rotate(180deg)}
+.fz-sellos__cuerpo{display:grid;grid-template-columns:minmax(0,1fr) 180px;gap:16px 20px;padding:4px 14px 16px;border-top:1px solid #eeefeb}
+.fz-sellos__enlace{padding-top:12px;min-width:0}
+.fz-sellos__url{display:flex;align-items:center;gap:8px;background:#f6f6f3;border-radius:12px;padding:8px 8px 8px 12px}
+.fz-sellos__url code{flex:1;min-width:0;overflow-wrap:anywhere;font-size:12.5px;color:#20211d}
+.fz-sellos__pasos{margin:8px 0 0;padding-left:20px;display:grid;gap:6px;font-size:13px;line-height:1.45;color:#3c3d37}
+.fz-sellos__qr{padding-top:12px;display:grid;justify-items:center;gap:6px;text-align:center}
+.fz-sellos__qr small{color:#6b6c66;font-size:11.5px;line-height:1.4}
+.fz-sellos__campos{grid-column:1/-1;border-top:1px solid #eeefeb;padding-top:14px}
+.fz-sellos__horas{display:grid;grid-template-columns:repeat(2,minmax(0,140px));gap:12px}
+.fz-sellos__peligro{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:14px;font-size:12.5px}
+.fz-sellos__peligro .nc-link{display:inline-flex;align-items:center;gap:5px;font-size:12.5px}
+.fz-sellos__confirmar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;color:#4a4b45}
+.fz-sellos__borrar{background:#c0392b;border-color:#c0392b;color:#fff}
+.fz-sellos__nuevo{justify-self:start}
+@media(max-width:640px){.fz-sellos__cuerpo{grid-template-columns:minmax(0,1fr)}.fz-sellos__qr{border-top:1px solid #eeefeb}}

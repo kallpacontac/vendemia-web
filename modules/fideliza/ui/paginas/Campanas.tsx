@@ -36,6 +36,7 @@ import { Check, ExternalLink, Pencil, Send, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
 import { pctDescuentoWeb } from '@/modules/tu-pagina/dominio/promos';
 import TraeUnAmigo from '@/modules/fideliza/ui/TraeUnAmigo';
+import Constancia from '@/modules/fideliza/ui/Constancia';
 import '@/components/panel/resumen-negocio.css';
 import { useFideliza } from '@/modules/fideliza/ui/Contexto';
 import { Cargando, Fallo } from '@/modules/fideliza/ui/Estados';
@@ -82,7 +83,11 @@ export default function Campanas() {
     } catch {
       descuentoWeb = null;
     }
-    return { campanas, config, m, alcance, club: vivo?.name ?? '', meta: version?.reward_threshold ?? null, premio: version?.reward_description ?? '', descuentoWeb };
+    // 0031: «Cerca de su nivel» solo tiene sentido con niveles del mes (Kallpa).
+    const v = version as { period?: string; tiers?: { at: number; level: string }[] | null } | undefined;
+    const niveles = v?.period === 'month' && Array.isArray(v.tiers) && v.tiers.length > 0;
+    return { campanas, config, m, alcance, club: vivo?.name ?? '', meta: version?.reward_threshold ?? null, premio: version?.reward_description ?? '', descuentoWeb,
+      niveles, primerNivel: niveles ? v!.tiers![0].level : null };
   }, [companyId]);
 
   // Escape cierra la ventana.
@@ -225,6 +230,7 @@ export default function Campanas() {
           <ul className="fz-avisos__lista">
             <Fila nombre="Al sumar un sello" fijo titulo="+1 sello" texto={`Llevas ${ejemplo} de ${meta}. Te faltan ${meta - ejemplo} para ${queGana}.`} pie="Siempre prendido: es lo que hace que vuelvan." />
             <Fila nombre="Al ganar el premio" fijo titulo="¡Ganaste un premio!" texto={`${datos.premio || 'Tu premio'} · Enseña tu tarjeta en ${negocio || 'el local'} para canjearlo.`} pie="El premio y cuántos sellos se cambian en Mi club › Tu tarjeta." />
+            <Constancia editable={editable} niveles={datos.niveles} siguienteNivel={datos.primerNivel} />
 
             {(Object.keys(AVISOS_AUTO) as PlantillaAuto[]).map((t) => {
               const c = campana(t);

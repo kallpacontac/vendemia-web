@@ -79,6 +79,8 @@ export interface Ajustes {
   wallet_use_demo_class: boolean;
   /** sql/0019: el regalo de cumpleaños ('' = sin regalo ni aviso). Puede no venir. */
   cumple_regalo?: string;
+  /** sql/0031: racha semanal y «nivel cerca». Puede no venir. */
+  constancia?: { racha?: boolean; nivel?: boolean; por_semana?: number; dias?: number[] } | null;
 }
 
 export interface Sucursal {

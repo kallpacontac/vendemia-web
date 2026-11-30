@@ -16,6 +16,7 @@ import { useCargar } from '@/components/panel/useCargar';
 import { accion, lecturas, mensaje } from '@/modules/fideliza/cliente/api';
 import { ESTADO_PLACA, fecha } from '@/modules/fideliza/dominio/formato';
 import { esDirecto } from '@/modules/fideliza/dominio/botones';
+import SellosNfc from '@/modules/fideliza/ui/SellosNfc';
 
 function Lista() {
   const { companyId, puede, ajustes } = useFideliza();
@@ -237,6 +238,9 @@ function Lista() {
           </div>
         </div>
       )}
+
+      {/* 0031: el sello NFC que lleva el profe o el cajero. Sin la migración no sale. */}
+      {companyId && <SellosNfc companyId={companyId} editable={puede('devices.manage')} />}
 
       {!datos.placas.length ? (
         <Vacio titulo="Todavía no hay placas">Crea una para imprimir su QR, o añade una placa NFC recibida con su código de activación.</Vacio>

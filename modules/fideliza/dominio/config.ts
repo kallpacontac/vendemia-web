@@ -19,5 +19,7 @@ export const urlPlacaQr = (token: string) => `${FIDELIZA_URL}/t/${token}?o=qr`;
 export const urlNegocio = (slug: string) => `${FIDELIZA_URL}/n/${slug}`;
 export const urlUnirse = (slug: string) => `${FIDELIZA_URL}/n/${slug}/unirse`;
 export const urlTarjeta = (token: string) => `${FIDELIZA_URL}/m/${token}`;
+/** 0031: lo que se graba en el sello NFC (fotocheck del profe) y va en su QR. */
+export const urlSello = (codigo: string) => `${FIDELIZA_URL}/s/${codigo}`;
 
 export const ZONA = 'America/Lima';

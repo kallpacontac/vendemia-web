@@ -88,6 +88,7 @@ export const MENSAJES: Record<string, string> = {
   invalid_line: 'Una línea tiene que colgar del programa principal del negocio.',
   line_has_members: 'Esa línea ya tiene clientes: no se puede mover ni soltar.',
   line_label_taken: 'Ya hay otra línea con ese nombre.',
+  too_many: 'Llegaste al máximo de 20 sellos NFC. Borra uno que ya no uses.',
 };
 
 export function codigoDe(mensaje: string | undefined | null): string | null {

@@ -13,7 +13,7 @@ import { entorno } from '@/modules/fideliza/servidor/entorno';
 import { desdeError, fallo, log, ok } from '@/modules/fideliza/servidor/http';
 import { rpc, servidor } from '@/modules/fideliza/servidor/supabase';
 import { drenar } from '@/modules/fideliza/servidor/worker';
-import { avisarCumple, pedirResena, type PedidoResena } from '@/modules/fideliza/servidor/avisos';
+import { avisarConstancia, avisarCumple, pedirResena, type PedidoResena } from '@/modules/fideliza/servidor/avisos';
 
 
 function autorizado(req: Request): boolean {
@@ -51,9 +51,18 @@ export async function GET(req: Request) {
         if (r.correo) resenas.correo++;
       }
     }
+    // Constancia (0031): racha en riesgo, se cortó, comodín y nivel cerca. Uno por persona al día
+    // como mucho; la base ya los marcó. Sin la migración, se omite sin tocar lo demás.
+    const porAvisar = await rpc<{ company_id: string; member_id: string; titulo: string; texto: string }[]>(sb, 'loyalty_srv_constancia_hoy', {})
+      .catch((e: unknown) => { log('cron_constancia_omitido', { mensaje: String(e).slice(0, 120) }); return []; });
+    const constancia = Array.isArray(porAvisar) ? porAvisar.length : 0;
+    for (let i = 0; i < constancia; i += 5) {
+      await Promise.all((porAvisar as { company_id: string; member_id: string; titulo: string; texto: string }[]).slice(i, i + 5)
+        .map((a) => avisarConstancia(a.company_id, a.member_id, a.titulo, a.texto)));
+    }
     const cola = await drenar({ lote: 20, tiempoMaxMs: 40_000 });
-    log('cron', { limpieza, campanas, mes, cumple, resenas, cola });
-    return ok({ limpieza, campanas, mes, cumple, resenas, cola });
+    log('cron', { limpieza, campanas, mes, cumple, resenas, constancia, cola });
+    return ok({ limpieza, campanas, mes, cumple, resenas, constancia, cola });
   } catch (e) {
     return desdeError(e, 'cron');
   }

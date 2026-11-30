@@ -116,6 +116,57 @@ export async function avisarAmigos(companyId: string, memberId: string) {
   }
 }
 
+/**
+ * 30-nov-2026 (sql/0031): la línea de la racha para el aviso del sello o la página del sello NFC.
+ * Solo si el negocio prendió la racha y la visita fue en la línea PRINCIPAL. Sin la 0031, nada.
+ *   «Semana cumplida ✅ Racha: 4 semanas.» · «Esta semana: 2 de 3 · racha de 4 semanas.»
+ */
+export interface RachaHoy {
+  activa: boolean;
+  semana?: number;
+  meta?: number;
+  racha?: number;
+}
+interface ConLineas {
+  program_id?: string;
+  member?: { lines?: { program_id: string; main: boolean }[] };
+}
+const semanas = (n: number) => `${n} ${n === 1 ? 'semana' : 'semanas'}`;
+
+export async function rachaDe(companyId: string, personId: string, r: ConLineas): Promise<RachaHoy | null> {
+  const principal = r.member?.lines?.find((l) => l.main);
+  if (principal && r.program_id && principal.program_id !== r.program_id) return null;
+  try {
+    const d = await rpc<RachaHoy>(servidor(), 'loyalty_srv_racha', { p_company: companyId, p_member: personId });
+    return d?.activa ? d : null;
+  } catch {
+    return null;
+  }
+}
+
+export function fraseRacha(d: RachaHoy | null): string | null {
+  if (!d?.activa || !d.meta || d.semana == null) return null;
+  const antes = d.racha ?? 0;
+  if (d.semana === d.meta) return `Semana cumplida ✅ Racha: ${semanas(antes + 1)}.`;
+  if (d.semana < d.meta) return `Esta semana: ${d.semana} de ${d.meta}${antes > 0 ? ` · racha de ${semanas(antes)}` : ''}.`;
+  return null;
+}
+
+/**
+ * 30-nov-2026 (sql/0031): los avisos de constancia que elige el cron (racha en riesgo, se cortó,
+ * comodín, nivel cerca). Solo push y solo a quien aceptó avisos. La base ya los marcó como dados.
+ */
+export async function avisarConstancia(companyId: string, memberId: string, titulo: string, cuerpo: string) {
+  try {
+    await Promise.race([
+      enviarTexto(companyId, memberId, 'constancia', (negocio) => ({ titulo: `${titulo} · ${negocio}`, cuerpo }), false),
+      new Promise((listo) => setTimeout(listo, 5000)),
+    ]);
+  } catch (e) {
+    log('aviso_constancia_omitido', { mensaje: e instanceof Error ? e.message.slice(0, 160) : 'x' });
+  }
+}
+
 export async function avisarPremio(companyId: string, memberId: string, tipo: TipoAviso, premio: string | null | undefined) {
   try {
     await Promise.race([

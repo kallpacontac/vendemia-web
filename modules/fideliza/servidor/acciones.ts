@@ -6,7 +6,7 @@ import { rpc, servidor } from './supabase';
 import { comprobarLogo } from './logo';
 import { configGoogleTarjeta } from './google';
 import { buscarLugares } from './lugares';
-import { avisarAmigos, avisarPremio, avisarSello } from './avisos';
+import { avisarAmigos, avisarPremio, avisarSello, fraseRacha, rachaDe } from './avisos';
 import { drenar } from './worker';
 import { urlAyuda, urlSuelta } from '../dominio/botones';
 import { IDS_SELLO } from '../dominio/sellos';
@@ -70,7 +70,7 @@ const borrador = z
   .strict();
 
 /** Lo que devuelven loyalty_record y loyalty_bonus (lo que usa el servidor). */
-interface ResultadoOperacion {
+export interface ResultadoOperacion {
   status: string;
   rewards_issued?: number;
   units?: number;
@@ -104,7 +104,7 @@ interface ResultadoOperacion {
  * 9 para un kekito o un batido.». Si con eso ganó un premio no sale este: sale el
  * de «¡Ganaste un premio!». Con niveles del mes, la meta es el SIGUIENTE nivel.
  */
-function textoSello(r: ResultadoOperacion, bono: boolean): { titulo: string; cuerpo: string } | null {
+export function textoSello(r: ResultadoOperacion, bono: boolean): { titulo: string; cuerpo: string } | null {
   const m = r.member;
   const u = r.units ?? 0;
   if (!m || u <= 0 || r.rewards_issued) return null;
@@ -134,12 +134,22 @@ function textoSello(r: ResultadoOperacion, bono: boolean): { titulo: string; cue
   return { titulo, cuerpo };
 }
 
-async function avisarOperacion(companyId: string, memberId: string, r: ResultadoOperacion, bono = false) {
+export async function avisarOperacion(companyId: string, memberId: string, r: ResultadoOperacion, bono = false) {
   // Solo la primera vez: un reintento («replayed») no vuelve a avisar.
   if (r.status !== 'created') return;
   if (r.rewards_issued) return avisarPremio(companyId, memberId, 'ganado', premioGanado(r));
   const t = textoSello(r, bono);
-  if (t) await avisarSello(companyId, memberId, t.titulo, t.cuerpo);
+  if (!t) return;
+  // 0031 · la RACHA es un aviso (Alvaro, 30-nov-2026): la visita que cumple la semana cambia el
+  // aviso entero a «🔥 Racha: 4 semanas · Semana cumplida ✅…»; las demás llevan «Esta semana:
+  // 2 de 3». Solo con la racha prendida y en la línea principal.
+  const d = bono ? null : await rachaDe(companyId, memberId, r);
+  if (d?.meta && d.semana === d.meta) {
+    const n = (d.racha ?? 0) + 1;
+    return avisarSello(companyId, memberId, `🔥 Racha: ${n} ${n === 1 ? 'semana' : 'semanas'}`, `Semana cumplida ✅ ${t.cuerpo}`);
+  }
+  const racha = fraseRacha(d);
+  await avisarSello(companyId, memberId, t.titulo, racha ? `${t.cuerpo} ${racha}` : t.cuerpo);
 }
 
 /**
@@ -147,7 +157,7 @@ async function avisarOperacion(companyId: string, memberId: string, r: Resultado
  * niveles del mes (0015) `reward_description` ya es el SIGUIENTE nivel, no el que
  * acaba de ganar.
  */
-function premioGanado(r: ResultadoOperacion): string | null | undefined {
+export function premioGanado(r: ResultadoOperacion): string | null | undefined {
   const n = r.rewards_issued ?? 0;
   const linea = r.member?.lines?.find((l) => l.program_id === r.program_id && !l.main);
   const lista = linea ? linea.rewards : (r.member?.rewards ?? []);
@@ -786,6 +796,58 @@ export const ACCIONES = {
       }),
     }),
     ejecutar: (d, { sb }) => rpc(sb, 'loyalty_resena_guardar', { p_company: d.companyId, p_datos: d.datos }),
+  }),
+  /**
+   * El sello NFC (sql/0031): el fotocheck o llavero que lleva el profe o el cajero. El cliente
+   * acerca su celular y suma solo. Uno por profe, o uno por línea («Compra»). El enlace que se
+   * graba es fideliza.vendemias.com/s/<codigo>; «Cambiar enlace» deja el viejo sin servir.
+   */
+  'sello.listar': accion({
+    esquema: z.object({ companyId: compania }),
+    ejecutar: (d, { sb }) => rpc(sb, 'loyalty_nfc_listar', { p_company: d.companyId }),
+  }),
+  'sello.guardar': accion({
+    esquema: z.object({
+      companyId: compania,
+      id: uuid.nullable(),
+      datos: z
+        .object({
+          nombre: textoCorto(40).min(1).optional(),
+          program_id: uuid.nullable().optional(),
+          activo: z.boolean().optional(),
+          desde: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
+          hasta: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
+          dias: z.array(z.number().int().min(1).max(7)).min(1).max(7).optional(),
+        })
+        .strict(),
+    }),
+    limite: ['sello', 30],
+    ejecutar: (d, { sb }) => rpc(sb, 'loyalty_nfc_guardar', { p_company: d.companyId, p_id: d.id, p_datos: d.datos }),
+  }),
+  'sello.codigo': accion({
+    esquema: z.object({ companyId: compania, id: uuid }),
+    limite: ['sello', 30],
+    ejecutar: (d, { sb }) => rpc(sb, 'loyalty_nfc_nuevo_codigo', { p_company: d.companyId, p_id: d.id }),
+  }),
+  'sello.borrar': accion({
+    esquema: z.object({ companyId: compania, id: uuid }),
+    limite: ['sello', 30],
+    ejecutar: (d, { sb }) => rpc(sb, 'loyalty_nfc_borrar', { p_company: d.companyId, p_id: d.id }),
+  }),
+  /** Racha semanal y «nivel cerca» (sql/0031), en Promociones. */
+  'constancia.guardar': accion({
+    esquema: z.object({
+      companyId: compania,
+      datos: z
+        .object({
+          racha: z.boolean().optional(),
+          nivel: z.boolean().optional(),
+          por_semana: z.number().int().min(1).max(6).optional(),
+          dias: z.array(z.number().int().min(1).max(7)).min(1).max(7).optional(),
+        })
+        .strict(),
+    }),
+    ejecutar: (d, { sb }) => rpc(sb, 'loyalty_constancia_guardar', { p_company: d.companyId, p_cfg: d.datos }),
   }),
   /** «Trae a un amigo» (sql/0028): cada N amigos que vienen, un premio para quien invitó. */
   'amigos.leer': accion({

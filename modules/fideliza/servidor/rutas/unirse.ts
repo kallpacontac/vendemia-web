@@ -21,6 +21,9 @@
  *
  * Es un <form> normal: funciona sin JavaScript. El POST crea la tarjeta y
  * redirige (303) a /m/<token>. El token solo aparece en esa redirección.
+ *
+ * 30-nov-2026 (sql/0031): ?sello=<codigo> = vino del sello NFC sin tarjeta. Se avisa arriba, el
+ * código viaja en el formulario y, al crear la tarjeta, se sella y se vuelve a /s/<codigo>.
  */
 import { randomBytes } from 'crypto';
 import { fraseRegla } from '@/modules/fideliza/dominio/formato';
@@ -65,7 +68,12 @@ interface Extra {
   enUso?: { google: boolean } | null;
   /** Vuelta de «Recuperar con Google». */
   google?: string | null;
+  /** 0031: vino de acercar el celular a un sello NFC sin tener tarjeta. Al crearla, se sella. */
+  sello?: string | null;
 }
+
+/** El código del sello NFC (0031), igual que en rutas/sello.ts. */
+const SELLO = /^[A-Za-z0-9_-]{16,40}$/;
 
 const CODIGO = /^[A-HJKMNP-Z2-9]{6}$/;
 
@@ -95,6 +103,7 @@ function formulario(n: Negocio, slug: string, placa: string | null, aviso?: stri
     marca: n.brand,
     cuerpo: `
 ${x.invita ? `<section class="caja"><p class="premio">${esc(x.invita.nombre)} te invitó</p><p class="nota">${x.invita.regalo ? 'Crea tu tarjeta y empiezas con 1 sello de regalo.' : 'Crea tu tarjeta y junta sellos desde tu primera visita.'}</p></section>` : ''}
+${x.sello ? '<section class="caja"><p class="premio">Crea tu tarjeta y queda sellada tu visita de hoy</p><p class="nota">Solo esta vez. Las próximas, acercas el celular y listo.</p></section>' : ''}
 ${vueltaGoogle ? `<p class="caja nota" role="alert"><b>${esc(vueltaGoogle)}</b></p>` : ''}
 ${x.enUso ? `<section class="caja" role="alert"><p class="premio">Ya hay una tarjeta con este celular</p><p class="nota">Si es tuya, no crees otra: tus sellos están en esa.</p>${
       x.enUso.google && conGoogle
@@ -113,6 +122,7 @@ ${conFormulario ? `<form class="caja" method="post" action="/n/${esc(slug)}/unir
   ${placa ? `<input type="hidden" name="d" value="${esc(placa)}">` : ''}
   ${x.invita ? `<input type="hidden" name="de" value="${esc(x.invita.codigo)}">` : ''}
   ${x.enUso ? '<input type="hidden" name="otra" value="1">' : ''}
+  ${x.sello ? `<input type="hidden" name="s" value="${esc(x.sello)}">` : ''}
   <label for="alias">Tu nombre</label>
   <input type="text" id="alias" name="alias" maxlength="40" minlength="2" required autocomplete="name"${nombre ? ` value="${esc(nombre)}"` : ''}>
   <label for="tel">Tu celular</label>
@@ -132,7 +142,7 @@ ${conFormulario && conGoogle && !x.enUso ? `<p class="caja nota fz-google"><a hr
 <script>
 /* Google no deja iniciar sesión dentro de Instagram o Facebook: ahí se pide abrir el navegador. */
 try{if(/Instagram|FBAN|FBAV|FB_IAB|Line\\//.test(navigator.userAgent)){var gs=document.querySelectorAll('.fz-google');for(var i=0;i<gs.length;i++){gs[i].innerHTML='<span class="nota">Para usar Google, abre esta página en Chrome o Safari (menú ··· › Abrir en el navegador).</span>';}}}catch(e){}
-try{var kc='fz:card:${esc(slug)}',t=localStorage.getItem(kc);if(t&&/^[A-Za-z0-9_-]{30,64}$/.test(t)){fetch('/api/fideliza/publico/tarjeta',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({accion:'ver',token:t})}).then(function(r){return r.ok?r.json():null}).then(function(d){if(!d)return;if(d.status==='ok'){if(!/[?&]nueva=1(&|$)/.test(location.search)){location.replace('/m/'+t);return;}document.getElementById('ya').hidden=false;document.getElementById('ya-a').href='/m/'+t;}else{localStorage.removeItem(kc);}}).catch(function(){});}}catch(e){}
+try{var kc='fz:card:${esc(slug)}',t=localStorage.getItem(kc);if(t&&/^[A-Za-z0-9_-]{30,64}$/.test(t)){fetch('/api/fideliza/publico/tarjeta',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({accion:'ver',token:t})}).then(function(r){return r.ok?r.json():null}).then(function(d){if(!d)return;if(d.status==='ok'){if(!/[?&]nueva=1(&|$)/.test(location.search)){location.replace(${x.sello ? `'/s/${esc(x.sello)}'` : "'/m/'+t"});return;}document.getElementById('ya').hidden=false;document.getElementById('ya-a').href='/m/'+t;}else{localStorage.removeItem(kc);}}).catch(function(){});}}catch(e){}
 (function(){var f=document.getElementById('f'),b=document.getElementById('b'),pide=${conAvisos ? 'true' : 'false'},ya=false;
 if(!f||!b)return;
 function enviar(){if(ya)return;ya=true;b.disabled=true;b.textContent='Creando…';f.submit();}
@@ -190,6 +200,7 @@ export async function GET(req: Request, { params }: { params: { slug: string } }
       invita: await invitacion(slug, codigo),
       codigo: CODIGO.test(codigo) ? codigo : undefined,
       google: consulta.get('google'),
+      sello: SELLO.test(consulta.get('sello') ?? '') ? consulta.get('sello') : null,
     });
   } catch (e) {
     log('join_view_error', { mensaje: e instanceof Error ? e.message.slice(0, 120) : 'x' });
@@ -215,6 +226,7 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
     const tel = String(f.get('tel') ?? '').trim().slice(0, 20);
     const de = String(f.get('de') ?? '').toUpperCase();
     const otra = f.get('otra') === '1';
+    const sello = SELLO.test(String(f.get('s') ?? '')) ? String(f.get('s')) : null;
     if (!/^[A-Za-z0-9_-]{16,40}$/.test(k)) return noDisponible(null, 400);
     n = await negocio(slug, null);
     if (n.status !== 'ok' || !n.program) return noDisponible(n.status === 'ok' ? n.brand : null, 404);
@@ -222,7 +234,7 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
     const placa = /^[A-Za-z0-9_-]{22,64}$/.test(d) ? d : null;
     if (registro.modo !== 'nombre-celular') {
       return formulario(n, slug, placa, 'Este negocio usa Google para las altas nuevas.', '', '', '', {
-        invita: await invitacion(slug, de), codigo: CODIGO.test(de) ? de : undefined,
+        invita: await invitacion(slug, de), codigo: CODIGO.test(de) ? de : undefined, sello,
       });
     }
     const correo = registro.correo ? String(f.get('correo') ?? '').trim().toLowerCase().slice(0, 120) : '';
@@ -236,7 +248,7 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
         alias,
         tel,
         correo,
-        { invita: await invitacion(slug, de) },
+        { invita: await invitacion(slug, de), sello },
       );
     }
     // Ese celular ya tiene tarjeta aquí: se pregunta antes de crear otra (salvo «Es de otra persona»).
@@ -246,6 +258,7 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
         return formulario(n, slug, placa, undefined, alias, tel, correo, {
           invita: await invitacion(slug, de),
           enUso,
+          sello,
         });
       }
     }
@@ -266,6 +279,16 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
     if (CODIGO.test(de)) {
       await rpc(servidor(), 'loyalty_srv_amigo_anotar', { p_card_token: r.card_token, p_codigo: de })
         .catch((e) => log('join_amigo_error', { mensaje: e instanceof Error ? e.message.slice(0, 120) : 'x' }));
+    }
+    // 0031: vino del sello NFC → se sella YA en el servidor (con la misma clave del alta) y se
+    // vuelve a la página del sello, que con esa clave enseña «¡Sellado!» sin sumar otra vez.
+    if (sello) {
+      await rpc(servidor(), 'loyalty_srv_nfc_sellar', { p_codigo: sello, p_card_token: r.card_token, p_clave: k })
+        .catch((e) => log('join_sello_error', { mensaje: e instanceof Error ? e.message.slice(0, 120) : 'x' }));
+      return new Response(null, {
+        status: 303,
+        headers: { Location: `/s/${sello}?k=${k}#t=${r.card_token}`, ...NO_CACHE, 'Referrer-Policy': 'no-referrer' },
+      });
     }
     return new Response(null, {
       status: 303,
