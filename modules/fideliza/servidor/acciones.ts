@@ -818,6 +818,8 @@ export const ACCIONES = {
           desde: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
           hasta: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
           dias: z.array(z.number().int().min(1).max(7)).min(1).max(7).optional(),
+          /** Minutos entre dos toques de la misma persona (0 = sin espera; hasta 7 días). */
+          espera_min: z.number().int().min(0).max(10080).optional(),
         })
         .strict(),
     }),

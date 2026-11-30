@@ -710,3 +710,7 @@ fieldset.fz-club__registro small{display:block}
 .fz-sellos__borrar{background:#c0392b;border-color:#c0392b;color:#fff}
 .fz-sellos__nuevo{justify-self:start}
 @media(max-width:640px){.fz-sellos__cuerpo{grid-template-columns:minmax(0,1fr)}.fz-sellos__qr{border-top:1px solid #eeefeb}}
+.fz-sellos__otra{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
+.fz-sellos__otra .input{width:90px}
+.fz-sellos__otra .select{width:auto}
+.fz-sellos__otra small{margin-top:0}

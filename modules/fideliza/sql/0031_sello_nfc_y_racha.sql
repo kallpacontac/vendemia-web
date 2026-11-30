@@ -13,8 +13,9 @@
 --   · loyalty_nfc_sellos: un negocio puede tener varios (uno por profe, o uno para «Compra»).
 --     Cada uno dice a qué LÍNEA suma (null = la principal), en qué horario y qué días vale.
 --   · El enlace es FIJO (NTAG213/215 normal). Lo frenan: el horario, la espera de la regla
---     (cooldown, 0015: un toque de más no suma; sin espera en la regla, el sello espera 60 min
---     por persona) y «Cambiar enlace» si se pierde el fotocheck.
+--     (cooldown, 0015: un toque de más no suma), la ESPERA DEL SELLO (espera_min por persona,
+--     de fábrica 60; 0 = sin espera, para probar) y «Cambiar enlace» si se pierde el fotocheck.
+--     La espera de la regla manda siempre: si la tarjeta pide 12 h, el sello no la acorta.
 --     Cuando llegue el NTAG 424 DNA, la misma ruta aceptará el enlace firmado.
 --   · La operación queda como cualquier otra (source 'nfc', sin staff_user_id): Clientes, la
 --     ficha, Números, «Restar» y la devolución la ven igual.
@@ -55,6 +56,10 @@ create table if not exists public.loyalty_nfc_sellos (
     check (dias <@ '{1,2,3,4,5,6,7}'::smallint[] and cardinality(dias) between 1 and 7)
 );
 create index if not exists loyalty_nfc_sellos_company on public.loyalty_nfc_sellos (company_id);
+-- 30-nov (Alvaro): la espera del sello, configurable (0 = sin espera; hasta 7 días).
+alter table public.loyalty_nfc_sellos add column if not exists espera_min integer not null default 60;
+alter table public.loyalty_nfc_sellos drop constraint if exists loyalty_nfc_sellos_espera_ck;
+alter table public.loyalty_nfc_sellos add constraint loyalty_nfc_sellos_espera_ck check (espera_min between 0 and 10080);
 
 -- Qué sello dio cada operación (external_ref no sirve: es único por fuente).
 create table if not exists public.loyalty_nfc_usos (
@@ -194,7 +199,7 @@ returns jsonb language sql stable security definer set search_path = public as $
     select jsonb_build_object(
         'id', s.id, 'codigo', s.codigo, 'nombre', s.nombre, 'program_id', s.program_id, 'activo', s.activo,
         'desde', to_char(s.desde, 'HH24:MI'), 'hasta', to_char(s.hasta, 'HH24:MI'), 'dias', to_jsonb(s.dias),
-        'usos', s.usos, 'ultimo_uso', s.ultimo_uso,
+        'usos', s.usos, 'ultimo_uso', s.ultimo_uso, 'espera_min', s.espera_min,
         'linea', (select coalesce(nullif(p.line_label, ''), p.name) from public.loyalty_programs p where p.id = s.program_id),
         'hoy', (select count(*)::int from public.loyalty_nfc_usos u
                  where u.sello_id = s.id
@@ -238,17 +243,20 @@ begin
        or (p_datos ? 'hasta' and (p_datos ->> 'hasta') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$') then
         perform public.loyalty_err('invalid_input', 'hora');
     end if;
+    if p_datos ? 'espera_min' and ((p_datos ->> 'espera_min') !~ '^[0-9]{1,5}$' or (p_datos ->> 'espera_min')::int > 10080) then
+        perform public.loyalty_err('invalid_input', 'espera');
+    end if;
 
     if p_id is null then
         if (select count(*) from public.loyalty_nfc_sellos where company_id = p_company) >= 20 then
             perform public.loyalty_err('too_many');
         end if;
-        insert into public.loyalty_nfc_sellos (company_id, codigo, nombre, program_id, activo, desde, hasta, dias)
+        insert into public.loyalty_nfc_sellos (company_id, codigo, nombre, program_id, activo, desde, hasta, dias, espera_min)
         values (p_company, public.loyalty_b64url(public.loyalty_random_bytes(15)),
                 coalesce(nullif(left(v_nombre, 40), ''), 'Sello NFC'), v_prog,
                 coalesce((p_datos ->> 'activo')::boolean, true),
                 coalesce((p_datos ->> 'desde')::time, '05:00'), coalesce((p_datos ->> 'hasta')::time, '22:00'),
-                coalesce(v_dias, '{1,2,3,4,5,6}'))
+                coalesce(v_dias, '{1,2,3,4,5,6}'), coalesce((p_datos ->> 'espera_min')::int, 60))
         returning * into s;
         perform public.loyalty_audit(p_company, 'nfc.create', 'loyalty_nfc_sellos', s.id::text, null);
     else
@@ -259,6 +267,7 @@ begin
             desde = coalesce((p_datos ->> 'desde')::time, desde),
             hasta = coalesce((p_datos ->> 'hasta')::time, hasta),
             dias = coalesce(v_dias, dias),
+            espera_min = coalesce((p_datos ->> 'espera_min')::int, espera_min),
             updated_at = now()
          where company_id = p_company and id = p_id
         returning * into s;
@@ -401,17 +410,17 @@ begin
     if p.status <> 'active' then return jsonb_build_object('status', 'inactivo'); end if;
     v := public.loyalty_current_version(p.id);
     if v.id is null or v.rule_type = 'points' then return jsonb_build_object('status', 'inactivo'); end if;
-    -- Sin espera en la regla (una cafetería), el SELLO igual espera 60 minutos por persona:
-    -- quien lo acerca dos veces seguidas no suma dos.
-    if v.cooldown_hours is null then
+    -- La espera DEL SELLO (espera_min por persona; 0 = sin espera): quien lo acerca dos veces
+    -- seguidas no suma dos. La de la regla (0015) la pone aparte el trigger, y manda igual.
+    if s.espera_min > 0 then
         select t.created_at into v_ultimo from public.loyalty_nfc_usos u
           join public.loyalty_transactions t on t.id = u.transaction_id
-         where u.sello_id = s.id and t.member_id = m.id and t.created_at > now() - interval '60 minutes'
+         where u.sello_id = s.id and t.member_id = m.id and t.created_at > now() - make_interval(mins => s.espera_min)
            and not exists (select 1 from public.loyalty_transactions x where x.reverses_id = t.id and x.kind = 'refund')
          order by t.created_at desc limit 1;
         if v_ultimo is not null then
             return jsonb_build_object('status', 'cooldown',
-                                      'hasta', to_char((v_ultimo + interval '60 minutes') at time zone 'America/Lima', 'DD/MM HH24:MI'),
+                                      'hasta', to_char((v_ultimo + make_interval(mins => s.espera_min)) at time zone 'America/Lima', 'DD/MM HH24:MI'),
                                       'member', public.loyalty_member_card(m.id), 'person_id', persona.id, 'company_id', s.company_id);
         end if;
     end if;

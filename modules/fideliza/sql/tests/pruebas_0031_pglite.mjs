@@ -119,6 +119,18 @@ r = await v1(`select loyalty_srv_nfc_sellar($1, $2, $3, $4)`, [s2.codigo, TOK_AN
 ok('sin espera en la regla, el sello espera 60 min por persona', r.status === 'cooldown' && r.member.lines[1].balance === 1, JSON.stringify(r).slice(0, 200));
 ok('…y en la Caja sí se puede sumar otra compra al toque', (await v1(`select loyalty_record('c1', $1, 'purchase', 0, null, null, $2, 'caja')`, [r.member.lines[1].member_id, clave()])).member.lines[1].balance === 2);
 ok('el resultado trae la compañía', r.company_id === 'c1');
+ok('de fábrica, 60 min de espera', s2.espera_min === 60);
+ok('espera inválida no vale', /invalid_input/.test(await err(() => q(`select loyalty_nfc_guardar('c1', $1, '{"espera_min":99999}')`, [s2.id]))));
+ok('sin espera (0) se guarda', (await v1(`select loyalty_nfc_guardar('c1', $1, '{"espera_min":0}')`, [s2.id])).espera_min === 0);
+r = await v1(`select loyalty_srv_nfc_sellar($1, $2, $3, $4)`, [s2.codigo, TOK_ANA, clave(), lunes10]);
+ok('sin espera: suma al toque (Compra 3)', r.status === 'created' && r.member.lines[1].balance === 3, JSON.stringify(r).slice(0, 200));
+r = await v1(`select loyalty_srv_nfc_sellar($1, $2, $3, $4)`, [s2.codigo, TOK_ANA, clave(), lunes10]);
+ok('…y otra vez (Compra 4)', r.status === 'created' && r.member.lines[1].balance === 4);
+await q(`select loyalty_nfc_guardar('c1', $1, '{"espera_min":5}')`, [s2.id]);
+r = await v1(`select loyalty_srv_nfc_sellar($1, $2, $3, $4)`, [s2.codigo, TOK_ANA, clave(), lunes10]);
+ok('«Otro»: 5 min de espera → cooldown', r.status === 'cooldown', JSON.stringify(r).slice(0, 160));
+await q(`select loyalty_nfc_guardar('c1', $1, '{"espera_min":0}')`, [s1.id]);
+ok('sin espera en el sello, la regla de 12 h manda igual', (await v1(`select loyalty_srv_nfc_sellar($1, $2, $3, $4)`, [s1.codigo, TOK_ANA, clave(), lunes10])).status !== 'created');
 
 await q(`select loyalty_nfc_guardar('c1', $1, '{"activo":false}')`, [s2.id]);
 ok('apagado → inactivo', (await v1(`select loyalty_srv_nfc_sellar($1, $2, $3, $4)`, [s2.codigo, TOK_ANA, clave(), lunes10])).status === 'inactivo');

@@ -34,8 +34,26 @@ interface Sello {
   hoy: number;
   ultimo_uso: string | null;
   linea: string | null;
+  /** Minutos entre dos toques de la misma persona (0 = sin espera). */
+  espera_min: number;
 }
-type Cambios = Partial<Pick<Sello, 'nombre' | 'program_id' | 'activo' | 'desde' | 'hasta' | 'dias'>>;
+type Cambios = Partial<Pick<Sello, 'nombre' | 'program_id' | 'activo' | 'desde' | 'hasta' | 'dias' | 'espera_min'>>;
+
+/** Las esperas que se eligen tocando; «Otro…» deja escribirla en minutos u horas. */
+const ESPERAS = [
+  { min: 0, label: 'Sin espera' },
+  { min: 30, label: '30 min' },
+  { min: 60, label: '1 h' },
+  { min: 720, label: '12 h' },
+];
+/** «sin espera» / «45 min» / «2 h» / «1 h 30 min» / «1 día». */
+function textoEspera(min: number): string {
+  if (!min) return 'sin espera';
+  if (min % 1440 === 0) return `${min / 1440} ${min === 1440 ? 'día' : 'días'}`;
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return h ? `${h} h${m ? ` ${m} min` : ''}` : `${m} min`;
+}
 
 const LETRAS = ['', 'L', 'M', 'M', 'J', 'V', 'S', 'D'];
 const NOMBRES = ['', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
@@ -130,6 +148,8 @@ function FilaSello({
   const [b, setB] = useState<Cambios>({});
   const [ocupado, setOcupado] = useState(false);
   const [confirmar, setConfirmar] = useState<'codigo' | 'borrar' | null>(null);
+  // «Otro…»: se escribe un número y se elige minutos u horas.
+  const [otra, setOtra] = useState<{ n: string; unidad: 'min' | 'h' } | null>(null);
   const v = { ...s, ...b };
   const sucio = Object.keys(b).length > 0;
   const url = urlSello(s.codigo);
@@ -147,7 +167,7 @@ function FilaSello({
       setOcupado(false);
     }
   }
-  async function otra(nombre: 'sello.codigo' | 'sello.borrar', ok: string) {
+  async function operar(nombre: 'sello.codigo' | 'sello.borrar', ok: string) {
     setOcupado(true);
     try {
       await accion(nombre, { companyId, id: s.id });
@@ -173,7 +193,18 @@ function FilaSello({
     const nuevos = actuales.includes(d) ? actuales.filter((x) => x !== d) : [...actuales, d].sort();
     if (nuevos.length) setB({ ...b, dias: nuevos });
   };
-  const resumen = `${s.linea ? `Suma en ${s.linea} · ` : ''}${s.desde}–${s.hasta} · ${s.hoy} hoy · ${s.usos} en total`;
+  const resumen = `${s.linea ? `Suma en ${s.linea} · ` : ''}${s.desde}–${s.hasta} · espera: ${textoEspera(s.espera_min ?? 60)} · ${s.hoy} hoy · ${s.usos} en total`;
+  const espera = v.espera_min ?? 60;
+  const esOtra = otra !== null || !ESPERAS.some((e) => e.min === espera);
+  const otraInicial = (): { n: string; unidad: 'min' | 'h' } =>
+    espera >= 60 && espera % 60 === 0 ? { n: String(espera / 60), unidad: 'h' } : { n: espera ? String(espera) : '', unidad: 'min' };
+  function escribirOtra(n: string, unidad: 'min' | 'h') {
+    setOtra({ n, unidad });
+    const x = Number(n.replace(',', '.'));
+    if (!Number.isFinite(x) || x <= 0) return;
+    const min = Math.round(unidad === 'h' ? x * 60 : x);
+    if (min >= 1 && min <= 10080) setB((prev) => ({ ...prev, espera_min: min }));
+  }
 
   return (
     <li className={`fz-sellos__fila${abierto ? ' fz-sellos__fila--abierta' : ''}${s.activo ? '' : ' fz-sellos__fila--off'}`}>
@@ -250,10 +281,39 @@ function FilaSello({
                   ))}
                 </div>
               </div>
-              <p className="fz-def">
-                Fuera de ese horario, el celular dice «Fuera de horario» y no suma. Entre una visita y la siguiente vale la espera de tu tarjeta
-                (si no tiene, el sello espera 60 minutos por persona).
-              </p>
+              <div className="fz-campo">
+                <span className="field-label">Espera entre un toque y otro (por cliente)</span>
+                <div className="chip-tabs" role="group" aria-label="Espera entre toques">
+                  {ESPERAS.map((e) => (
+                    <button key={e.min} type="button" className={!esOtra && espera === e.min ? 'active' : ''} aria-pressed={!esOtra && espera === e.min}
+                      onClick={() => { setOtra(null); setB({ ...b, espera_min: e.min }); }}>
+                      {e.label}
+                    </button>
+                  ))}
+                  <button type="button" className={esOtra ? 'active' : ''} aria-pressed={esOtra} onClick={() => setOtra(otra ?? otraInicial())}>
+                    Otro…
+                  </button>
+                </div>
+                {esOtra && (
+                  <div className="fz-sellos__otra">
+                    <input className="input" inputMode="decimal" aria-label="Cuánto esperar" placeholder="45" autoFocus={otra !== null}
+                      value={(otra ?? otraInicial()).n} onChange={(e) => escribirOtra(e.target.value, (otra ?? otraInicial()).unidad)} />
+                    <select className="select" aria-label="Unidad" value={(otra ?? otraInicial()).unidad}
+                      onChange={(e) => escribirOtra((otra ?? otraInicial()).n, e.target.value as 'min' | 'h')}>
+                      <option value="min">minutos</option>
+                      <option value="h">horas</option>
+                    </select>
+                    <small>= {textoEspera(espera)} (máximo 7 días)</small>
+                  </div>
+                )}
+                <small>
+                  {espera === 0
+                    ? 'Sin espera: cada vez que acerca el celular, suma. Útil para probar; para el día a día, mejor una espera.'
+                    : `Si vuelve a acercarlo antes de ${textoEspera(espera)}, sale «Ya quedó registrado» y no suma.`}{' '}
+                  Si tu tarjeta ya pide una espera entre visitas (por ejemplo 12 h), esa manda igual.
+                </small>
+              </div>
+              <p className="fz-def">Fuera del horario, el celular dice «Fuera de horario» y no suma.</p>
               {sucio && (
                 <button type="button" className="btn btn-primary" disabled={ocupado || !(v.nombre ?? '').trim() || v.desde >= v.hasta}
                   onClick={() => void guardar(b, 'Sello guardado.')}>
@@ -266,13 +326,13 @@ function FilaSello({
                 {confirmar === 'codigo' ? (
                   <span className="fz-sellos__confirmar">
                     El enlace grabado dejará de servir y tendrás que grabar el nuevo.
-                    <button type="button" className="btn btn-sm btn-primary" disabled={ocupado} onClick={() => void otra('sello.codigo', 'Enlace nuevo. Grábalo en el chip.')}>Sí, cambiarlo</button>
+                    <button type="button" className="btn btn-sm btn-primary" disabled={ocupado} onClick={() => void operar('sello.codigo', 'Enlace nuevo. Grábalo en el chip.')}>Sí, cambiarlo</button>
                     <button type="button" className="nc-link" onClick={() => setConfirmar(null)}>No</button>
                   </span>
                 ) : confirmar === 'borrar' ? (
                   <span className="fz-sellos__confirmar">
                     Se borra el sello. Las visitas que ya sumó se quedan.
-                    <button type="button" className="btn btn-sm fz-sellos__borrar" disabled={ocupado} onClick={() => void otra('sello.borrar', 'Sello borrado.')}>Sí, borrar</button>
+                    <button type="button" className="btn btn-sm fz-sellos__borrar" disabled={ocupado} onClick={() => void operar('sello.borrar', 'Sello borrado.')}>Sí, borrar</button>
                     <button type="button" className="nc-link" onClick={() => setConfirmar(null)}>No</button>
                   </span>
                 ) : (
