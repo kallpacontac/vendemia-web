@@ -19,6 +19,7 @@ import { entorno } from '@/modules/fideliza/servidor/entorno';
 import { rpc, servidor } from '@/modules/fideliza/servidor/supabase';
 import { log } from '@/modules/fideliza/servidor/http';
 import TarjetaNoEncontrada from './TarjetaNoEncontrada';
+import type { PerfilRegistro } from '@/modules/fideliza/dominio/registro';
 
 
 export async function generateMetadata({ params }: { params: { token: string } }): Promise<Metadata> {
@@ -52,7 +53,12 @@ export default async function Pagina({ params }: { params: { token: string } }) 
 
   const qr = await QRCode.toString(datos.member.qr_token, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
   // 0026: el botón de reseña, si el dueño lo puso. Sin la migración (o si falla) no sale y ya.
-  const resena = await rpc<string | null>(servidor(), 'loyalty_srv_resena_tarjeta', { p_slug: datos.brand.slug }).catch(() => null);
+  const sb = servidor();
+  const [resena, perfilRegistro] = await Promise.all([
+    rpc<string | null>(sb, 'loyalty_srv_resena_tarjeta', { p_slug: datos.brand.slug }).catch(() => null),
+    datos.brand.registro === undefined ? Promise.resolve(null) :
+      rpc<PerfilRegistro | null>(sb, 'loyalty_srv_registro_perfil', { p_card_token: params.token }).catch(() => null),
+  ]);
   return (
     <Tarjeta
       token={params.token}
@@ -63,6 +69,7 @@ export default async function Pagina({ params }: { params: { token: string } }) 
       walletDisponible={Boolean(entorno.walletIssuer() && entorno.walletCredencialesB64())}
       walletDemo={(process.env.GOOGLE_WALLET_MODE ?? 'demo') !== 'production'}
       resena={typeof resena === 'string' && resena.startsWith('https://') ? resena : null}
+      perfilRegistro={perfilRegistro}
     />
   );
 }

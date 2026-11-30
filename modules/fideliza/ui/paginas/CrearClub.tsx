@@ -35,14 +35,20 @@ import { subirImagenMarca } from '@/modules/fideliza/cliente/imagenMarca';
 import EncuadrarFoto from '@/modules/fideliza/ui/EncuadrarFoto';import { slugDe } from '@/modules/fideliza/dominio/botones';
 import { urlUnirse } from '@/modules/fideliza/dominio/config';
 import { AVISOS_AUTO, avisoDeFabrica, type PlantillaAuto } from '@/modules/fideliza/dominio/avisos';
-import { COLORES, PLANTILLAS_TARJETA, colorValido, tarjetaValida, type Estilo, type PlantillaTarjeta } from '@/modules/fideliza/dominio/estilo';
+import { COLORES, PLANTILLAS_TARJETA, colorValido, tarjetaValida, tintaSobre, type Estilo, type PlantillaTarjeta } from '@/modules/fideliza/dominio/estilo';
 import { RUBROS, SELLOS, sellosDe, selloValido, sugerirRubro, type Rubro, type Sello } from '@/modules/fideliza/dominio/sellos';
 import { datosArteWallet, svgArteWallet } from '@/modules/fideliza/dominio/wallet-arte';
 import { MAX_VISITA, NOMBRES_VISITA, nombreVisita, pluralDe, type EleccionVisita } from '@/modules/fideliza/dominio/tarjetaOpciones';
 import { useSesion } from '@/components/panel/Sesion';
+import { REGISTRO_ACTUAL, type ModoRegistro, type Registro } from '@/modules/fideliza/dominio/registro';
 
 /** Espera entre un sello y el siguiente a la misma persona (cooldown_hours, sql/0015: máx. 7 días). */
 const ESPERAS = [0, 1, 2, 3, 5, 7];
+const METODOS_REGISTRO: { id: ModoRegistro; titulo: string; ayuda: string }[] = [
+  { id: 'nombre-celular', titulo: 'Nombre y celular', ayuda: 'El cliente llena ambos campos. En caja lo pueden buscar por celular.' },
+  { id: 'google-perfil', titulo: 'Google y perfil opcional', ayuda: 'Crea su tarjeta con Google y puede completar sus datos después.' },
+  { id: 'solo-google', titulo: 'Solo Google', ayuda: 'Entra con Google y muestra el QR de su tarjeta en caja.' },
+];
 
 interface Club {
   negocio: string;
@@ -63,18 +69,24 @@ interface Club {
   /** 26-nov-2026: el enlace a la página del negocio dentro del pase de Google Wallet. */
   walletEnlace: boolean;
   avisos: boolean;
+  registro: Registro;
 }
 
 export default function CrearClub() {
-  const { companyId, ajustes, puede, recargar: recargarCtx } = useFideliza();
+  const contexto = useFideliza();
+  return <EditorClub key={contexto.companyId} contexto={contexto} />;
+}
+
+function EditorClub({ contexto }: { contexto: ReturnType<typeof useFideliza> }) {
+  const { companyId, ajustes, puede, recargar: recargarCtx, cargando: cargandoContexto } = contexto;
   const avisar = useAvisar();
-  const [c, setC] = useState<Club>({ negocio: '', nombre: '', logo: '', color: '#FF4900', tarjeta: 'viva', sello: 'check', sellos: 8, premio: '', espera: 0, visitas: 'visitas', visitaUna: '', visitaVarias: '', wallet: true, walletEnlace: true, avisos: true });
+  const [c, setC] = useState<Club>({ negocio: '', nombre: '', logo: '', color: '#FF4900', tarjeta: 'viva', sello: 'check', sellos: 8, premio: '', espera: 0, visitas: 'visitas', visitaUna: '', visitaVarias: '', wallet: true, walletEnlace: true, avisos: true, registro: REGISTRO_ACTUAL });
   const modo = useSesion().compania?.business_mode ?? null;
   /** Lo último que se tocó de «Lo que ve tu cliente»: se resalta en la vista previa. */
   const [foco, setFoco] = useState<string | null>(null);
   const [rubroVisto, setRubroVisto] = useState<Rubro | null>(null);
   const [porEncuadrar, setPorEncuadrar] = useState<File | null>(null);
-  const [vista, setVista] = useState<'web' | 'wallet'>('web');
+  const [vista, setVista] = useState<'web' | 'wallet' | 'registro'>('web');
   const [ocupado, setOcupado] = useState(false);
   const [subiendo, setSubiendo] = useState(false);
   const [publicado, setPublicado] = useState(false);
@@ -88,15 +100,18 @@ export default function CrearClub() {
 
   const { datos, cargando, error, recargar } = useCargar(async () => {
     if (!companyId) return null;
-    const programas = await lecturas.programas(companyId);
+    const [programas, alta] = await Promise.all([
+      lecturas.programas(companyId),
+      accion<{ registro: Registro; google: boolean }>('registro.leer', { companyId }).catch(() => null),
+    ]);
     const programa = programas.find((p) => p.status !== 'draft') ?? programas[0] ?? null;
     const versiones = programa ? await lecturas.versiones(companyId, programa.id) : [];
-    return { programa, version: (versiones[0] ?? null) as Version | null };
+    return { programa, version: (versiones[0] ?? null) as Version | null, alta };
   }, [companyId]);
 
   // Se rellena una vez con lo que ya haya (negocio, marca, programa).
   useEffect(() => {
-    if (listo.current || cargando || !datos) return;
+    if (listo.current || cargando || cargandoContexto || !datos) return;
     listo.current = true;
     const estilo = (ajustes?.page_style ?? null) as Partial<Estilo> | null;
     const p = datos.programa;
@@ -119,12 +134,13 @@ export default function CrearClub() {
       wallet: estilo?.wallet !== false,
       walletEnlace: estilo?.wallet_enlace !== false,
       avisos: estilo?.avisos !== false,
+      registro: datos.alta?.registro ?? REGISTRO_ACTUAL,
     };
     setC(inicial);
     setBase(inicial);
     // «Pruébalo con tu celular» desde Primeros pasos: solo si el club ya está publicado.
     if (p && p.status !== 'draft' && new URLSearchParams(window.location.search).get('probar')) setPublicado(true);
-  }, [datos, cargando, ajustes]);
+  }, [datos, cargando, cargandoContexto, ajustes]);
 
   const programa = datos?.programa ?? null;
   const reglaActual = programa?.draft?.rule_type ?? datos?.version?.rule_type ?? null;
@@ -156,16 +172,36 @@ export default function CrearClub() {
   }
 
   if (!puede('program.read')) return <SinPermiso que="el programa" />;
-  if (cargando && !datos) return <Cargando texto="Preparando tu club…" />;
+  if ((cargando && !datos) || cargandoContexto) return <Cargando texto="Preparando tu club…" />;
   if (error) return <Fallo texto={error} />;
   const editable = puede('program.edit');
+  const registroCambio = JSON.stringify(c.registro) !== JSON.stringify(base?.registro ?? REGISTRO_ACTUAL);
+  const opcionesRegistro = datos?.alta && (
+    <OpcionesRegistro registro={c.registro} google={datos.alta.google} editable={editable && !ocupado}
+      alCambiar={(registro) => { setC((actual) => ({ ...actual, registro })); setVista('registro'); }} />
+  );
 
   if (otroTipo) {
     return (
-      <div className="card" style={{ maxWidth: 560 }}>
-        <b>Tu programa es de {reglaActual === 'points' ? 'puntos por gasto' : 'visitas'}</b>
-        <p className="fz-def">Esta pantalla es para tarjetas de sellos. Edítalo en el asistente completo.</p>
-        <Link className="btn btn-primary" href="/panel/fideliza/programa">Abrir el asistente</Link>
+      <div className={conBarra ? 'cfg-wrap--barra' : undefined} style={{ maxWidth: 560 }}>
+        {/* 30-nov-2026: el botón quedaba pegado al texto. */}
+        <div className="card" style={{ display: 'grid', gap: 12, justifyItems: 'start' }}>
+          <b>Tu programa es de {reglaActual === 'points' ? 'puntos por gasto' : 'visitas'}</b>
+          <Link className="btn btn-ghost" href="/panel/fideliza/programa">Editar el programa</Link>
+        </div>
+        {opcionesRegistro}
+        {datos?.alta && <VistaRegistro registro={c.registro} negocio={c.negocio} logo={c.logo} color={c.color} club={c.nombre} />}
+        {editable && registroCambio && (
+          <div className="guardar-barra">
+            <div className="guardar-barra__in">
+              <span className="guardar-barra__txt">Tienes cambios sin publicar</span>
+              <button type="button" className="btn btn-ghost btn-sm" disabled={ocupado} onClick={descartar}>Descartar</button>
+              <button type="button" className="btn btn-primary" disabled={ocupado} onClick={() => void publicarSoloRegistro()}>
+                {ocupado ? 'Publicando…' : 'Guardar y publicar'}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -210,7 +246,29 @@ export default function CrearClub() {
     }
   }
 
+  function guardarRegistro() {
+    return accion('registro.guardar', { companyId, registro: c.registro });
+  }
+
+  async function publicarSoloRegistro() {
+    setOcupado(true);
+    try {
+      await guardarRegistro();
+      setBase(c);
+      recargarCtx();
+      avisar('Registro actualizado.', 'ok');
+    } catch (e) {
+      avisar(mensaje(e), 'error');
+    } finally {
+      setOcupado(false);
+    }
+  }
+
   async function publicar() {
+    if (yaPublicado && base && registroCambio &&
+        JSON.stringify({ ...c, registro: base.registro }) === JSON.stringify(base)) {
+      return publicarSoloRegistro();
+    }
     if (!v.comprobar()) return avisar('Faltan datos: revisa lo marcado en rojo.', 'error');
     // 26-nov-2026 (Alvaro: «al guardar mi club parece como que se borró todo»): la pantalla
     // «¡Tu club está publicado! Pruébalo con tu celular» tapaba el formulario en CADA guardado.
@@ -265,6 +323,7 @@ export default function CrearClub() {
       });
       // 4 · Publicar: desde ahora la gente puede crear su tarjeta.
       await accion('programa.publicar', { companyId, programId: id ?? programa?.id });
+      if (registroCambio) await guardarRegistro();
       sincronizarEnSegundoPlano(companyId!);
       // 5 · La primera vez, los avisos automáticos quedan prendidos con su texto de fábrica.
       if (!programa) setPrendidos(await prenderAvisos());
@@ -438,6 +497,8 @@ export default function CrearClub() {
           </small>
         </section>
 
+        {opcionesRegistro}
+
         <section className="card fz-club__sec">
           <small className="fz-club__paso">Tarjeta · Lo que ve tu cliente</small>
           <label className="field-label">Cada visita se llama</label>
@@ -498,8 +559,11 @@ export default function CrearClub() {
         <div className="chip-tabs" style={{ marginBottom: 10 }}>
           <button className={vista === 'web' ? 'active' : ''} onClick={() => setVista('web')}>Tarjeta y app</button>
           <button className={vista === 'wallet' ? 'active' : ''} onClick={() => setVista('wallet')}>Google Wallet</button>
+          {datos?.alta && <button className={vista === 'registro' ? 'active' : ''} onClick={() => setVista('registro')}>Registro</button>}
         </div>
-        {vista === 'web' ? (
+        {vista === 'registro' ? (
+          <VistaRegistro registro={c.registro} negocio={c.negocio} logo={c.logo} color={c.color} club={c.nombre} />
+        ) : vista === 'web' ? (
           <VistaTarjeta
             foco={foco}
             d={{
@@ -539,8 +603,74 @@ export default function CrearClub() {
             <img className="fz-club__wallet-arte" alt="" src={arte(c.tarjeta)} />
           </div>
         )}
-        <small className="fz-def" style={{ display: 'block', textAlign: 'center', marginTop: 8 }}>Vista con 3 sellos de ejemplo.</small>
+        {vista !== 'registro' && <small className="fz-def" style={{ display: 'block', textAlign: 'center', marginTop: 8 }}>Vista con 3 sellos de ejemplo.</small>}
       </aside>
+    </div>
+  );
+}
+
+function OpcionesRegistro({ registro, google, editable, alCambiar }: {
+  registro: Registro; google: boolean; editable: boolean; alCambiar: (r: Registro) => void;
+}) {
+  return (
+    <section className="card fz-club__sec">
+      <h3 className="fz-club__paso">Registro de clientes</h3>
+      <fieldset className="fz-club__registro">
+        <legend className="field-label">Cómo se crea la tarjeta</legend>
+        {METODOS_REGISTRO.map((metodo) => (
+          <label key={metodo.id}>
+            <input type="radio" name="fz-modo-registro" checked={registro.modo === metodo.id}
+              disabled={!editable || (!google && metodo.id !== 'nombre-celular')}
+              onChange={() => alCambiar({ ...registro, modo: metodo.id, correo: metodo.id === 'nombre-celular' ? false : registro.correo })} />
+            <span><b>{metodo.titulo}</b><small className="fz-def">{metodo.ayuda}</small></span>
+          </label>
+        ))}
+      </fieldset>
+      {!google && <small className="fz-def">El acceso con Google se puede elegir cuando esté configurado.</small>}
+      {registro.modo === 'google-perfil' && (
+        <ul className="fz-club__opciones">
+          <Opcion nombre="Nombre" ayuda="El cliente puede añadirlo desde su tarjeta." on={registro.nombre} editable={editable}
+            alternar={() => alCambiar({ ...registro, nombre: !registro.nombre })} />
+          <Opcion nombre="Celular" ayuda="El cliente puede añadirlo para que lo encuentren en caja." on={registro.celular} editable={editable}
+            alternar={() => alCambiar({ ...registro, celular: !registro.celular })} />
+        </ul>
+      )}
+      {registro.modo === 'nombre-celular' && (
+        <ul className="fz-club__opciones">
+          <Opcion nombre="Ofrecer correo opcional" ayuda="El cliente decide si deja su correo." on={registro.correo} editable={editable}
+            alternar={() => alCambiar({ ...registro, correo: !registro.correo })} />
+        </ul>
+      )}
+      <small className="fz-def">Tu elección se aplica a las tarjetas nuevas.</small>
+    </section>
+  );
+}
+
+function VistaRegistro({ registro, negocio, logo, color, club }: { registro: Registro; negocio: string; logo: string; color: string; club: string }) {
+  return (
+    <div className="fz-movil">
+      <div className="fz-movil__cab" style={{ background: color, color: tintaSobre(color) }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {logo && <img src={fotoEnCirculo(logo)} alt="" />}
+        <b>{negocio || 'Tu negocio'}</b>
+      </div>
+      <div className="fz-movil__cuerpo">
+        <b>{club || 'Tu club'}</b>
+        {registro.modo === 'nombre-celular' ? (
+          <div className="fz-club__registro">
+            <label>Tu nombre <input className="input" disabled /></label>
+            <label>Tu celular <input className="input" disabled /></label>
+            {registro.correo && <label>Tu correo (opcional) <input className="input" disabled /></label>}
+            <button className="btn" style={{ background: color, color: tintaSobre(color) }} type="button" disabled>Crear mi tarjeta</button>
+          </div>
+        ) : (
+          <div className="fz-club__registro">
+            <button className="btn" style={{ background: color, color: tintaSobre(color) }} type="button" disabled>Continuar con Google</button>
+            {registro.modo === 'google-perfil' && (registro.nombre || registro.celular) &&
+              <small className="fz-def">Después puede agregar {registro.nombre && registro.celular ? 'su nombre y celular' : registro.nombre ? 'su nombre' : 'su celular'}.</small>}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

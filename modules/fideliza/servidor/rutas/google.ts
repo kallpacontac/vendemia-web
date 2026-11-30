@@ -10,13 +10,16 @@
  */
 import 'server-only';
 import { z } from 'zod';
-import { pagina } from '@/modules/fideliza/servidor/html';
+import { pagina, type Negocio } from '@/modules/fideliza/servidor/html';
 import { cuerpo as leerCuerpo, fallo, huellaIp, limitar, log, NO_CACHE, ok } from '@/modules/fideliza/servidor/http';
 import { rpc, servidor } from '@/modules/fideliza/servidor/supabase';
 import { borrarCookie, configGoogleTarjeta, cookieDe, huellaDeCodigo, leerIda, nuevaIda, urlAutorizar } from '@/modules/fideliza/servidor/google';
+import { registroDe } from '@/modules/fideliza/dominio/registro';
 
 const SLUG = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
 const TOKEN = /^[A-Za-z0-9_-]{30,64}$/;
+const PLACA = /^[A-Za-z0-9_-]{22,64}$/;
+const INVITACION = /^[A-HJKMNP-Z2-9]{6}$/;
 
 const Guardar = z.object({ accion: z.literal('guardar'), token: z.string().regex(TOKEN) });
 
@@ -35,6 +38,13 @@ function aviso(texto: string, status = 400) {
   });
   r.headers.append('Set-Cookie', borrarCookie());
   return r;
+}
+
+function volverAlAlta(slug: string, estado: string, placa?: string, invitacion?: string) {
+  const q = new URLSearchParams({ google: estado });
+  if (placa) q.set('d', placa);
+  if (invitacion) q.set('de', invitacion);
+  return ir(`/n/${slug}/unirse?${q}`, borrarCookie(), 303);
 }
 
 export async function POST(req: Request) {
@@ -68,10 +78,51 @@ export async function GET(req: Request) {
     const ida = nuevaIda('recuperar', { s: slug });
     return ir(urlAutorizar(ida.n), cookieDe(ida));
   }
+  if (q.get('ir') === 'entrar') {
+    const slug = (q.get('slug') ?? '').toLowerCase();
+    if (!SLUG.test(slug)) return aviso('Ese enlace no es válido.', 404);
+    const placa = q.get('d') ?? '';
+    const invitacion = (q.get('de') ?? '').toUpperCase();
+    const d = PLACA.test(placa) ? placa : undefined;
+    const de = INVITACION.test(invitacion) ? invitacion : undefined;
+    try {
+      const n = await rpc<Negocio>(servidor(), 'loyalty_srv_business', { p_slug: slug, p_event: null });
+      if (n.status !== 'ok' || !n.program || registroDe(n.brand.registro).modo === 'nombre-celular') {
+        return volverAlAlta(slug, 'modo', d, de);
+      }
+      const ida = nuevaIda('entrar', { s: slug, d, de });
+      return ir(urlAutorizar(ida.n, ida.nonce), cookieDe(ida));
+    } catch {
+      return volverAlAlta(slug, 'error', d, de);
+    }
+  }
 
   // La vuelta de Google.
   const ida = leerIda(req.headers.get('cookie'), q.get('state'));
   if (!ida) return aviso('Se cortó la conexión con Google.');
+  if (ida.m === 'entrar') {
+    if (!ida.s || !SLUG.test(ida.s) || !ida.nonce) return aviso('Ese enlace no es válido.');
+    const codigo = q.get('code');
+    if (q.get('error') || !codigo) return volverAlAlta(ida.s, 'cancelado', ida.d, ida.de);
+    try {
+      const h = await huellaDeCodigo(codigo, ida.nonce);
+      const sb = servidor();
+      const r = await rpc<{ status: string; card_token?: string; creada?: boolean }>(sb, 'loyalty_srv_google_entrar',
+        { p_slug: ida.s, p_huella: h, p_device_token: ida.d ?? null });
+      if (r.status !== 'ok' || !r.card_token || !TOKEN.test(r.card_token)) {
+        const motivo = r.status === 'member_inactive' ? 'inactiva' : r.status === 'modo_registro' ? 'modo' : 'error';
+        return volverAlAlta(ida.s, motivo, ida.d, ida.de);
+      }
+      if (r.creada && ida.de) {
+        await rpc(sb, 'loyalty_srv_amigo_anotar', { p_card_token: r.card_token, p_codigo: ida.de })
+          .catch(() => log('join_amigo_error', { modo: 'google' }));
+      }
+      return ir(`/m/${r.card_token}?${r.creada ? 'nueva=1&google=creada' : 'google=recuperada'}`, borrarCookie(), 303);
+    } catch (e) {
+      log('google_vuelta_error', { modo: ida.m, mensaje: e instanceof Error ? e.message.slice(0, 120) : 'x' });
+      return volverAlAlta(ida.s, 'error', ida.d, ida.de);
+    }
+  }
   const volver = ida.m === 'guardar' ? `/m/${ida.t}` : `/n/${ida.s}/unirse`;
   if (q.get('error') || !q.get('code')) return ir(`${volver}?google=cancelado`, borrarCookie());
   try {

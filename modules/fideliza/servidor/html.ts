@@ -151,7 +151,7 @@ export function noDisponible(marca: MarcaPublica | null, status = 200) {
 /** Lo que devuelve loyalty_srv_business. */
 export interface Negocio {
   status: 'ok' | 'not_found';
-  brand: MarcaPublica & { slug: string; style?: Record<string, unknown> | string | null };
+  brand: MarcaPublica & { slug: string; style?: Record<string, unknown> | string | null; registro?: unknown };
   title: string | null;
   tagline: string | null;
   links: EnlacePublico[];

@@ -30,6 +30,7 @@ import { huellaIp, limitar, log, NO_CACHE } from '@/modules/fideliza/servidor/ht
 import { rpc, servidor } from '@/modules/fideliza/servidor/supabase';
 import { entorno } from '@/modules/fideliza/servidor/entorno';
 import { configGoogleTarjeta } from '@/modules/fideliza/servidor/google';
+import { celularRegistroValido, registroDe } from '@/modules/fideliza/dominio/registro';
 
 
 const SLUG = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
@@ -43,8 +44,7 @@ const SLUG = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
 export const correoValido = (v: string) => v === '' || /^[^@\s<>"']{1,64}@[^@\s<>"']+\.[^@\s<>"']{2,}$/.test(v);
 
 export function celularValido(v: string): boolean {
-  const d = v.replace(/\D/g, '');
-  return (d.length === 9 && d.startsWith('9')) || (d.length >= 10 && d.length <= 15);
+  return celularRegistroValido(v);
 }
 
 /*
@@ -60,6 +60,7 @@ export function celularValido(v: string): boolean {
 interface Extra {
   /** ?de= válido: quién invita. */
   invita?: { codigo: string; nombre: string; regalo: boolean } | null;
+  codigo?: string;
   /** Ese celular ya tiene tarjeta aquí (y si la guardó con Google). */
   enUso?: { google: boolean } | null;
   /** Vuelta de «Recuperar con Google». */
@@ -71,11 +72,21 @@ const CODIGO = /^[A-HJKMNP-Z2-9]{6}$/;
 function formulario(n: Negocio, slug: string, placa: string | null, aviso?: string, nombre = '', telefono = '', correo = '', x: Extra = {}) {
   const conAvisos = Boolean(entorno.vapidPublica());
   const conGoogle = configGoogleTarjeta().listo;
+  const registro = registroDe(n.brand.registro);
+  const conFormulario = registro.modo === 'nombre-celular';
   const recuperar = `/api/fideliza/publico/google?ir=recuperar&amp;slug=${esc(slug)}`;
+  const qGoogle = new URLSearchParams({ ir: 'entrar', slug });
+  if (placa) qGoogle.set('d', placa);
+  if (x.codigo) qGoogle.set('de', x.codigo);
+  const entrar = `/api/fideliza/publico/google?${esc(qGoogle.toString())}`;
   const p = n.program!;
   const vueltaGoogle =
     x.google === 'sin'
       ? 'Esa cuenta de Google no tiene una tarjeta guardada aquí. Si ya tenías una, pídela en el local.'
+      : x.google === 'inactiva'
+        ? 'Tu tarjeta está suspendida o dada de baja. Pide ayuda en el local.'
+      : x.google === 'modo'
+        ? 'El negocio cambió su método de registro. Usa la opción que ves ahora.'
       : x.google === 'cancelado' || x.google === 'error'
         ? 'No se pudo con Google. Inténtalo otra vez.'
         : '';
@@ -96,7 +107,7 @@ ${x.enUso ? `<section class="caja" role="alert"><p class="premio">Ya hay una tar
   ${p.description ? `<p class="nota">${esc(p.description)}</p>` : ''}
 </section>
 <p id="ya" class="caja" hidden><a class="btn" id="ya-a" href="#">Ya tienes una tarjeta aquí: ábrela</a></p>
-<form class="caja" method="post" action="/n/${esc(slug)}/unirse" id="f">
+${conFormulario ? `<form class="caja" method="post" action="/n/${esc(slug)}/unirse" id="f">
   ${aviso ? `<p class="nota" role="alert"><b>${esc(aviso)}</b></p>` : ''}
   <input type="hidden" name="k" value="${randomBytes(16).toString('base64url')}">
   ${placa ? `<input type="hidden" name="d" value="${esc(placa)}">` : ''}
@@ -106,17 +117,24 @@ ${x.enUso ? `<section class="caja" role="alert"><p class="premio">Ya hay una tar
   <input type="text" id="alias" name="alias" maxlength="40" minlength="2" required autocomplete="name"${nombre ? ` value="${esc(nombre)}"` : ''}>
   <label for="tel">Tu celular</label>
   <input type="tel" id="tel" name="tel" maxlength="20" required inputmode="tel" autocomplete="tel" placeholder="987 654 321" pattern="[+0-9 ()-]{8,20}"${telefono ? ` value="${esc(telefono)}"` : ''}>
-  <label for="correo">Tu correo <span class="opcional">(opcional)</span></label>
-  <input type="email" id="correo" name="correo" maxlength="120" inputmode="email" autocomplete="email" placeholder="para avisarte de tus premios"${correo ? ` value="${esc(correo)}"` : ''}>
+  ${registro.correo ? `<label for="correo">Tu correo <span class="opcional">(opcional)</span></label>
+  <input type="email" id="correo" name="correo" maxlength="120" inputmode="email" autocomplete="email" placeholder="para avisarte de tus premios"${correo ? ` value="${esc(correo)}"` : ''}>` : ''}
   <button class="btn${x.enUso ? '' : ' prim'}" type="submit" id="b">${x.enUso ? 'Es de otra persona: crear mi tarjeta' : 'Crear mi tarjeta'}</button>
   <p class="nota">Sin contraseña. Con tu celular te encuentran en caja.${conAvisos ? ' Te pediremos permiso para avisarte cuando ganes un premio.' : ''} Tu tarjeta queda en este teléfono y puedes guardarla en Google Wallet o en tu pantalla de inicio.</p>
-</form>
-${conGoogle && !x.enUso ? `<p class="caja nota fz-google"><a href="${recuperar}">¿Ya tenías tarjeta y cambiaste de celular? Recupérala con Google</a></p>` : ''}
+</form>` : `<section class="caja">
+  ${aviso ? `<p class="nota" role="alert"><b>${esc(aviso)}</b></p>` : ''}
+  ${conGoogle ? `<div class="fz-google"><a class="btn prim" href="${entrar}">Continuar con Google</a></div>
+  <p class="nota">${registro.modo === 'google-perfil' && (registro.nombre || registro.celular) ? 'Puedes agregar tus datos después desde tu tarjeta.' : 'Abre tu tarjeta y muestra el QR en caja para acumular.'}</p>
+  <p class="nota">¿Ya tienes una tarjeta? Usa la cuenta con la que la guardaste o pide ayuda en el local.</p>`
+  : '<p class="nota" role="alert">El acceso con Google no está disponible ahora. Pide ayuda en el local.</p>'}
+</section>`}
+${conFormulario && conGoogle && !x.enUso ? `<p class="caja nota fz-google"><a href="${recuperar}">¿Ya tenías tarjeta y cambiaste de celular? Recupérala con Google</a></p>` : ''}
 <script>
 /* Google no deja iniciar sesión dentro de Instagram o Facebook: ahí se pide abrir el navegador. */
 try{if(/Instagram|FBAN|FBAV|FB_IAB|Line\\//.test(navigator.userAgent)){var gs=document.querySelectorAll('.fz-google');for(var i=0;i<gs.length;i++){gs[i].innerHTML='<span class="nota">Para usar Google, abre esta página en Chrome o Safari (menú ··· › Abrir en el navegador).</span>';}}}catch(e){}
 try{var kc='fz:card:${esc(slug)}',t=localStorage.getItem(kc);if(t&&/^[A-Za-z0-9_-]{30,64}$/.test(t)){fetch('/api/fideliza/publico/tarjeta',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({accion:'ver',token:t})}).then(function(r){return r.ok?r.json():null}).then(function(d){if(!d)return;if(d.status==='ok'){if(!/[?&]nueva=1(&|$)/.test(location.search)){location.replace('/m/'+t);return;}document.getElementById('ya').hidden=false;document.getElementById('ya-a').href='/m/'+t;}else{localStorage.removeItem(kc);}}).catch(function(){});}}catch(e){}
 (function(){var f=document.getElementById('f'),b=document.getElementById('b'),pide=${conAvisos ? 'true' : 'false'},ya=false;
+if(!f||!b)return;
 function enviar(){if(ya)return;ya=true;b.disabled=true;b.textContent='Creando…';f.submit();}
 f.addEventListener('submit',function(e){
   /* Avisos: el permiso se pide en ESTE toque (el navegador lo exige). Diga lo que diga, la tarjeta se crea. */
@@ -159,6 +177,7 @@ export async function GET(req: Request, { params }: { params: { slug: string } }
   if (!SLUG.test(slug)) return noDisponible(null, 404);
   const consulta = new URL(req.url).searchParams;
   const placa = consulta.get('d');
+  const codigo = (consulta.get('de') ?? '').toUpperCase();
   // ?nombre=: viene de «Crear mi tarjeta» al terminar una reserva en Mi página. Solo rellena
   // el campo; la tarjeta no se crea hasta que la clienta pulsa el botón.
   const nombre = (consulta.get('nombre') ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 40);
@@ -168,7 +187,8 @@ export async function GET(req: Request, { params }: { params: { slug: string } }
     if (n.status !== 'ok') return noDisponible(null, 404);
     if (!n.program) return noDisponible(n.brand);
     return formulario(n, slug, placa && /^[A-Za-z0-9_-]{22,64}$/.test(placa) ? placa : null, undefined, nombre, '', '', {
-      invita: await invitacion(slug, (consulta.get('de') ?? '').toUpperCase()),
+      invita: await invitacion(slug, codigo),
+      codigo: CODIGO.test(codigo) ? codigo : undefined,
       google: consulta.get('google'),
     });
   } catch (e) {
@@ -193,40 +213,47 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
     const d = String(f.get('d') ?? '');
     const alias = String(f.get('alias') ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 40);
     const tel = String(f.get('tel') ?? '').trim().slice(0, 20);
-    const correo = String(f.get('correo') ?? '').trim().toLowerCase().slice(0, 120);
     const de = String(f.get('de') ?? '').toUpperCase();
     const otra = f.get('otra') === '1';
     if (!/^[A-Za-z0-9_-]{16,40}$/.test(k)) return noDisponible(null, 400);
+    n = await negocio(slug, null);
+    if (n.status !== 'ok' || !n.program) return noDisponible(n.status === 'ok' ? n.brand : null, 404);
+    const registro = registroDe(n.brand.registro);
+    const placa = /^[A-Za-z0-9_-]{22,64}$/.test(d) ? d : null;
+    if (registro.modo !== 'nombre-celular') {
+      return formulario(n, slug, placa, 'Este negocio usa Google para las altas nuevas.', '', '', '', {
+        invita: await invitacion(slug, de), codigo: CODIGO.test(de) ? de : undefined,
+      });
+    }
+    const correo = registro.correo ? String(f.get('correo') ?? '').trim().toLowerCase().slice(0, 120) : '';
     // Obligatorios (el navegador ya lo exige; esto cubre al que no lo hace).
     if (alias.length < 2 || !celularValido(tel) || !correoValido(correo)) {
-      n = await negocio(slug, null);
-      if (n.status !== 'ok' || !n.program) return noDisponible(null, 404);
       return formulario(
         n,
         slug,
-        /^[A-Za-z0-9_-]{22,64}$/.test(d) ? d : null,
+        placa,
         alias.length < 2 ? 'Escribe tu nombre.' : !celularValido(tel) ? 'Revisa tu celular: 9 dígitos, por ejemplo 987 654 321.' : 'Revisa tu correo, o déjalo vacío: es opcional.',
         alias,
         tel,
         correo,
+        { invita: await invitacion(slug, de) },
       );
     }
     // Ese celular ya tiene tarjeta aquí: se pregunta antes de crear otra (salvo «Es de otra persona»).
     if (!otra) {
       const enUso = await celularEnUso(slug, tel);
       if (enUso) {
-        n = await negocio(slug, null);
-        if (n.status !== 'ok' || !n.program) return noDisponible(null, 404);
-        return formulario(n, slug, /^[A-Za-z0-9_-]{22,64}$/.test(d) ? d : null, undefined, alias, tel, correo, {
+        return formulario(n, slug, placa, undefined, alias, tel, correo, {
           invita: await invitacion(slug, de),
           enUso,
         });
       }
     }
-    const r = await rpc<{ card_token: string; public_code: string }>(servidor(), 'loyalty_srv_join', {
+    const alta = n.brand.registro === undefined ? 'loyalty_srv_join' : 'loyalty_srv_registro_formulario';
+    const r = await rpc<{ card_token: string; public_code: string }>(servidor(), alta, {
       p_slug: slug,
       p_alias: alias,
-      p_device_token: /^[A-Za-z0-9_-]{22,64}$/.test(d) ? d : null,
+      p_device_token: placa,
       p_creation_key: k,
     });
     // El celular (y el correo, si lo dio), como contactos sin verificar. Si fallara, la tarjeta ya existe: se sigue.
@@ -248,7 +275,7 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
     const codigo = codigoDe(e instanceof Error ? e.message : '');
     if (!codigo) log('join_error', { mensaje: e instanceof Error ? e.message.slice(0, 120) : 'x' });
     try {
-      n = n ?? (await negocio(slug, null));
+      n = codigo === 'modo_registro' ? await negocio(slug, null) : n ?? (await negocio(slug, null));
       if (n.status === 'ok' && n.program) {
         return formulario(
           n,

@@ -30,17 +30,20 @@ const DURA_MS = 10 * 60_000;
 
 /** Lo que se recuerda entre la ida y la vuelta. `t`: enlace de la tarjeta (guardar); `s`: negocio (recuperar). */
 export interface Ida {
-  m: 'guardar' | 'recuperar';
+  m: 'guardar' | 'recuperar' | 'entrar';
   t?: string;
   s?: string;
+  d?: string;
+  de?: string;
+  nonce?: string;
   n: string; // el «state» que viaja a Google
   e: number; // caduca (ms)
 }
 
 const clave = () => createHash('sha256').update(`vendemia:fz-google:${configGoogleTarjeta().secreto}`).digest();
 
-export function nuevaIda(m: Ida['m'], datos: { t?: string; s?: string }): Ida {
-  return { m, ...datos, n: randomBytes(18).toString('base64url'), e: Date.now() + DURA_MS };
+export function nuevaIda(m: Ida['m'], datos: Pick<Ida, 't' | 's' | 'd' | 'de'>): Ida {
+  return { m, ...datos, ...(m === 'entrar' ? { nonce: randomBytes(18).toString('base64url') } : {}), n: randomBytes(18).toString('base64url'), e: Date.now() + DURA_MS };
 }
 
 export function cookieDe(ida: Ida): string {
@@ -75,7 +78,7 @@ export function leerIda(cabeceraCookie: string | null, state: string | null): Id
   }
 }
 
-export function urlAutorizar(state: string): string {
+export function urlAutorizar(state: string, nonce?: string): string {
   const g = configGoogleTarjeta();
   const q = new URLSearchParams({
     client_id: g.id,
@@ -85,6 +88,7 @@ export function urlAutorizar(state: string): string {
     prompt: 'select_account',
     state,
   });
+  if (nonce) q.set('nonce', nonce);
   return `https://accounts.google.com/o/oauth2/v2/auth?${q}`;
 }
 
@@ -92,7 +96,7 @@ export function urlAutorizar(state: string): string {
  * Canjea el código y devuelve la HUELLA del `sub`. El id_token llega directo de Google por TLS
  * (flujo de servidor), así que basta con comprobar a quién va dirigido, quién lo emite y que no caducó.
  */
-export async function huellaDeCodigo(codigo: string): Promise<string> {
+export async function huellaDeCodigo(codigo: string, nonce?: string): Promise<string> {
   const g = configGoogleTarjeta();
   const r = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
@@ -106,8 +110,10 @@ export async function huellaDeCodigo(codigo: string): Promise<string> {
     aud?: string;
     iss?: string;
     exp?: number;
+    nonce?: string;
   };
-  if (!p.sub || p.aud !== g.id || !['https://accounts.google.com', 'accounts.google.com'].includes(p.iss ?? '') || !(Number(p.exp) * 1000 > Date.now())) {
+  if (typeof p.sub !== 'string' || !p.sub || p.aud !== g.id || !['https://accounts.google.com', 'accounts.google.com'].includes(p.iss ?? '') ||
+      !(Number(p.exp) * 1000 > Date.now()) || (nonce && p.nonce !== nonce)) {
     throw new Error('google:id_token');
   }
   return huella(p.sub);

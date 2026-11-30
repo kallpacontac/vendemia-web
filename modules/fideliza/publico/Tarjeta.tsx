@@ -9,6 +9,7 @@ import { colorValido, mezcla, resolverEstilo, tintaSobre, type Estilo } from '@/
 import { urlNegocio } from '@/modules/fideliza/dominio/config';
 import { SELLOS, selloValido, trazoSello } from '@/modules/fideliza/dominio/sellos';
 import { conAvisosEnTarjeta, conWalletEnTarjeta, nombreVisita } from '@/modules/fideliza/dominio/tarjetaOpciones';
+import { celularRegistroValido, type PerfilRegistro } from '@/modules/fideliza/dominio/registro';
 import AvisoActivar from './AvisoActivar';
 import ExtrasTarjeta from './ExtrasTarjeta';
 import AvisoInstalar, { type EventoInstalar } from './AvisoInstalar';
@@ -17,7 +18,7 @@ import { instalarGuardado, soltarInstalarGuardado } from '@/components/panel/Ins
 export interface DatosTarjeta {
   status: 'ok' | 'not_found';
   member: { public_code: string; alias: string | null; status: string; balance: number; rewards_available: number; qr_token: string };
-  brand: { slug: string; display_name: string; tagline: string; logo_url: string | null; bg_color: string; support_url: string | null; style?: Partial<Estilo> | null };
+  brand: { slug: string; display_name: string; tagline: string; logo_url: string | null; bg_color: string; support_url: string | null; style?: Partial<Estilo> | null; registro?: unknown };
   /** Con period 'month' (0015) el saldo es el del mes y threshold/reward son el SIGUIENTE nivel. */
   program: { name: string; description: string; status: string; rule_type: TipoRegla | null; threshold: number | null; reward: string | null; period?: 'none' | 'month' } | null;
   rewards: { description: string; expires_at: string | null }[];
@@ -79,6 +80,66 @@ async function pedir<T>(cuerpo: Record<string, unknown>): Promise<T> {
   return j as T;
 }
 
+function CompletarPerfil({ inicial, token, nueva, alGuardar }: {
+  inicial: PerfilRegistro; token: string; nueva: boolean; alGuardar: () => Promise<void>;
+}) {
+  const [campos, setCampos] = useState(inicial);
+  const [abierto, setAbierto] = useState(false);
+  const [guardando, setGuardando] = useState(false);
+  const [mensaje, setMensaje] = useState('');
+  useEffect(() => { if (nueva) setAbierto(true); }, [nueva]);
+
+  async function guardar(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const datos = new FormData(e.currentTarget);
+    const nombre = String(datos.get('nombre') ?? '').trim();
+    const celular = String(datos.get('celular') ?? '').trim();
+    if (!nombre && !celular) { setMensaje('Agrega un dato o toca «Ahora no».'); return; }
+    if (nombre && nombre.length < 2) { setMensaje('Escribe tu nombre con al menos dos caracteres.'); return; }
+    if (celular && !celularRegistroValido(celular)) { setMensaje('Revisa tu número de celular.'); return; }
+    setGuardando(true);
+    setMensaje('');
+    try {
+      const r = await pedir<PerfilRegistro>({
+        accion: 'registro_perfil', token, ...(nombre ? { nombre } : {}), ...(celular ? { celular } : {}),
+      });
+      setCampos(r);
+      setAbierto(false);
+      setMensaje('Datos guardados.');
+      await alGuardar();
+    } catch (e) {
+      setMensaje(e instanceof Error ? e.message : 'No se pudieron guardar tus datos.');
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  const quedanCampos = campos.nombre || campos.celular;
+  if (!quedanCampos && !mensaje) return null;
+  return (
+    <section className="fz-caja fz-caja--flujo" aria-label="Completar perfil">
+      {quedanCampos && (
+        <h2>Completa tu perfil</h2>
+      )}
+      {quedanCampos && (abierto ? (
+        <form onSubmit={(e) => void guardar(e)}>
+          {campos.nombre && <label className="fz-label">Nombre (opcional)
+            <input className="fz-input" name="nombre" maxLength={40} autoComplete="name" />
+          </label>}
+          {campos.celular && <label className="fz-label">Celular (opcional)
+            <input className="fz-input" name="celular" type="tel" maxLength={20} autoComplete="tel" />
+          </label>}
+          <button className="fz-btn" type="submit" disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar datos'}</button>
+          <button className="fz-link" type="button" disabled={guardando} onClick={() => { setAbierto(false); setMensaje(''); }}>Ahora no</button>
+        </form>
+      ) : (
+        <button className="fz-btn" type="button" onClick={() => { setAbierto(true); setMensaje(''); }}>Agregar mis datos</button>
+      ))}
+      {mensaje && <p className="fz-nota" role="status">{mensaje}</p>}
+    </section>
+  );
+}
+
 const b64 = (s: string) => {
   const p = (s + '='.repeat((4 - (s.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/');
   return Uint8Array.from(atob(p), (c) => c.charCodeAt(0));
@@ -94,6 +155,7 @@ export default function Tarjeta(props: {
   walletDemo: boolean;
   /** 0026: el enlace para reseñar en Google, si el dueño puso el botón en la tarjeta. */
   resena?: string | null;
+  perfilRegistro?: PerfilRegistro | null;
 }) {
   const { token } = props;
   const [d, setD] = useState(props.inicial);
@@ -559,6 +621,10 @@ export default function Tarjeta(props: {
         </p>
       </section>
       <a className="fz-volver" href={urlNegocio(d.brand.slug)}><ArrowLeft size={18} aria-hidden="true" /> Ver la página de {d.brand.display_name}</a>
+
+      {d.member.status === 'active' && props.perfilRegistro && (props.perfilRegistro.nombre || props.perfilRegistro.celular) && (
+        <CompletarPerfil inicial={props.perfilRegistro} token={token} nueva={nueva} alGuardar={actualizar} />
+      )}
 
       {/* 0026 (24-nov-2026): el botón de reseña, solo si el dueño lo quiere en la tarjeta. Sin premio por reseñar. */}
       {props.resena && d.member.status === 'active' && (

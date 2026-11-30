@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { estadoConfiguracion } from './entorno';
 import { rpc, servidor } from './supabase';
 import { comprobarLogo } from './logo';
+import { configGoogleTarjeta } from './google';
 import { buscarLugares } from './lugares';
 import { avisarAmigos, avisarPremio, avisarSello } from './avisos';
 import { drenar } from './worker';
@@ -11,6 +12,7 @@ import { urlAyuda, urlSuelta } from '../dominio/botones';
 import { IDS_SELLO } from '../dominio/sellos';
 import { IDS_ELECCION_VISITA, MAX_VISITA, esTokenQr } from '../dominio/tarjetaOpciones';
 import { MAX_POSICION, MAX_TRABAJOS } from '../dominio/portafolio';
+import { MODOS_REGISTRO, registroDe } from '../dominio/registro';
 
 /**
  * ══════════════════════════════════════════════════════════════════════════
@@ -277,6 +279,23 @@ export const ACCIONES = {
         }).catch(() => undefined);
       }
       return { ajustes: guardado, logo };
+    },
+  }),
+  'registro.leer': accion({
+    esquema: z.object({ companyId: compania }),
+    ejecutar: async (d, { sb }) => ({
+      registro: registroDe(await rpc(sb, 'loyalty_registro_leer', { p_company: d.companyId })),
+      google: configGoogleTarjeta().listo,
+    }),
+  }),
+  'registro.guardar': accion({
+    esquema: z.object({
+      companyId: compania,
+      registro: z.object({ modo: z.enum(MODOS_REGISTRO), nombre: z.boolean(), celular: z.boolean(), correo: z.boolean() }).strict(),
+    }),
+    ejecutar: (d, { sb }) => {
+      if (d.registro.modo !== 'nombre-celular' && !configGoogleTarjeta().listo) throw new Error('loyalty:google_off');
+      return rpc(sb, 'loyalty_registro_guardar', { p_company: d.companyId, p_registro: d.registro });
     },
   }),
   /** Plantilla, foto de fondo, botones… de la página pública (sql/0008). */

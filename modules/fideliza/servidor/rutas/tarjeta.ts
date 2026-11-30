@@ -12,6 +12,7 @@ import { rpc, servidor } from '@/modules/fideliza/servidor/supabase';
 import { enlaceParaTarjeta, tarjetaGuardadaEnWallet } from '@/modules/fideliza/servidor/wallet/sincronizar';
 import { FIDELIZA_URL } from '@/modules/fideliza/dominio/config';
 import { configGoogleTarjeta } from '@/modules/fideliza/servidor/google';
+import { celularRegistroValido } from '@/modules/fideliza/dominio/registro';
 
 
 const token = z.string().regex(/^[A-Za-z0-9_-]{30,64}$/);
@@ -22,6 +23,12 @@ const esquema = z.discriminatedUnion('accion', [
   // 0028: «Trae a un amigo» y si está guardada con Google.
   z.object({ accion: z.literal('extras'), token }),
   z.object({ accion: z.literal('alias'), token, alias: z.string().trim().max(40) }),
+  z.object({
+    accion: z.literal('registro_perfil'),
+    token,
+    nombre: z.string().trim().min(2).max(40).regex(/^[^<>\u0000-\u001f\u007f]+$/).optional(),
+    celular: z.string().trim().max(20).refine(celularRegistroValido).optional(),
+  }),
   z.object({
     accion: z.literal('contacto'),
     token,
@@ -70,6 +77,12 @@ export async function POST(req: Request) {
         // Sin sql/0028 la tarjeta sigue igual: sin amigos ni Google.
         return ok({ status: 'ok', google: false, amigos: null, google_disponible: false });
       }
+    }
+    if (d.accion === 'registro_perfil') {
+      if (!d.nombre && !d.celular) return fallo('invalid_input');
+      return ok(await rpc(sb, 'loyalty_srv_registro_completar', {
+        p_card_token: d.token, p_nombre: d.nombre ?? null, p_celular: d.celular ?? null,
+      }));
     }
     const [accion, args] = (() => {
       switch (d.accion) {
