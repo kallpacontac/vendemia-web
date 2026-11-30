@@ -21,6 +21,7 @@ import { useAvisar } from '@/components/panel/Avisos';
 import { useCargar } from '@/components/panel/useCargar';
 import { useSondeo } from '@/components/panel/useSondeo';
 import { hora12, soles } from '@/lib/panel/format';
+import { METODO_LABEL, METODOS_CITA, type MetodoPago } from '@/lib/panel/metodosPago';
 import './lector-de-pagos.css';
 import './yape-por-asignar.css';
 
@@ -144,9 +145,9 @@ export default function PagosDelCelular({ companyId, dia, recarga }: { companyId
     releer();
   }
 
-  async function aprobarSinYape(x: Esperando) {
-    if (!window.confirm(`¿Dar por cobrada la cita de ${x.cliente || 'ese cliente'} con esa foto, aunque el pago no llegó al celular de cobros?`)) return;
-    const { error } = await supabase().rpc('lector_aprobar_sin_yape', { p_company: companyId, p_cita: x.cita_id, p_metodo: 'yape' });
+  async function aprobarSinYape(x: Esperando, metodo: MetodoPago) {
+    if (!window.confirm(`¿Verificaste que el pago de ${x.cliente || 'ese cliente'} ingresó por ${METODO_LABEL[metodo].toLowerCase()}?`)) return;
+    const { error } = await supabase().rpc('lector_aprobar_sin_yape', { p_company: companyId, p_cita: x.cita_id, p_metodo: metodo });
     if (error) return avisar(error.message, 'error');
     avisar('Aprobado: la cita queda cobrada.', 'ok');
     releer();
@@ -183,7 +184,7 @@ export function textoCuadre(dia: string, pagos: PagoLeido[]): string {
 export function PagosDelCelularVista({ dia, pagos, sinLeer = 0, dudas, esperando = [], propuestas = [], ocupado = 0, alAsignar, alQuitar, alCopiar, alDecidir, alAprobarSinYape }: {
   dia: string; pagos: PagoLeido[]; sinLeer?: number; dudas: PorAsignar[]; esperando?: Esperando[]; propuestas?: Propuesta[]; ocupado?: number;
   alAsignar: (p: PorAsignar, o: Opcion) => void; alQuitar: (a: PagoLeido) => void; alCopiar: (texto: string) => void;
-  alDecidir?: (p: Propuesta, si: boolean) => void; alAprobarSinYape?: (x: Esperando) => void;
+  alDecidir?: (p: Propuesta, si: boolean) => void; alAprobarSinYape?: (x: Esperando, metodo: MetodoPago) => void;
 }) {
   const [abierta, setAbierta] = useState(false);
   const [detalle, setDetalle] = useState<number | null>(null);
@@ -295,10 +296,22 @@ export function PagosDelCelularVista({ dia, pagos, sinLeer = 0, dudas, esperando
                   <span className="ldp-monto">{x.monto !== null ? soles(Number(x.monto)) : '—'}</span>
                 </div>
                 {x.tipo === 'ticket' && alAprobarSinYape && (
-                  <div className="ldp-detalle">
-                    <span>Si el pago no va a llegar al celular de cobros, apruébalo con la foto.</span>
-                    <button type="button" className="ldp-quitar" onClick={() => alAprobarSinYape(x)}>Aprobar cobro</button>
-                  </div>
+                  <form className="ldp-detalle" onSubmit={(e) => {
+                    e.preventDefault();
+                    const valor = new FormData(e.currentTarget).get('metodo');
+                    const metodo = METODOS_CITA.find((m) => m === valor);
+                    if (metodo) alAprobarSinYape(x, metodo);
+                  }}>
+                    <span>Verifica que recibiste el pago antes de aprobarlo.</span>
+                    <label className="field-label">
+                      Método de pago
+                      <select className="input" name="metodo" defaultValue="" required>
+                        <option value="" disabled>Elige el método</option>
+                        {METODOS_CITA.map((m) => <option key={m} value={m}>{METODO_LABEL[m]}</option>)}
+                      </select>
+                    </label>
+                    <button type="submit" className="ldp-quitar">Aprobar cobro</button>
+                  </form>
                 )}
               </li>
             ))}

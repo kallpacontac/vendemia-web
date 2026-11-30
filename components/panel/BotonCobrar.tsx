@@ -165,7 +165,7 @@ export function BotonCobrar({
             </button>
           ))}
         </div>
-        <span className="vuelto__rotulo">{vuelto.metodo === 'cash' ? '¿Con cuánto paga?' : `¿Cuánto ${vuelto.metodo === 'yape' ? 'yapeó' : 'plineó'}?`}</span>
+        <span className="vuelto__rotulo">{vuelto.metodo === 'cash' ? '¿Con cuánto paga?' : '¿Cuánto pagó?'}</span>
         <div className="vuelto__billetes">
           {billetesPara(total!).map((b) => (
             <button key={b} type="button" className={`vuelto__billete${recibido === b ? ' on' : ''}`} aria-pressed={recibido === b}

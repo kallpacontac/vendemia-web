@@ -16,11 +16,8 @@
  *     ven TODOS, marcada «Sin asignar», hasta que alguien la asigne.
  *   · Del cliente: el nombre, las notas del salón, las notas de Mia y los
  *     campos propios que el dueño marcó «Lo ve el empleado». Nada de contacto.
- *   · No cobra: marca «vino» o «no vino». El cobro lo apunta la caja.
- *     Salvo que el negocio lo haya pedido (datos 0012, Alvaro 12-nov-2026): con
- *     «los empleados cobran» encendido —lo enciende Vendemia, apagado de serie—
- *     sale «Cobrar S/ X» en lo que tenga saldo. Cobra lo que falta, exacto, y
- *     siempre con foto, también en efectivo. Postgres lo vuelve a comprobar todo.
+ *   · Marca la asistencia y genera tickets. Con permiso y señal del lector puede
+ *     confirmar los pagos digitales que el lector recibió desde «Confirmar pago».
  *
  * ── Cómo se ve (Alvaro, 27-oct-2026: «práctica, intuitiva») ──────────────
  *
@@ -154,8 +151,7 @@ function selloDe(c: Cita, ahora: number, esProxima: boolean, palabra = 'cita'): 
 function MisCitas({ companyId }: { companyId: string }) {
   const comando = useComando();
   const { compania, canchas, cobroFoto, rol } = useSesion();
-  // ¿Este negocio deja cobrar a sus empleados? (datos 0012). Con la agenda del bot, no.
-  const cobra = Boolean(cobroFoto?.empleadoCobra && cobroFoto.nube);
+  const cobra = rol === 'empleado' && Boolean(cobroFoto?.empleadoCobra && cobroFoto.nube);
   // Las apartadas (esperando el adelanto) confunden al barbero (23-nov-2026, Alvaro): se ven solo
   // si el negocio lo encendió (datos 0029). El dueño y el administrador, siempre. Con 'con_captura'
   // (datos 0030, 24-nov) también las que ya mandaron la captura: mi_adelantos dice cuáles.
@@ -222,9 +218,10 @@ function MisCitas({ companyId }: { companyId: string }) {
       : null;
     let saldos: Record<string, number> = {};
     if (cobra && citas.length) {
-      const { data, error } = await supabase().rpc('empleado_saldos', { p_company: companyId, p_ids: citas.map((c) => c.id) });
-      if (!error && data) {
-        saldos = Object.fromEntries(Object.entries(data as Record<string, unknown>).map(([k, n]) => [k, Number(n)]));
+      const { data: habilitado } = await supabase().rpc('lector_equipo_habilitado', { p_company: companyId });
+      if (habilitado === true) {
+        const { data, error } = await supabase().rpc('empleado_saldos', { p_company: companyId, p_ids: citas.map((c) => c.id) });
+        if (!error && data) saldos = data as Record<string, number>;
       }
     }
     // Las que llevan foto del voucher o del ticket (tu-pagina 0037). Sin la tabla, ninguna.
@@ -506,7 +503,7 @@ function FilaCita({
   negocio: MiNegocio | null;
   ocupado: boolean;
   alMarcar: (c: Cita, vino: boolean) => void;
-  /** Lo que le falta pagar; 0 = nada que cobrar, o este negocio no deja cobrar al empleado. */
+  /** Saldo disponible para confirmar con el lector. */
   falta: number;
   /** De una apartada: el total, lo pagado y el adelanto que la confirma (datos 0029). */
   adelanto?: Adelanto;
@@ -595,7 +592,7 @@ function FilaCita({
           )}
           {falta > 0 && !cobrando && (
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => alCobrar(true)}>
-              <Banknote size={14} /> Cobrar {soles(falta)}
+              <Banknote size={14} /> Confirmar pago
             </button>
           )}
         </div>
@@ -686,8 +683,7 @@ function DetalleAdelanto({ a }: { a: Adelanto }) {
 }
 
 /**
- * El cobro del barbero (datos 0012): ahora en components/panel/CobroDelBarbero.tsx, como en la Caja
- * (método primero, y con el celular de cobros, el Yape que llegó; lector 0003/0004).
+ * El barbero confirma pagos que recibió el lector. El ticket y su foto quedan disponibles en Caja.
  */
 
 interface DatosSinCita {

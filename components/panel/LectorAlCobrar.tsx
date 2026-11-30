@@ -52,9 +52,9 @@ export default function LectorAlCobrar({ companyId, dispositivos, alCambiar }: {
 
   return (
     <div className="ldp-cobrar">
-      <b>Cuando el barbero cobra con Yape, Plin o transferencia</b>
+      <b>Confirmación de pagos con el lector</b>
       <small className="muted">
-        En Mi agenda › Cobrar ve los pagos que llegaron a este celular y toca el de su cliente. Se cobra al momento.
+        Si el equipo tiene permiso, en Mi agenda puede elegir el pago que llegó al lector activo.
       </small>
       <label>
         <span>Qué pagos ve</span>

@@ -1,10 +1,10 @@
 'use client';
 
 /**
- * El aviso flotante de cada Yape en la Caja, en la COMPUTADORA del cajero (Alvaro, 25-nov: «solo para el
+ * El aviso flotante de cada pago en la Caja, en la COMPUTADORA del cajero (Alvaro, 25-nov: «solo para el
  * cajero, en la web, no en el celular»; idea vista en FacturalaYa). Abajo a la derecha, unos segundos y
  * se va solo; sin botones que decidir. Dice cuánto, de quién y a qué cita fue, y lo dice en voz alta
- * («Yape, 30 soles, de María»), salvo que se silencie (se recuerda en esta computadora).
+ * («Pago de 30 soles, de María»), salvo que se silencie (se recuerda en esta computadora).
  *
  *   · Solo con pantalla ancha (computadora): en el celular no se monta ni pregunta nada.
  *   · Solo negocios con el celular de cobros conectado: sin él, la primera respuesta dice
@@ -79,7 +79,7 @@ function Avisos({ companyId }: { companyId: string }) {
       window.setTimeout(() => setVivos((v) => v.filter((x) => x.id !== a.id)), DURA_MS);
       if (leerVoz() && 'speechSynthesis' in window) {
         const nombre = bonito(a.nombre).split(' ')[0];
-        const frase = new SpeechSynthesisUtterance(`${a.origen || 'Yape'}, ${enVoz(a.centimos)}${nombre ? `, de ${nombre}` : ''}`);
+        const frase = new SpeechSynthesisUtterance(`Pago de ${enVoz(a.centimos)}${nombre ? `, de ${nombre}` : ''}${a.origen ? `, por ${a.origen}` : ''}`);
         frase.lang = 'es-PE';
         window.speechSynthesis.speak(frase);
       }
@@ -103,7 +103,7 @@ function Avisos({ companyId }: { companyId: string }) {
       {vivos.map((a) => (
         <div key={a.id} className="yev__aviso">
           <div className="yev__cab">
-            <small>{(a.origen || 'Yape').toUpperCase()} RECIBIDO · AHORA</small>
+            <small>PAGO RECIBIDO · {a.origen ? `${a.origen.toUpperCase()} · ` : ''}AHORA</small>
             <button type="button" className="yev__voz" onClick={cambiarVoz} aria-label={voz ? 'Silenciar la voz' : 'Activar la voz'}
               title={voz ? 'Silenciar la voz' : 'Activar la voz'}>
               {voz ? <Volume2 size={14} /> : <VolumeX size={14} />}

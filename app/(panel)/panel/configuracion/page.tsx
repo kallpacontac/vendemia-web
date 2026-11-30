@@ -38,7 +38,6 @@ import { useSearchParams } from 'next/navigation';
 import AvisosCelular from '@/components/panel/AvisosCelular';
 import GoogleCalendar from '@/components/panel/GoogleCalendar';
 import LectorDePagos from '@/components/panel/LectorDePagos';
-import EfectivoDelEquipo from '@/components/panel/EfectivoDelEquipo';
 import ComoAtiendeMia from '@/components/panel/ComoAtiendeMia';
 import FotoDelTicket from '@/components/panel/FotoDelTicket';
 import {
@@ -535,7 +534,7 @@ function Configuracion() {
       return;
     }
     recargarCobroFoto();
-    avisar(activo ? 'Los empleados ya pueden cobrar, siempre con foto.' : 'Los empleados ya no cobran.', 'ok');
+    avisar(activo ? 'El equipo puede confirmar pagos recibidos por el lector activo.' : 'El equipo ya no puede confirmar pagos del lector.', 'ok');
   }
 
   /**
@@ -1582,11 +1581,11 @@ function Configuracion() {
             {cobroFoto && !cobroFoto.sinMigrar && (
               <div className="cfg-enlace" style={{ marginTop: 12 }}>
                 <div>
-                  <b>Los empleados {cobroFoto.empleadoCobra ? 'cobran' : 'no cobran'}</b>
+                  <b>Confirmación de pagos por el equipo</b>
                   <small>
                     {cobroFoto.empleadoCobra
-                      ? 'Desde Mi agenda cobran lo que falta de sus citas, siempre con foto (también en efectivo). Cada cobro sale en la Caja con su nombre.'
-                      : 'El cobro lo apunta la caja. Si quieres que tus empleados cobren (siempre con foto), pídeselo al equipo de Vendemia.'}
+                      ? 'En Mi agenda pueden confirmar pagos recibidos por el lector activo. Caja registra el efectivo y los pagos que necesiten revisión.'
+                      : 'Caja confirma los pagos. El equipo de Vendemia puede habilitar la confirmación de pagos del lector desde Mi agenda.'}
                   </small>
                 </div>
                 {esAdminPlataforma && (
@@ -1596,8 +1595,6 @@ function Configuracion() {
                 )}
               </div>
             )}
-            {/* La foto del efectivo cuando cobra el empleado (lector 0004, Alvaro 26-nov: configurable). */}
-            {cobroFoto?.empleadoCobra && companyId && <EfectivoDelEquipo companyId={companyId} puede={gestiona} />}
             {/* La foto en «Generar ticket» de Mi agenda (tu-pagina 0039): sin foto, opcional u obligatoria. */}
             {companyId && <FotoDelTicket companyId={companyId} puede={gestiona} />}
 

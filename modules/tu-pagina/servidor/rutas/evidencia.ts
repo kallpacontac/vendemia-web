@@ -29,7 +29,7 @@ import { decisionSinIA } from '@/modules/lector/dominio/leerVoucher';
 
 /** Lo que ve quien subió la foto, leída sin IA: lo que manda es el Yape que llegó al celular de cobros. */
 function motivoSinIA(decision: 'aprobar' | 'revisar' | 'rechazar') {
-  const motivo = decision === 'aprobar' ? 'Se compara con el Yape que llegó al celular de cobros.'
+  const motivo = decision === 'aprobar' ? 'Se compara con el pago que llegó al celular de cobros.'
     : decision === 'rechazar' ? 'El pago no figura como completado.'
     : 'No se leyó bien: la caja la revisa.';
   return { decision, motivo };
@@ -142,7 +142,7 @@ export async function POST(req: Request) {
       decision,
       motivo,
       monto: lectura?.monto ?? null,
-      metodo: lectura?.app === 'yape' || lectura?.app === 'plin' ? lectura.app : '',
+      metodo: lectura?.app === 'transfer' ? 'bank_transfer' : lectura?.app === 'yape' || lectura?.app === 'plin' ? lectura.app : '',
       operacion: lectura?.operacion ?? '',
       destino: lectura?.destino ?? '',
       fecha: lectura?.fechaHora ?? '',

@@ -24,6 +24,7 @@ export default function Confirmar({
   titulo,
   detalle,
   textoConfirmar = 'Confirmar',
+  textoCerrar = 'Dejarlo',
   peligro = false,
   ocupado = false,
   alConfirmar,
@@ -33,6 +34,7 @@ export default function Confirmar({
   /** Qué va a pasar exactamente. Sale en el cuerpo, no en el botón. */
   detalle: React.ReactNode;
   textoConfirmar?: string;
+  textoCerrar?: string;
   /** true pinta el botón en rojo: lo que se va a hacer no se deshace solo. */
   peligro?: boolean;
   ocupado?: boolean;
@@ -71,7 +73,7 @@ export default function Confirmar({
         <div className="modal__cuerpo">{detalle}</div>
         <div className="modal__pie">
           <button type="button" className="btn btn-ghost" onClick={alCerrar} disabled={ocupado}>
-            Dejarlo
+            {textoCerrar}
           </button>
           <button
             type="button"

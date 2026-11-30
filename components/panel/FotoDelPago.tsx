@@ -120,7 +120,7 @@ export default function FotoDelPago({ companyId, foto, obligatoria = false, alFo
         <div>
           <b>{foto.leida ? `Leído: ${leidoDeFoto(foto)}` : 'Foto guardada'}</b>
           {foto.motivo && <small>{foto.motivo}</small>}
-          {!foto.motivo && foto.decision === 'aprobar' && <small>Coincide con tu Yape o Plin y es de hace menos de 4 horas.</small>}
+          {!foto.motivo && foto.decision === 'aprobar' && <small>Coincide con tus datos de cobro y es de hace menos de 4 horas.</small>}
         </div>
         <button type="button" aria-label="Quitar la foto" onClick={() => alFoto(null)}><X size={16} aria-hidden="true" /></button>
       </div>

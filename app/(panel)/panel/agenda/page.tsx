@@ -503,6 +503,7 @@ export default function Agenda() {
             titulo={porConfirmar.titulo}
             detalle={porConfirmar.detalle}
             textoConfirmar={porConfirmar.textoConfirmar}
+            textoCerrar="Mantener horario"
             peligro={porConfirmar.peligro}
             ocupado={aplicando}
             alCerrar={() => setPorConfirmar(null)}
@@ -1066,6 +1067,7 @@ interface Pendiente {
   titulo: string;
   detalle: React.ReactNode;
   textoConfirmar: string;
+  textoCerrar?: string;
   peligro?: boolean;
   hacer: () => Promise<void>;
 }
@@ -1203,6 +1205,8 @@ function Proximas({
 }) {
   const comando = useComando();
   const avisar = useAvisar();
+  const { rol } = useSesion();
+  const puedeCancelar = rol === 'dueno' || rol === 'admin';
   const [enVuelo, setEnVuelo] = useState<string | null>(null);
   const [abierto, setAbierto] = useState<string | null>(null);
   /** La cita con «Registrar pago» abierto: la seña de una cita que aún no llega. */
@@ -1319,9 +1323,11 @@ function Proximas({
      quién es la cita ni qué día era, que es justo lo que hay que mirar antes de
      cancelarle el turno a alguien. */
   function cancelar(c: Cita, quien: string) {
+    if (!puedeCancelar) return;
     setPorConfirmar({
       titulo: `¿Cancelar ${v.esta} ${v.sesion}?`,
       textoConfirmar: 'Sí, cancelarla',
+      textoCerrar: `Mantener ${v.la} ${v.sesion}`,
       peligro: true,
       detalle: (
         <>
@@ -1430,13 +1436,12 @@ function Proximas({
                   <button className="btn btn-ghost btn-sm" disabled={ocupado} onClick={() => abrir(c)}>
                     <Pencil size={14} /> Editar
                   </button>
-                  <button
-                    className="btn btn-ghost btn-sm confirmar-no"
-                    disabled={ocupado}
-                    onClick={() => void cancelar(c, quien)}
-                  >
-                    <CalendarOff size={14} /> Cancelar
-                  </button>
+                  {puedeCancelar && (
+                    <button type="button" className="btn btn-ghost btn-sm confirmar-no" disabled={ocupado}
+                      onClick={() => cancelar(c, quien)}>
+                      <CalendarOff size={14} /> Cancelar
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -1511,7 +1516,7 @@ function Proximas({
                     <Check size={14} /> {ocupado ? 'Guardando…' : 'Guardar cambios'}
                   </button>
                   <button className="btn btn-ghost btn-sm" onClick={() => setAbierto(null)}>
-                    Dejarlo
+                    Cerrar sin guardar
                   </button>
 
                   <small className="muted" style={{ flexBasis: '100%', fontSize: 11.5 }}>
@@ -1545,6 +1550,7 @@ function Proximas({
           titulo={porConfirmar.titulo}
           detalle={porConfirmar.detalle}
           textoConfirmar={porConfirmar.textoConfirmar}
+          textoCerrar={porConfirmar.textoCerrar ?? 'Volver a editar'}
           peligro={porConfirmar.peligro}
           ocupado={enVuelo !== null}
           alCerrar={() => setPorConfirmar(null)}

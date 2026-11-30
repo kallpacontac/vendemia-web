@@ -92,6 +92,20 @@ export default function ListosParaCobrar({
     vistos.current = new Set(ahora);
   }, [ids]);
 
+  // El origen se mantiene aunque se reprograme la reserva. Sin la migración, la cola sigue operativa.
+  const { datos: origen } = useCargar(async () => {
+    if (!ids) return null;
+    const lista = ids.split(',');
+    const web: string[] = [];
+    for (let i = 0; i < lista.length; i += 500) {
+      const { data, error } = await supabase().rpc('citas_de_la_web', { p_company: companyId, p_ids: lista.slice(i, i + 500) });
+      if (error) return null;
+      web.push(...(data as string[]));
+    }
+    return { companyId, web };
+  }, [companyId, ids]);
+  const web = useMemo(() => new Set(origen?.companyId === companyId ? origen.web : []), [origen, companyId]);
+
   // La foto del voucher o del ticket que el barbero adjuntó al generarlo (tu-pagina 0037). Sin la
   // migración, o si falla, no sale y ya: es una ayuda para comparar, no parte del cobro.
   // 26-nov-2026 (0039): hasta dos por ticket (url_2). Sin la 0039, la consulta con url_2 falla y se
@@ -137,7 +151,7 @@ export default function ListosParaCobrar({
                 <span className="listo-barbero">
                   <Scissors size={13} /> {cita.employee_id ? (barbero(cita.employee_id) ?? 'Barbero') : 'Sin barbero'}
                 </span>
-                <b>{cita.service || 'Servicio'}</b>
+                <b>{cita.service || 'Servicio'}{web.has(cita.id) && <span className="tag-web" title="Entró por tu página web">Web</span>}</b>
                 <small className="muted">
                   {quienEnUnaLinea(quienDeCita(cita, cliente(cita.lead_id)))}
                   {cita.inicio ? ` · ${hora(cita.inicio)}` : ''}
