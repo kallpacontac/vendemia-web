@@ -12,7 +12,9 @@
  */
 export type Categoria = 'servicio' | 'estetico' | 'consumo';
 
-const ES_CONSUMO = /bebida|comida|snack|gaseosa|cerveza|agua|jugo|refresco|caf[eé]|piqueo|dulce|golosina/i;
+// Con categorías propias (26-nov) el nombre lo pone el dueño: se reconocen también los tragos y
+// los antojos más comunes. Lo que no encaje cuenta como producto estético.
+const ES_CONSUMO = /bebida|comida|snack|gaseosa|cerveza|agua|jugo|refresco|caf[eé]|piqueo|dulce|golosina|licor|trago|vino|pisco|whisky|\bron\b|vodka|energizante|chocolate|galleta|postre|s[aá]ndwich|sanguch|helado|(^|\s)t[eé](\s|$)|infusi[oó]n/i;
 
 export const CATEGORIAS: { clave: Categoria; nombre: string; uno: string; pista: string }[] = [
   { clave: 'servicio', nombre: 'Servicios', uno: 'Servicio', pista: 'Se reserva: ocupa una hora en la agenda.' },

@@ -300,7 +300,7 @@ export default function Catalogo() {
       if (!verOcultos && !i.activo) return false;
       if (soloSinFoto && (!i.activo || vista.medios[i.id]?.length)) return false;
       if (!q) return true;
-      return i.name.toLowerCase().includes(q) || (i.description ?? '').toLowerCase().includes(q);
+      return i.name.toLowerCase().includes(q) || (i.description ?? '').toLowerCase().includes(q) || (i.familia ?? '').toLowerCase().includes(q);
     });
   }, [items, busqueda, verOcultos, soloSinFoto, vista.medios, categoria]);
   const conClases = modo !== 'ecommerce';
@@ -591,6 +591,15 @@ function Ficha({
   }, [abierta, item.id]);
 
   const salen = useMemo(() => losQueSalen(medios), [medios]);
+  /** Las categorías que ya usa el negocio (catalog.familia), una vez cada una y en orden. */
+  const familiasExistentes = useMemo(() => {
+    const porClave = new Map<string, string>();
+    for (const t of todos) {
+      const nombre = (t.familia ?? '').trim();
+      if (nombre && !porClave.has(nombre.toLowerCase())) porClave.set(nombre.toLowerCase(), nombre);
+    }
+    return [...porClave.values()].sort((a, b) => a.localeCompare(b, 'es'));
+  }, [todos]);
   /**
    * Un producto en un negocio de citas (la cera de la barbería, el uniforme de
    * la academia) no ocupa hora: va al carrito y a un pedido. Se le pide lo de
@@ -710,8 +719,8 @@ function Ficha({
           promo_vigencia: promoTexto,
           // Solo donde el formulario la enseña: en otros modos no significa nada.
           ...(esRecurrente ? { vigencia_meses: vigencia } : {}),
-          // En una tienda todo es producto: no se manda y se queda en ''.
-          ...(esTienda ? {} : { tipo: f.tipo, familia: f.familia }),
+          // En una tienda todo es producto: el tipo no se manda y se queda en ''. La categoría, sí.
+          ...(esTienda ? { familia: f.familia.trim().replace(/\s+/g, ' ') } : { tipo: f.tipo, familia: f.familia.trim().replace(/\s+/g, ' ') }),
           // La comisión solo tiene sentido donde hay personal que atiende. Va
           // `null` explícito cuando se vacía: es lo que devuelve el servicio a
           // «usa la del trabajador» (el upsert es un PATCH).
@@ -886,6 +895,41 @@ function Ficha({
                 )}
               </div>
             )}
+
+            {/*
+              La categoría es catalog.familia, texto libre: escribir una nueva la crea, tocar una
+              de las que ya hay la asigna. En Mi página se elige cuáles se ven (apariencia.categoriasOcultas)
+              y la página las usa de filtro.
+            */}
+            <div className="full">
+              <label className="field-label" htmlFor={`familia-${item.id}`}>Categoría <small className="muted">(opcional)</small></label>
+              <input
+                id={`familia-${item.id}`}
+                className="input"
+                maxLength={60}
+                list={`familias-${item.id}`}
+                value={f.familia}
+                placeholder={esProducto ? 'Ej.: Ceras, Geles, Bebidas' : 'Ej.: Cortes, Barba, Combos'}
+                onChange={(e) => set('familia', e.target.value)}
+              />
+              <datalist id={`familias-${item.id}`}>
+                {familiasExistentes.map((nombre) => <option key={nombre} value={nombre} />)}
+              </datalist>
+              {familiasExistentes.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                  {familiasExistentes.map((nombre) => (
+                    <button key={nombre} type="button" className={`btn btn-sm ${f.familia.trim().toLowerCase() === nombre.toLowerCase() ? 'btn-primary' : 'btn-ghost'}`}
+                      aria-pressed={f.familia.trim().toLowerCase() === nombre.toLowerCase()} onClick={() => set('familia', nombre)}>
+                      {nombre}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <small className="muted" style={{ fontSize: 11.5, display: 'block', marginTop: 6 }}>
+                Escribe una nueva para crearla o toca una de las tuyas. En <Link href="/panel/tu-pagina">Mi página</Link> eliges qué categorías se ven.
+                {!esTienda && esProducto && f.familia.trim() && ` Se agrupa en «${CATEGORIAS.find((c) => c.clave === categoriaDe({ tipo: f.tipo, familia: f.familia }))?.nombre}».`}
+              </small>
+            </div>
 
             <div>
               <label className="field-label">Precio</label>
