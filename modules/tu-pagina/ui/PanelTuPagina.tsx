@@ -37,7 +37,7 @@ import { esAppointmentFamily, esEcommerce, esRecurrente } from '@/lib/panel/modo
 import { tipoPorDefecto, type TiposDePagina } from '@/modules/tu-pagina/dominio/tienda';
 import type { BusinessMode } from '@/lib/supabase/types';
 import { EXPERIENCIAS, PLANTILLAS, PLANTILLAS_AGENDA, PLANTILLAS_AMBOS, esNegocioGastronomico, pedidoGastronomicoDe, plantillaSugerida, plantillaValida, tipoPagina, tipoPorDefecto as tipoPaginaPorDefecto, type PlantillaGuardada, type TipoPagina } from '@/modules/tu-pagina/dominio/plantillas';
-import { esHex, esUrlPublica, type AparienciaPagina } from '@/modules/tu-pagina/dominio/apariencia';
+import { claveCategoria, esHex, esUrlPublica, type AparienciaPagina } from '@/modules/tu-pagina/dominio/apariencia';
 import { urlEjemploPara } from '@/modules/tu-pagina/dominio/ejemplo';
 import { FOTOS_PLANTILLA, FOTOS_SERVICIOS_LUXURY, esFotoPlantilla, fotoPlantillaPorDefecto } from '@/modules/tu-pagina/dominio/fotos';
 import { subirImagenMarca } from '@/modules/fideliza/cliente/imagenMarca';
@@ -71,6 +71,8 @@ const urlVista = (slug: string, valores: {
     fp: valores.apariencia.fotoPlantilla ?? '', sp: valores.sinPortada ? '1' : '0',
     ust: valores.apariencia.tituloSeccionUnas ?? '', ustx: valores.apariencia.textoSeccionUnas ?? '',
     usf: valores.apariencia.fotoDetalleUnas ?? '',
+    pea: valores.apariencia.productosEnAgenda === true ? '1' : '0',
+    co: (valores.apariencia.categoriasOcultas ?? []).map((c) => encodeURIComponent(c)).join(','),
   });
   return `/tu-pagina/${slug}?${q.toString()}`;
 };
@@ -500,6 +502,7 @@ function MiPagina({ companyId, nombre, pagina, agendaNube, alGuardar }: {
         </div>
 
         {es === 'ambos' && <QueSeReserva companyId={companyId} tipos={tipos} alCambiar={setTipos} />}
+        {es && <CategoriasEnPagina companyId={companyId} es={es} apariencia={apariencia} alCambiar={setApariencia} />}
         </div>
 
         <div className="tp-panel-paso" hidden={!verPaso(2)}>
@@ -910,4 +913,82 @@ const conFranjas = (raw: string | null) => {
 function sugerirSlug(v: string, escribiendo = false): string {
   const s = v.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+/, '').slice(0, 40);
   return escribiendo ? s : s.replace(/-+$/, '');
+}
+
+/**
+ * Qué categorías del catálogo (catalog.familia) salen en la página, y en una página de solo
+ * Agenda si se enseñan los productos para VER (The 24/7, 26-nov: las ceras sí, las bebidas no).
+ * Se guarda en apariencia: productosEnAgenda y categoriasOcultas (dominio/apariencia.ts).
+ */
+function CategoriasEnPagina({ companyId, es, apariencia, alCambiar }: {
+  companyId: string; es: TipoPagina; apariencia: AparienciaPagina; alCambiar: (a: AparienciaPagina) => void;
+}) {
+  const { datos, cargando, error } = useCargar(async () => {
+    const { data, error } = await supabase()
+      .from('catalog')
+      .select('familia, tipo, is_active')
+      .eq('company_id', companyId);
+    if (error) throw new Error(error.message);
+    return (data ?? []) as { familia: string | null; tipo: string | null; is_active: number | null }[];
+  }, [companyId]);
+
+  const activos = (datos ?? []).filter((k) => k.is_active !== 0);
+  const hayProductos = activos.some((k) => k.tipo === 'producto');
+  const agenda = es === 'agenda';
+  const conProductos = !agenda || apariencia.productosEnAgenda === true;
+  // Una fila por categoría (sin distinguir mayúsculas), con cuántos servicios y productos lleva.
+  const categorias = new Map<string, { nombre: string; servicios: number; productos: number }>();
+  for (const k of activos) {
+    const nombre = (k.familia ?? '').trim();
+    const clave = claveCategoria(nombre);
+    if (!clave) continue;
+    const c = categorias.get(clave) ?? { nombre, servicios: 0, productos: 0 };
+    if (k.tipo === 'producto') c.productos += 1; else c.servicios += 1;
+    categorias.set(clave, c);
+  }
+  // En una Agenda con los productos apagados, las categorías de solo productos no pintan nada.
+  const filas = [...categorias.entries()]
+    .filter(([, c]) => c.servicios > 0 || conProductos)
+    .sort((a, b) => a[1].nombre.localeCompare(b[1].nombre, 'es'));
+  const sinCategoria = activos.filter((k) => !claveCategoria(k.familia) && (k.tipo !== 'producto' || conProductos)).length;
+  const ocultas = new Set((apariencia.categoriasOcultas ?? []).map(claveCategoria));
+  const ponerVisible = (clave: string, nombre: string, visible: boolean) => {
+    const resto = (apariencia.categoriasOcultas ?? []).filter((c) => claveCategoria(c) !== clave);
+    alCambiar({ ...apariencia, categoriasOcultas: visible ? resto : [...resto, nombre] });
+  };
+  const cuantos = (c: { servicios: number; productos: number }) =>
+    [c.servicios ? `${c.servicios} ${c.servicios === 1 ? 'servicio' : 'servicios'}` : '', c.productos ? `${c.productos} ${c.productos === 1 ? 'producto' : 'productos'}` : '']
+      .filter(Boolean).join(' · ');
+
+  return (
+    <div className="tp-panel-campo">
+      <span>Categorías en tu página</span>
+      {cargando && !datos && <small className="muted">Cargando tu catálogo…</small>}
+      {error && <small className="tp-panel-mal">No se pudo cargar tu catálogo.</small>}
+      {agenda && hayProductos && (
+        <label className="tp-panel-check">
+          <input type="checkbox" checked={apariencia.productosEnAgenda === true} onChange={(e) => alCambiar({ ...apariencia, productosEnAgenda: e.target.checked })} />
+          <span><b>Mostrar mis productos</b><small className="muted">Salen con su foto y precio, debajo de tus servicios. Son para ver: no se compran desde la página, te preguntan por WhatsApp.</small></span>
+        </label>
+      )}
+      {datos && filas.length > 0 && <>
+        <small className="muted">Desmarca lo que no quieras enseñar. Lo de una categoría oculta no se ve{agenda ? ' ni se reserva' : es === 'tienda' ? ' ni se pide' : ', ni se pide ni se reserva'} desde la página.</small>
+        <div className="tp-panel-reserva">
+          {filas.map(([clave, c]) => (
+            <label key={clave} className="tp-panel-reserva__fila">
+              <input type="checkbox" checked={!ocultas.has(clave)} onChange={(e) => ponerVisible(clave, c.nombre, e.target.checked)} />
+              <span>{c.nombre}</span>
+              <small className="muted">{cuantos(c)}</small>
+            </label>
+          ))}
+        </div>
+      </>}
+      {datos && (
+        <small className="muted">
+          {filas.length === 0 ? 'Aún no tienes categorías. ' : sinCategoria > 0 ? `${sinCategoria} sin categoría: esos siempre se ven. ` : ''}
+          Crea categorías y asígnalas en <Link href="/panel/catalogo">Catálogo</Link>, en la ficha de cada uno.
+        </small>
+      )}
+    </div>
+  );
 }

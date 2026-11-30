@@ -27,6 +27,7 @@ import { fechaCorta, telefonoBonito, telefonoNormal } from '@/modules/tu-pagina/
 import { normalizarCobro, type CobroPedidos } from '@/modules/tu-pagina/dominio/cobroPedidos';
 import { indicacionesDe, porcentajeAdelanto, sedesDe, whatsappCitasDe, type Sede } from '@/modules/tu-pagina/dominio/adelantoCitas';
 import { pctDescuentoWeb } from '@/modules/tu-pagina/dominio/promos';
+import { categoriasOcultasDe, claveCategoria, type AparienciaPagina } from '@/modules/tu-pagina/dominio/apariencia';
 
 /* ── Lo que llega de la base ─────────────────────────────────────────────── */
 
@@ -98,6 +99,8 @@ export interface ComoSeOfrece {
   citas?: unknown;
   /** «20 % si reservas por aquí» (dominio/promos.ts). Se normaliza al armar. */
   descuentoWeb?: unknown;
+  /** Productos en una Agenda y categorías ocultas (dominio/apariencia.ts). */
+  apariencia?: Pick<AparienciaPagina, 'productosEnAgenda' | 'categoriasOcultas'>;
 }
 
 /** Una cosa del catálogo, lo justo para decidir su tipo. */
@@ -252,17 +255,24 @@ export function armarEscaparate(c: DatosCrudos, como?: ComoSeOfrece | null): Esc
     fotosDe.set(m.catalog_id, [...(fotosDe.get(m.catalog_id) ?? []), url]);
   }
 
-  // Un producto del catálogo (catalog.tipo, 0033) no se reserva: en una página de solo Agenda no
-  // sale (The 24/7, 18-nov: «Tu servicio» ofrecía cervezas y ceras); con «Las dos», va a la tienda
-  // salvo que se marque otra cosa en Mi página.
+  // Un producto del catálogo (catalog.tipo, 0033) no se reserva: nunca entra en «Tu servicio»
+  // (The 24/7, 18-nov: ofrecía cervezas y ceras). Con «Las dos», va a la tienda salvo que se
+  // marque otra cosa en Mi página. En una página de solo Agenda sale solo si el dueño enciende
+  // «Mostrar productos» (apariencia.productosEnAgenda), y para VER: sin carrito, porque la ruta
+  // de pedido exige `catalogo`.
+  // Las categorías que el dueño oculta en Mi página (apariencia.categoriasOcultas) no salen en
+  // ningún tipo de página: ni se ven, ni se piden, ni se reservan.
   const esProducto = (k: { tipo?: string | null }) => k.tipo === 'producto';
   const soloAgenda = Boolean(como?.reservar) && !como?.catalogo;
+  const productosParaVer = soloAgenda && como?.apariencia?.productosEnAgenda === true;
+  const ocultas = categoriasOcultasDe(como?.apariencia);
   const items: Item[] = c.catalogo
     .filter((k) => vigenteHoy(k.promo_vigencia, c.hoy))
-    .filter((k) => !(soloAgenda && esProducto(k)))
+    .filter((k) => !(soloAgenda && esProducto(k) && !productosParaVer))
+    .filter((k) => !ocultas.has(claveCategoria(k.familia)))
     .map((k) => {
       const franjas = json<FranjaRecurrente[]>(k.grupos, []);
-      const tipo = esProducto(k) && como?.catalogo && !como?.tipos?.[k.id]
+      const tipo = esProducto(k) && (soloAgenda || (como?.catalogo && !como?.tipos?.[k.id]))
         ? 'producto'
         : tipoDe(modo, { conGrupos: franjas.length > 0, duracion: k.duracion }, como, k.id);
       const quedanDe = (stock: number | null, variante: string) =>

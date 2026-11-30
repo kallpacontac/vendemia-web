@@ -69,7 +69,8 @@ export default async function Portada({ params, searchParams }: Props) {
   const hayItems = Boolean(esc && esc.items.length > 0);
   const hayProductos = Boolean(esc?.items.some((item) => item.tipo === 'producto'));
   const catalogoLuxuryDestacado = Boolean(esLuxury && p.secciones.catalogo && p.secciones.apariencia?.catalogoLuxuryDestacado && hayProductos);
-  const fotoDestacada = esc?.items.find((item) => item.tipo === 'producto' && item.fotos[0])?.fotos[0];
+  // En una página de solo Agenda los productos son para mirar (dominio/tienda.ts): no cambian la portada.
+  const fotoDestacada = p.secciones.catalogo ? esc?.items.find((item) => item.tipo === 'producto' && item.fotos[0])?.fotos[0] : undefined;
   const primerServicio = esc?.items.find((item) => item.tipo !== 'producto');
   const servicioDestacado = primerServicio ? {
     nombre: primerServicio.nombre,

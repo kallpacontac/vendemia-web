@@ -44,6 +44,9 @@ export function conVista(p: PaginaPublica, q?: ParametrosVista): PaginaPublica {
         tituloSeccionUnas: q.ust === undefined ? anterior.tituloSeccionUnas : q.ust.slice(0, 90),
         textoSeccionUnas: q.ustx === undefined ? anterior.textoSeccionUnas : q.ustx.slice(0, 240),
         fotoDetalleUnas: q.usf === undefined ? anterior.fotoDetalleUnas : q.usf.startsWith('https://') ? q.usf : undefined,
+        productosEnAgenda: q.pea === '0' ? false : q.pea === '1' ? true : anterior.productosEnAgenda,
+        // Categorías ocultas: «co» con cada una codificada y separadas por comas; vacío = ninguna.
+        categoriasOcultas: q.co === undefined ? anterior.categoriasOcultas : q.co.split(',').map((c) => { try { return decodeURIComponent(c); } catch { return ''; } }).filter(Boolean).slice(0, 60),
       },
     },
   };
@@ -52,7 +55,7 @@ export function conVista(p: PaginaPublica, q?: ParametrosVista): PaginaPublica {
 /** Conserva solo los parámetros necesarios al abrir la reserva de una vista previa. */
 export function consultaVista(q?: ParametrosVista): string {
   if (q?.vista !== '1') return '';
-  const claves = ['vista', 'tipo', 'plantilla', 'pa', 'color', 'ct', 'fa', 'ft', 'cb', 'mb', 'promo', 'upi', 'mw', 'mh', 'lcd', 'lsb', 'vs', 'lm', 'mpi', 'pmp', 'pnp', 'pup', 'fp', 'sp', 'ust', 'ustx', 'usf'];
+  const claves = ['vista', 'tipo', 'plantilla', 'pa', 'color', 'ct', 'fa', 'ft', 'cb', 'mb', 'promo', 'upi', 'mw', 'mh', 'lcd', 'lsb', 'vs', 'lm', 'mpi', 'pmp', 'pnp', 'pup', 'fp', 'sp', 'ust', 'ustx', 'usf', 'pea', 'co'];
   const parametros = new URLSearchParams();
   for (const clave of claves) if (q[clave] !== undefined) parametros.set(clave, q[clave]);
   return `?${parametros.toString()}`;

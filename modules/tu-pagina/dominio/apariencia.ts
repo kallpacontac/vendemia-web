@@ -44,6 +44,22 @@ export interface AparienciaPagina {
   videos?: VideoPagina[];
   /** Título de esa sección. Sin él: «Así se vive <negocio>». */
   tituloVideos?: string;
+  /**
+   * Página de solo Agenda: true enseña los productos para VER (sin carrito: preguntan por
+   * WhatsApp). Sin él, como siempre: una agenda no enseña productos.
+   */
+  productosEnAgenda?: boolean;
+  /** Categorías del catálogo (catalog.familia) que NO salen en la página, en cualquier tipo. */
+  categoriasOcultas?: string[];
+}
+
+/** La clave con la que se compara una categoría: sin mayúsculas ni espacios de más. */
+export const claveCategoria = (c: string | null | undefined) => (c ?? '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('es');
+
+/** Las categorías ocultas, saneadas (como mucho 60, cada una de hasta 60 letras). */
+export function categoriasOcultasDe(a: Pick<AparienciaPagina, 'categoriasOcultas'> | undefined): Set<string> {
+  if (!Array.isArray(a?.categoriasOcultas)) return new Set();
+  return new Set(a.categoriasOcultas.filter((c): c is string => typeof c === 'string').slice(0, 60).map((c) => claveCategoria(c).slice(0, 60)).filter(Boolean));
 }
 
 export interface VideoPagina {

@@ -103,7 +103,7 @@ export default function UnasPortada({ pagina, esc, reservarHref, demo = false, t
         </div>
       </section>
 
-      {escProductos && <section className="un-productos" aria-label="Productos"><div className="un-seccion-cabeza"><span>PARA LLEVAR</span><h2>Productos para tu rutina</h2></div><Escaparate esc={escProductos} slug={pagina.slug} whatsapp={pagina.whatsapp} puedePedir puedeReservar={false} disposicion="cuadricula" nombreNegocio={pagina.titulo} apariencia={apariencia} /></section>}
+      {escProductos && <section className="un-productos" aria-label="Productos"><div className="un-seccion-cabeza"><span>PARA LLEVAR</span><h2>Productos para tu rutina</h2></div><Escaparate esc={escProductos} slug={pagina.slug} whatsapp={pagina.whatsapp} puedePedir={Boolean(demo || pagina.secciones.catalogo)} puedeReservar={false} disposicion="cuadricula" nombreNegocio={pagina.titulo} apariencia={apariencia} /></section>}
     </main>
 
     <footer id="contacto" className="un-pie"><div><b>{pagina.titulo}</b><p>{frase}</p></div><div><span><MapPin size={16} aria-hidden="true" /> {esc?.direccion || 'Tu espacio de belleza'}</span>{demo ? <span>Plantilla de ejemplo · reserva simulada</span> : mostrarWhatsapp && <a href={contacto}><MessageCircle size={16} aria-hidden="true" /> Escríbenos por WhatsApp</a>}</div></footer>
