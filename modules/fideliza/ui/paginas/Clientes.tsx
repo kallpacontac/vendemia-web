@@ -16,7 +16,7 @@
 import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Cake, Phone, Search } from 'lucide-react';
+import { Cake, Gift, Phone, Search } from 'lucide-react';
 import { fechaCumple } from '@/modules/fideliza/ui/CumpleCliente';
 import { useFideliza } from '@/modules/fideliza/ui/Contexto';
 import { Cargando, Fallo, Qr, SinPermiso, Vacio } from '@/modules/fideliza/ui/Estados';
@@ -496,9 +496,18 @@ function Lista() {
                   </td>
                   {(() => {
                     const premios = lineasDe(f) ? f.lines!.reduce((s, l) => s + l.rewards_available, 0) : f.rewards_available;
+                    // 30-nov-2026 (Alvaro: «no veo una forma práctica de canjear»): un toque lleva a la
+                    // Caja con este cliente abierto, en la línea donde tiene el premio.
+                    const conPremio = lineasDe(f)?.find((l) => l.rewards_available > 0 && !l.main);
+                    const aCaja = `/panel/fideliza/caja?q=${encodeURIComponent(f.public_code)}${conPremio ? `&linea=${conPremio.program_id}` : ''}`;
                     return (
                       <td className={premios ? 'fz-cl-dato fz-cl-premios' : 'c-vacio'} data-label="Premios">
                         {premios || '—'}
+                        {premios > 0 && f.status === 'active' && puede('ops.redeem') && (
+                          <Link href={aCaja} className="btn btn-sm fz-cl-canjear">
+                            <Gift size={14} /> Canjear
+                          </Link>
+                        )}
                       </td>
                     );
                   })()}

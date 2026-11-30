@@ -820,11 +820,19 @@ export const ACCIONES = {
           dias: z.array(z.number().int().min(1).max(7)).min(1).max(7).optional(),
           /** Minutos entre dos toques de la misma persona (0 = sin espera; hasta 7 días). */
           espera_min: z.number().int().min(0).max(10080).optional(),
+          /** Solo suma con el QR que cambia (el enlace fijo deja de sumar). */
+          solo_qr: z.boolean().optional(),
         })
         .strict(),
     }),
     limite: ['sello', 30],
     ejecutar: (d, { sb }) => rpc(sb, 'loyalty_nfc_guardar', { p_company: d.companyId, p_id: d.id, p_datos: d.datos }),
+  }),
+  /** El QR que cambia cada 30 s, para que el profe lo muestre en su celular (Caja). */
+  'sello.qr': accion({
+    esquema: z.object({ companyId: compania }),
+    limite: ['selloqr', 40],
+    ejecutar: (d, { sb }) => rpc(sb, 'loyalty_nfc_qr', { p_company: d.companyId }),
   }),
   'sello.codigo': accion({
     esquema: z.object({ companyId: compania, id: uuid }),

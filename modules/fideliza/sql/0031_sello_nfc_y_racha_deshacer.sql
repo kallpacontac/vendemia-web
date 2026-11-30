@@ -3,6 +3,9 @@
 -- configuración de la racha y lo que ya se avisó.
 begin;
 drop function if exists public.loyalty_srv_constancia_hoy(timestamptz);
+drop function if exists public.loyalty_srv_nfc_pase(text, text);
+drop function if exists public.loyalty_nfc_qr(text);
+drop function if exists public.loyalty_nfc_q(text, bigint);
 drop function if exists public.loyalty_srv_nfc_sellar(text, text, text, timestamptz);
 drop function if exists public.loyalty_srv_nfc_info(text);
 drop function if exists public.loyalty_constancia_guardar(text, jsonb);
@@ -18,6 +21,7 @@ drop function if exists public.loyalty_dias_abiertos(date, date, jsonb);
 drop function if exists public.loyalty_constancia_cfg(text);
 drop table if exists public.loyalty_constancia_envios;
 drop table if exists public.loyalty_nfc_usos;
+drop table if exists public.loyalty_nfc_pases;
 drop table if exists public.loyalty_nfc_sellos;
 alter table public.loyalty_settings drop column if exists constancia;
 commit;

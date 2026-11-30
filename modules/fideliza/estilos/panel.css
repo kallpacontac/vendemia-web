@@ -714,3 +714,21 @@ fieldset.fz-club__registro small{display:block}
 .fz-sellos__otra .input{width:90px}
 .fz-sellos__otra .select{width:auto}
 .fz-sellos__otra small{margin-top:0}
+
+/* QR de asistencia (sql/0031): el profe lo muestra en su celular y cambia cada 30 s. */
+.fz-qrasis{position:fixed;inset:0;z-index:80;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:56px 20px 28px;text-align:center}
+.fz-qrasis__cerrar{position:absolute;top:14px;right:14px}
+.fz-qrasis__sellos{position:absolute;top:14px;left:14px;right:64px;overflow-x:auto}
+.fz-qrasis__titulo{font-size:22px;font-weight:800;letter-spacing:-.02em;margin:0}
+.fz-qrasis__sub{color:#6b6c66;font-size:14px;margin:0}
+.fz-qrasis__qr{padding:12px;border-radius:20px;box-shadow:0 8px 28px rgba(10,10,10,.1);margin-top:8px;transition:opacity .2s}
+.fz-qrasis__qr--viejo{opacity:.25}
+.fz-qrasis__barra{width:min(340px,80vw);height:6px;border-radius:99px;background:#eeeee9;overflow:hidden;margin-top:6px}
+.fz-qrasis__barra i{display:block;height:100%;background:#25261f;border-radius:99px;transition:width .5s linear}
+.fz-qrasis__nota{display:flex;align-items:center;justify-content:center;gap:6px;color:#6b6c66;font-size:13px;max-width:36ch;line-height:1.45;margin:0}
+.fz-qrasis__abrir{display:inline-flex;align-items:center;gap:6px}
+.fz-sellos__soloqr{display:flex;gap:10px;align-items:flex-start;margin:4px 0 10px;cursor:pointer}
+.fz-sellos__soloqr input{margin-top:3px}
+.fz-sellos__soloqr b{display:block;font-size:13.5px}
+.fz-sellos__soloqr small{display:block;color:#6b6c66;font-size:12.5px;line-height:1.45;margin-top:2px}
+.fz-cl-canjear{display:inline-flex;align-items:center;gap:5px;margin-left:10px;background:#1f7a4d;border-color:#1f7a4d;color:#fff}

@@ -139,6 +139,36 @@ const s1b = await v1(`select loyalty_nfc_nuevo_codigo('c1', $1)`, [s1.id]);
 ok('cambiar enlace: el viejo deja de servir', s1b.codigo !== viejo && (await v1(`select loyalty_srv_nfc_info($1)`, [viejo])).status === 'not_found');
 ok('clave mal formada → invalid_input', /invalid_input/.test(await err(() => q(`select loyalty_srv_nfc_sellar($1, $2, 'x', $3)`, [s1b.codigo, TOK_ANA, lunes10]))));
 
+// ═══ 2b · El QR que cambia ═══════════════════════════════════════════════════
+const qr = await v1(`select loyalty_nfc_qr('c1')`);
+const sq = qr.sellos.find((x) => x.id === s1.id);
+ok('la Caja recibe el q vigente (cada 30 s) de los sellos prendidos', qr.cada === 30 && qr.vence_en >= 1 && qr.vence_en <= 30 && /^[A-Za-z0-9_-]{10}$/.test(sq?.q ?? '') && !qr.sellos.some((x) => x.id === s2.id), JSON.stringify(qr));
+await como(CAJERO);
+ok('el cajero (profe) también puede mostrar el QR', (await v1(`select loyalty_nfc_qr('c1')`)).sellos.length === 1);
+await como(U);
+let pase = await v1(`select loyalty_srv_nfc_pase($1, $2)`, [s1b.codigo, sq.q]);
+ok('q vigente → pase con clave', pase.status === 'ok' && /^[A-Za-z0-9_-]{20,}$/.test(pase.clave), JSON.stringify(pase));
+const viejoQ = await v1(`select loyalty_nfc_q(qr_secreto, floor(extract(epoch from now()))::bigint / 30 - 6) from loyalty_nfc_sellos where id = $1`, [s1.id]);
+ok('q de hace 3 minutos → qr_vencido', (await v1(`select loyalty_srv_nfc_pase($1, $2)`, [s1b.codigo, viejoQ])).status === 'qr_vencido');
+const hace1 = await v1(`select loyalty_nfc_q(qr_secreto, floor(extract(epoch from now()))::bigint / 30 - 2) from loyalty_nfc_sellos where id = $1`, [s1.id]);
+ok('q de hace ~1 min todavía vale (tiempo de escanear)', (await v1(`select loyalty_srv_nfc_pase($1, $2)`, [s1b.codigo, hace1])).status === 'ok');
+ok('q inventado → qr_vencido', (await v1(`select loyalty_srv_nfc_pase($1, 'AAAAAAAAAA')`, [s1b.codigo])).status === 'qr_vencido');
+
+const SOFI = await tarjeta('c1', 'Sofi', 'tokensofiiiiiiiiiiiiiiiiiiiiiiiiiii1');
+ok('solo_qr se guarda', (await v1(`select loyalty_nfc_guardar('c1', $1, '{"solo_qr":true}')`, [s1.id])).solo_qr === true);
+r = await v1(`select loyalty_srv_nfc_sellar($1, $2, $3, $4)`, [s1b.codigo, 'tokensofiiiiiiiiiiiiiiiiiiiiiiiiiii1', clave(), lunes10]);
+ok('solo_qr: el enlace fijo (sin pase) → pide_qr', r.status === 'pide_qr', JSON.stringify(r).slice(0, 120));
+r = await v1(`select loyalty_srv_nfc_sellar($1, $2, $3, $4)`, [s1b.codigo, 'tokensofiiiiiiiiiiiiiiiiiiiiiiiiiii1', pase.clave, lunes10]);
+ok('solo_qr: con la clave del pase → sella', r.status === 'created' && r.person_id === SOFI, JSON.stringify(r).slice(0, 160));
+ok('sin tarjeta va primero que pide_qr (para mandarlo al alta)', (await v1(`select loyalty_srv_nfc_sellar($1, null, $2, $3)`, [s1b.codigo, clave(), lunes10])).status === 'sin_tarjeta');
+const otroSello = await v1(`select loyalty_nfc_guardar('c1', null, '{"nombre":"Otro","solo_qr":true}')`);
+ok('un pase de otro sello no sirve', (await v1(`select loyalty_srv_nfc_sellar($1, $2, $3, $4)`, [otroSello.codigo, TOK_ANA, pase.clave, lunes10])).status === 'pide_qr');
+const antes = await v1(`select qr_secreto from loyalty_nfc_sellos where id = $1`, [s1.id]);
+await q(`select loyalty_nfc_nuevo_codigo('c1', $1)`, [s1.id]);
+ok('cambiar enlace también cambia el secreto del QR', (await v1(`select qr_secreto from loyalty_nfc_sellos where id = $1`, [s1.id])) !== antes);
+await q(`select loyalty_nfc_guardar('c1', $1, '{"solo_qr":false}')`, [s1.id]);
+ok('solo_qr con valor raro no vale', /invalid_input/.test(await err(() => q(`select loyalty_nfc_guardar('c1', $1, '{"solo_qr":"si"}')`, [s1.id]))));
+
 // ═══ 3 · Racha ═══════════════════════════════════════════════════════════════
 // Bruno: visitas plantadas con fecha (las semanas empiezan en lunes, hora de Lima).
 const BRUNO = await tarjeta('c1', 'Bruno', 'tokenbrunoooooooooooooooooooooooooo1');

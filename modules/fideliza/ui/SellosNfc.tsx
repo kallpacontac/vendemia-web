@@ -36,8 +36,10 @@ interface Sello {
   linea: string | null;
   /** Minutos entre dos toques de la misma persona (0 = sin espera). */
   espera_min: number;
+  /** Solo suma con el QR que cambia de la Caja (el enlace fijo deja de sumar). */
+  solo_qr: boolean;
 }
-type Cambios = Partial<Pick<Sello, 'nombre' | 'program_id' | 'activo' | 'desde' | 'hasta' | 'dias' | 'espera_min'>>;
+type Cambios = Partial<Pick<Sello, 'nombre' | 'program_id' | 'activo' | 'desde' | 'hasta' | 'dias' | 'espera_min' | 'solo_qr'>>;
 
 /** Las esperas que se eligen tocando; «Otro…» deja escribirla en minutos u horas. */
 const ESPERAS = [
@@ -313,6 +315,16 @@ function FilaSello({
                   Si tu tarjeta ya pide una espera entre visitas (por ejemplo 12 h), esa manda igual.
                 </small>
               </div>
+              <label className="fz-sellos__soloqr">
+                <input type="checkbox" checked={Boolean(v.solo_qr)} onChange={(e) => setB({ ...b, solo_qr: e.target.checked })} />
+                <span>
+                  <b>Solo con el QR que cambia</b>
+                  <small>
+                    El profe lo muestra desde la Caja («QR de asistencia») y cambia cada 30 s: una foto o un reenvío no sirve. Con esto
+                    prendido, el enlace fijo (chip o QR impreso) ya no suma.
+                  </small>
+                </span>
+              </label>
               <p className="fz-def">Fuera del horario, el celular dice «Fuera de horario» y no suma.</p>
               {sucio && (
                 <button type="button" className="btn btn-primary" disabled={ocupado || !(v.nombre ?? '').trim() || v.desde >= v.hasta}

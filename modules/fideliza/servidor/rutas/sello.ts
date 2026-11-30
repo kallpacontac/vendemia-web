@@ -12,6 +12,11 @@
  *     en el servidor y vuelve aquí (?k=<clave>#t=<token>): la misma clave da «replayed», así que se
  *     ve la celebración sin sumar dos veces, y luego abre su tarjeta nueva.
  *
+ * EL QR QUE CAMBIA (sql/0031): la Caja enseña /s/<codigo>?q=<q> y q cambia cada 30 s. Si q es
+ * vigente, el servidor da un PASE (una clave que vale 20 min) y la página la usa para sellar; con
+ * ella se va también al alta (&sk=), así quien saca la tarjeta en ese momento queda sellado. Un q
+ * viejo (una foto, un reenvío) dice «Este QR ya cambió».
+ *
  * La página no sabe nada del cliente hasta que el script lee el teléfono: el token viaja en el
  * CUERPO del POST, nunca en la URL de una petición (el #t= del alta no llega al servidor).
  * La clave se guarda 2 minutos en sessionStorage: recargar no cuenta como otro toque.
@@ -62,7 +67,20 @@ export async function GET(req: Request, { params }: { params: { codigo: string }
         cuerpo: `<section class="caja sello-msg"><p class="premio">Este sello está apagado</p><p class="nota">Pide en el local que te sumen la visita.</p></section>`,
       });
     }
-    const k = new URL(req.url).searchParams.get('k');
+    const consulta = new URL(req.url).searchParams;
+    const k = consulta.get('k');
+    const qv = consulta.get('q');
+    if (qv) {
+      const pase = await rpc<{ status: string; clave?: string }>(servidor(), 'loyalty_srv_nfc_pase', { p_codigo: codigo, p_q: qv });
+      if (pase.status !== 'ok' || !pase.clave) {
+        return pagina({
+          titulo: i.negocio ?? 'Sello',
+          marca,
+          cuerpo: `<section class="caja"><p class="premio">Este QR ya cambió</p><p class="nota">Cambia cada 30 segundos. Escanea el que está ahora en la pantalla del profe.</p></section>`,
+        });
+      }
+      return pagina({ titulo: `${i.sello} · ${i.negocio}`, marca, cuerpo: cuerpoSello(codigo, i.slug, pase.clave) });
+    }
     return pagina({ titulo: `${i.sello} · ${i.negocio}`, marca, cuerpo: cuerpoSello(codigo, i.slug, k && CLAVE.test(k) ? k : null) });
   } catch (e) {
     log('sello_view_error', { mensaje: e instanceof Error ? e.message.slice(0, 120) : 'x' });
@@ -108,13 +126,13 @@ var $=function(i){return document.getElementById(i)};
 var kc='fz:card:'+SLUG,nuevo=false,t=null;
 function txt(i,v){var e=$(i);e.textContent=v||'';e.hidden=!v;}
 function clave(){
-  if(KQ)return KQ;
+  if(KQ){try{sessionStorage.setItem('fz:sello:'+COD,JSON.stringify({k:KQ,t:Date.now()}))}catch(e){};return KQ;}
   try{var g=JSON.parse(sessionStorage.getItem('fz:sello:'+COD)||'null');if(g&&g.k&&Date.now()-g.t<120000)return g.k;}catch(e){}
   var a=new Uint8Array(16);crypto.getRandomValues(a);var k=btoa(String.fromCharCode.apply(null,a)).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'');
   try{sessionStorage.setItem('fz:sello:'+COD,JSON.stringify({k:k,t:Date.now()}))}catch(e){}
   return k;
 }
-function alAlta(){location.replace('/n/'+encodeURIComponent(SLUG)+'/unirse?sello='+encodeURIComponent(COD));}
+function alAlta(){location.replace('/n/'+encodeURIComponent(SLUG)+'/unirse?sello='+encodeURIComponent(COD)+'&sk='+encodeURIComponent(clave()));}
 try{
   var h=new URLSearchParams(location.hash.slice(1)).get('t');
   if(h&&/^[A-Za-z0-9_-]{30,64}$/.test(h)){localStorage.setItem(kc,h);nuevo=true;}
@@ -149,6 +167,7 @@ fetch('/api/fideliza/publico/sello',{method:'POST',headers:{'content-type':'appl
     return;
   }
   if(d.status==='fuera_de_horario'){txt('s-titulo','Fuera de horario');txt('s-cuerpo','El sello funciona '+d.horario+'. Pide en el local que te sumen la visita.');return;}
+  if(d.status==='pide_qr'){txt('s-titulo','Escanea el QR del profe');txt('s-cuerpo','Este sello suma con el QR que el profe muestra en su celular: ábrelo con la cámara.');return;}
   if(d.status==='inactivo'){txt('s-titulo','Este sello está apagado');txt('s-cuerpo','Pide en el local que te sumen la visita.');return;}
   txt('s-titulo','No se pudo sellar');txt('s-cuerpo',d.status==='rate_limited'?'Demasiados intentos. Espera un minuto.':'Revisa tu conexión y vuelve a acercar el celular.');
 })

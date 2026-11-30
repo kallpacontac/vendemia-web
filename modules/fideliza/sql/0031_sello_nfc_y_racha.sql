@@ -17,6 +17,11 @@
 --     de fábrica 60; 0 = sin espera, para probar) y «Cambiar enlace» si se pierde el fotocheck.
 --     La espera de la regla manda siempre: si la tarjeta pide 12 h, el sello no la acorta.
 --     Cuando llegue el NTAG 424 DNA, la misma ruta aceptará el enlace firmado.
+--   · EL QR QUE CAMBIA (30-nov, Alvaro: «un QR que el profe muestre con su cuenta»): la Caja
+--     enseña /s/<codigo>?q=<q>, y q cambia cada 30 s (sha256 de un secreto del sello y la ventana
+--     de tiempo). Al abrirlo, el servidor da un PASE de 20 min a la página (su clave): alcanza
+--     para sacar la tarjeta y que se selle. Una foto o un reenvío del QR caduca en ~1 minuto.
+--     `solo_qr`: el sello SOLO suma con ese QR (el enlace fijo deja de sumar: «pide_qr»).
 --   · La operación queda como cualquier otra (source 'nfc', sin staff_user_id): Clientes, la
 --     ficha, Números, «Restar» y la devolución la ven igual.
 --
@@ -82,6 +87,26 @@ create index if not exists loyalty_constancia_envios_reciente on public.loyalty_
 
 revoke all on public.loyalty_nfc_sellos from public, anon, authenticated;
 revoke all on public.loyalty_nfc_usos from public, anon, authenticated;
+
+-- El QR que cambia: secreto por sello (se renueva con «cambiar enlace») y si SOLO vale ese QR.
+alter table public.loyalty_nfc_sellos add column if not exists qr_secreto text not null
+    default public.loyalty_b64url(public.loyalty_random_bytes(18));
+alter table public.loyalty_nfc_sellos add column if not exists solo_qr boolean not null default false;
+
+-- El pase: la clave de la página que abrió un QR vigente. Vale 20 minutos.
+create table if not exists public.loyalty_nfc_pases (
+    clave     text primary key check (clave ~ '^[A-Za-z0-9_-]{16,40}$'),
+    sello_id  uuid not null references public.loyalty_nfc_sellos (id) on delete cascade,
+    expira    timestamptz not null
+);
+create index if not exists loyalty_nfc_pases_expira on public.loyalty_nfc_pases (expira);
+revoke all on public.loyalty_nfc_pases from public, anon, authenticated;
+
+-- q de una ventana de 30 s.
+create or replace function public.loyalty_nfc_q(p_secreto text, p_ventana bigint)
+returns text language sql immutable as $$
+    select left(public.loyalty_b64url(sha256(convert_to(p_secreto || ':' || p_ventana, 'UTF8'))), 10);
+$$;
 revoke all on public.loyalty_constancia_envios from public, anon, authenticated;
 
 -- ── Configuración de la constancia, normalizada ──────────────────────────────────
@@ -199,7 +224,7 @@ returns jsonb language sql stable security definer set search_path = public as $
     select jsonb_build_object(
         'id', s.id, 'codigo', s.codigo, 'nombre', s.nombre, 'program_id', s.program_id, 'activo', s.activo,
         'desde', to_char(s.desde, 'HH24:MI'), 'hasta', to_char(s.hasta, 'HH24:MI'), 'dias', to_jsonb(s.dias),
-        'usos', s.usos, 'ultimo_uso', s.ultimo_uso, 'espera_min', s.espera_min,
+        'usos', s.usos, 'ultimo_uso', s.ultimo_uso, 'espera_min', s.espera_min, 'solo_qr', s.solo_qr,
         'linea', (select coalesce(nullif(p.line_label, ''), p.name) from public.loyalty_programs p where p.id = s.program_id),
         'hoy', (select count(*)::int from public.loyalty_nfc_usos u
                  where u.sello_id = s.id
@@ -243,6 +268,9 @@ begin
        or (p_datos ? 'hasta' and (p_datos ->> 'hasta') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$') then
         perform public.loyalty_err('invalid_input', 'hora');
     end if;
+    if p_datos ? 'solo_qr' and jsonb_typeof(p_datos -> 'solo_qr') <> 'boolean' then
+        perform public.loyalty_err('invalid_input', 'solo_qr');
+    end if;
     if p_datos ? 'espera_min' and ((p_datos ->> 'espera_min') !~ '^[0-9]{1,5}$' or (p_datos ->> 'espera_min')::int > 10080) then
         perform public.loyalty_err('invalid_input', 'espera');
     end if;
@@ -251,12 +279,13 @@ begin
         if (select count(*) from public.loyalty_nfc_sellos where company_id = p_company) >= 20 then
             perform public.loyalty_err('too_many');
         end if;
-        insert into public.loyalty_nfc_sellos (company_id, codigo, nombre, program_id, activo, desde, hasta, dias, espera_min)
+        insert into public.loyalty_nfc_sellos (company_id, codigo, nombre, program_id, activo, desde, hasta, dias, espera_min, solo_qr)
         values (p_company, public.loyalty_b64url(public.loyalty_random_bytes(15)),
                 coalesce(nullif(left(v_nombre, 40), ''), 'Sello NFC'), v_prog,
                 coalesce((p_datos ->> 'activo')::boolean, true),
                 coalesce((p_datos ->> 'desde')::time, '05:00'), coalesce((p_datos ->> 'hasta')::time, '22:00'),
-                coalesce(v_dias, '{1,2,3,4,5,6}'), coalesce((p_datos ->> 'espera_min')::int, 60))
+                coalesce(v_dias, '{1,2,3,4,5,6}'), coalesce((p_datos ->> 'espera_min')::int, 60),
+                coalesce((p_datos ->> 'solo_qr')::boolean, false))
         returning * into s;
         perform public.loyalty_audit(p_company, 'nfc.create', 'loyalty_nfc_sellos', s.id::text, null);
     else
@@ -268,6 +297,7 @@ begin
             hasta = coalesce((p_datos ->> 'hasta')::time, hasta),
             dias = coalesce(v_dias, dias),
             espera_min = coalesce((p_datos ->> 'espera_min')::int, espera_min),
+            solo_qr = coalesce((p_datos ->> 'solo_qr')::boolean, solo_qr),
             updated_at = now()
          where company_id = p_company and id = p_id
         returning * into s;
@@ -283,7 +313,8 @@ returns jsonb language plpgsql security definer set search_path = public as $$
 declare s public.loyalty_nfc_sellos;
 begin
     perform public.loyalty_require(p_company, 'devices.manage');
-    update public.loyalty_nfc_sellos set codigo = public.loyalty_b64url(public.loyalty_random_bytes(15)), updated_at = now()
+    update public.loyalty_nfc_sellos set codigo = public.loyalty_b64url(public.loyalty_random_bytes(15)),
+           qr_secreto = public.loyalty_b64url(public.loyalty_random_bytes(18)), updated_at = now()
      where company_id = p_company and id = p_id returning * into s;
     if not found then perform public.loyalty_err('not_found'); end if;
     perform public.loyalty_audit(p_company, 'nfc.rotate', 'loyalty_nfc_sellos', s.id::text, null);
@@ -371,6 +402,12 @@ begin
      where company_id = s.company_id and card_token_hash = public.loyalty_hash(p_card_token)
        and status = 'active' and parent_member_id is null;
     if not found then return jsonb_build_object('status', 'sin_tarjeta'); end if;
+
+    -- Solo con el QR que cambia: la clave tiene que ser la de un pase vigente de ESTE sello.
+    if s.solo_qr and not exists (select 1 from public.loyalty_nfc_pases x
+                                  where x.clave = p_clave and x.sello_id = s.id and x.expira > now()) then
+        return jsonb_build_object('status', 'pide_qr');
+    end if;
 
     v_key := 'nfc-' || p_clave;
     -- ¿Reintento? (recargar la página, o la página tras el alta que ya selló)
@@ -464,6 +501,46 @@ begin
     update public.loyalty_nfc_sellos set usos = usos + 1, ultimo_uso = now() where id = s.id;
 
     return public.loyalty_tx_result(v_tx.id, 'created', v_issued) || jsonb_build_object('person_id', persona.id, 'company_id', s.company_id);
+end $$;
+
+-- ── El QR que cambia ─────────────────────────────────────────────────────────────
+-- Para la Caja: el q vigente de cada sello prendido y cuántos segundos le quedan.
+create or replace function public.loyalty_nfc_qr(p_company text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+    v_epoch bigint := floor(extract(epoch from now()))::bigint;
+    v_ventana bigint := v_epoch / 30;
+begin
+    perform public.loyalty_require(p_company, 'ops.record');
+    return jsonb_build_object(
+        'cada', 30,
+        'vence_en', 30 - (v_epoch % 30),
+        'sellos', coalesce((select jsonb_agg(jsonb_build_object(
+                        'id', s.id, 'nombre', s.nombre, 'codigo', s.codigo, 'solo_qr', s.solo_qr,
+                        'q', public.loyalty_nfc_q(s.qr_secreto, v_ventana),
+                        'linea', (select coalesce(nullif(p.line_label, ''), p.name) from public.loyalty_programs p where p.id = s.program_id))
+                        order by s.created_at)
+                      from public.loyalty_nfc_sellos s where s.company_id = p_company and s.activo), '[]'::jsonb));
+end $$;
+
+-- La página /s/<codigo>?q=: si q es de esta ventana o de las 3 anteriores (≤ 2 min), un pase.
+create or replace function public.loyalty_srv_nfc_pase(p_codigo text, p_q text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+    s public.loyalty_nfc_sellos;
+    v_ventana bigint := floor(extract(epoch from now()))::bigint / 30;
+    v_clave text;
+begin
+    perform public.loyalty_srv_check();
+    select * into s from public.loyalty_nfc_sellos where codigo = p_codigo and activo;
+    if not found or p_q is null or p_q !~ '^[A-Za-z0-9_-]{10}$' then return jsonb_build_object('status', 'qr_vencido'); end if;
+    if not exists (select 1 from generate_series(0, 3) g where public.loyalty_nfc_q(s.qr_secreto, v_ventana - g) = p_q) then
+        return jsonb_build_object('status', 'qr_vencido');
+    end if;
+    delete from public.loyalty_nfc_pases where expira < now() - interval '1 day';
+    v_clave := public.loyalty_b64url(public.loyalty_random_bytes(16));
+    insert into public.loyalty_nfc_pases (clave, sello_id, expira) values (v_clave, s.id, now() + interval '20 minutes');
+    return jsonb_build_object('status', 'ok', 'clave', v_clave);
 end $$;
 
 -- ── Los avisos de constancia de hoy (cron de las 9:00) ───────────────────────────
@@ -631,6 +708,11 @@ revoke execute on function public.loyalty_srv_nfc_info(text) from public, authen
 grant execute on function public.loyalty_srv_nfc_info(text) to anon;
 revoke execute on function public.loyalty_srv_nfc_sellar(text, text, text, timestamptz) from public, authenticated;
 grant execute on function public.loyalty_srv_nfc_sellar(text, text, text, timestamptz) to anon;
+revoke execute on function public.loyalty_nfc_q(text, bigint) from public, anon, authenticated;
+revoke execute on function public.loyalty_nfc_qr(text) from public, anon;
+grant execute on function public.loyalty_nfc_qr(text) to authenticated;
+revoke execute on function public.loyalty_srv_nfc_pase(text, text) from public, authenticated;
+grant execute on function public.loyalty_srv_nfc_pase(text, text) to anon;
 revoke execute on function public.loyalty_srv_constancia_hoy(timestamptz) from public, authenticated;
 grant execute on function public.loyalty_srv_constancia_hoy(timestamptz) to anon;
 

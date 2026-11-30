@@ -70,6 +70,8 @@ interface Extra {
   google?: string | null;
   /** 0031: vino de acercar el celular a un sello NFC sin tener tarjeta. Al crearla, se sella. */
   sello?: string | null;
+  /** 0031: la clave de la página del sello (el pase del QR que cambia, si vino de ahí). */
+  selloClave?: string | null;
 }
 
 /** El código del sello NFC (0031), igual que en rutas/sello.ts. */
@@ -123,6 +125,7 @@ ${conFormulario ? `<form class="caja" method="post" action="/n/${esc(slug)}/unir
   ${x.invita ? `<input type="hidden" name="de" value="${esc(x.invita.codigo)}">` : ''}
   ${x.enUso ? '<input type="hidden" name="otra" value="1">' : ''}
   ${x.sello ? `<input type="hidden" name="s" value="${esc(x.sello)}">` : ''}
+  ${x.sello && x.selloClave ? `<input type="hidden" name="sk" value="${esc(x.selloClave)}">` : ''}
   <label for="alias">Tu nombre</label>
   <input type="text" id="alias" name="alias" maxlength="40" minlength="2" required autocomplete="name"${nombre ? ` value="${esc(nombre)}"` : ''}>
   <label for="tel">Tu celular</label>
@@ -201,6 +204,7 @@ export async function GET(req: Request, { params }: { params: { slug: string } }
       codigo: CODIGO.test(codigo) ? codigo : undefined,
       google: consulta.get('google'),
       sello: SELLO.test(consulta.get('sello') ?? '') ? consulta.get('sello') : null,
+      selloClave: SELLO.test(consulta.get('sk') ?? '') ? consulta.get('sk') : null,
     });
   } catch (e) {
     log('join_view_error', { mensaje: e instanceof Error ? e.message.slice(0, 120) : 'x' });
@@ -227,6 +231,7 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
     const de = String(f.get('de') ?? '').toUpperCase();
     const otra = f.get('otra') === '1';
     const sello = SELLO.test(String(f.get('s') ?? '')) ? String(f.get('s')) : null;
+    const selloClave = sello && SELLO.test(String(f.get('sk') ?? '')) ? String(f.get('sk')) : null;
     if (!/^[A-Za-z0-9_-]{16,40}$/.test(k)) return noDisponible(null, 400);
     n = await negocio(slug, null);
     if (n.status !== 'ok' || !n.program) return noDisponible(n.status === 'ok' ? n.brand : null, 404);
@@ -234,7 +239,7 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
     const placa = /^[A-Za-z0-9_-]{22,64}$/.test(d) ? d : null;
     if (registro.modo !== 'nombre-celular') {
       return formulario(n, slug, placa, 'Este negocio usa Google para las altas nuevas.', '', '', '', {
-        invita: await invitacion(slug, de), codigo: CODIGO.test(de) ? de : undefined, sello,
+        invita: await invitacion(slug, de), codigo: CODIGO.test(de) ? de : undefined, sello, selloClave,
       });
     }
     const correo = registro.correo ? String(f.get('correo') ?? '').trim().toLowerCase().slice(0, 120) : '';
@@ -248,7 +253,7 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
         alias,
         tel,
         correo,
-        { invita: await invitacion(slug, de), sello },
+        { invita: await invitacion(slug, de), sello, selloClave },
       );
     }
     // Ese celular ya tiene tarjeta aquí: se pregunta antes de crear otra (salvo «Es de otra persona»).
@@ -259,6 +264,7 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
           invita: await invitacion(slug, de),
           enUso,
           sello,
+          selloClave,
         });
       }
     }
@@ -283,11 +289,13 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
     // 0031: vino del sello NFC → se sella YA en el servidor (con la misma clave del alta) y se
     // vuelve a la página del sello, que con esa clave enseña «¡Sellado!» sin sumar otra vez.
     if (sello) {
-      await rpc(servidor(), 'loyalty_srv_nfc_sellar', { p_codigo: sello, p_card_token: r.card_token, p_clave: k })
+      // Con la clave de la página del sello (el pase del QR, si vino de ahí); si no, la del alta.
+      const sk = selloClave ?? k;
+      await rpc(servidor(), 'loyalty_srv_nfc_sellar', { p_codigo: sello, p_card_token: r.card_token, p_clave: sk })
         .catch((e) => log('join_sello_error', { mensaje: e instanceof Error ? e.message.slice(0, 120) : 'x' }));
       return new Response(null, {
         status: 303,
-        headers: { Location: `/s/${sello}?k=${k}#t=${r.card_token}`, ...NO_CACHE, 'Referrer-Policy': 'no-referrer' },
+        headers: { Location: `/s/${sello}?k=${sk}#t=${r.card_token}`, ...NO_CACHE, 'Referrer-Policy': 'no-referrer' },
       });
     }
     return new Response(null, {

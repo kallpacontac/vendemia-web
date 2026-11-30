@@ -24,6 +24,7 @@ import Link from 'next/link';
 import { Camera, CameraOff, Check, Gift, Minus, MonitorSmartphone, Plus, ShoppingBag, Undo2, UserRound } from 'lucide-react';
 import { useFideliza } from '@/modules/fideliza/ui/Contexto';
 import CumpleCliente from '@/modules/fideliza/ui/CumpleCliente';
+import QrAsistencia from '@/modules/fideliza/ui/QrAsistencia';
 import { useSesion } from '@/components/panel/Sesion';
 import { Cargando, Qr, SinPermiso } from '@/modules/fideliza/ui/Estados';
 import { useAvisar } from '@/components/panel/Avisos';
@@ -638,7 +639,8 @@ export default function Caja() {
 
   return (
     <div className="fz-caja">
-      <div className="fz-fila" style={{ justifyContent: 'flex-end', marginBottom: 10 }}>
+      <div className="fz-fila" style={{ justifyContent: 'flex-end', marginBottom: 10, gap: 12 }}>
+        {companyId && <QrAsistencia companyId={companyId} />}
         <label className="check-inline" title="Pantalla grande para el mostrador: cartilla del cliente y un botón «Dar sello».">
           <input type="checkbox" checked={mostrador} onChange={(e) => cambiarMostrador(e.target.checked)} /> <MonitorSmartphone size={15} /> Modo mostrador
         </label>
