@@ -9,7 +9,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Minus } from 'lucide-react';
 import { useFideliza } from '@/modules/fideliza/ui/Contexto';
 import DatosCliente from '@/modules/fideliza/ui/DatosCliente';
 import { Cargando, Fallo, Qr, SinPermiso } from '@/modules/fideliza/ui/Estados';
@@ -186,6 +186,24 @@ export default function FichaCliente() {
 
   // 0017/0018: con varias líneas, el historial se filtra con un toque y cada fila lleva su línea.
   const varias = (f.lines?.length ?? 0) > 1;
+
+  /**
+   * «Restar» de un toque (30-nov-2026, Alvaro: «agrégalo a clientes, solo admin/dueño»). Lo mismo que
+   * «Restar sello» de la Caja: −1 en el libro con motivo; la base exige ops.refund (dueño y encargado;
+   * el admin del panel es encargado desde fideliza 0027). Uno por línea de la tarjeta (Asistencia,
+   * Compra…). Los puntos no: van por «Corregir saldo», con su cantidad. No es «Devolver»: devolver
+   * anula UNA operación concreta del historial (y su importe); restar quita uno sin elegir cuál.
+   */
+  const restables = (varias
+    ? f.lines!.filter((l) => l.member_id && l.rule_type !== 'points' && l.balance > 0)
+        .map((l) => ({ programId: l.program_id as string | null, linea: l.label, regla: l.rule_type, balance: l.balance }))
+    : f.rule_type !== 'points' && f.balance > 0 ? [{ programId: null, linea: '', regla: f.rule_type, balance: f.balance }] : []);
+  async function restarUno(r: (typeof restables)[number]) {
+    const una = r.regla === 'visits' ? 'una visita' : 'un sello';
+    if (!window.confirm(`¿Restar ${una}${r.linea ? ` en ${r.linea}` : ''}? Lleva ${r.balance}; quedará en ${r.balance - 1}.`)) return;
+    await hacer('caja.ajustar', { units: -1, reason: 'Restado en la ficha', idempotencyKey: nuevaClave(), ...(r.programId ? { programId: r.programId } : {}) },
+      `Se restó ${una}. Lleva ${r.balance - 1}.`);
+  }
   const enVista = (x: DeLinea) => !verLinea || x.line_label === verLinea;
   const reglaDe = (programId: string) => f.lines?.find((l) => l.program_id === programId)?.rule_type ?? f.rule_type;
   const premiosPorCanjear = varias ? f.lines!.reduce((s, l) => s + l.rewards_available, 0) : f.rewards_available;
@@ -297,6 +315,11 @@ export default function FichaCliente() {
                 Corregir saldo
               </button>
             )}
+            {puede('ops.refund') && f.status === 'active' && restables.map((r) => (
+              <button key={r.programId ?? 'principal'} className="btn btn-ghost btn-sm" onClick={() => void restarUno(r)}>
+                <Minus size={14} /> Restar {r.regla === 'visits' ? 'visita' : 'sello'}{r.linea ? ` · ${r.linea}` : ''}
+              </button>
+            ))}
           </div>
           <details className="fz-mas">
             <summary>Más opciones</summary>
