@@ -242,6 +242,31 @@ export function redactar(eventos: EventoPendiente[]): Mensaje {
     };
   }
 
+  // datos 0038 · Alguien corrigió un cobro en la Caja: al dueño y al administrador, con quién y por qué.
+  if (e.datos.clase === 'corregido') {
+    const url = '/panel/caja?ver=cierre';
+    const tag = `${e.company_id}:corregido`;
+    if (n > 1) {
+      return {
+        title: `${prefijo}${n} cobros corregidos`,
+        body: eventos.slice(0, 3).map((x) => `${String(x.datos.quien || 'Alguien')}: «${String(x.datos.motivo || '')}»`).join(' · '),
+        url,
+        tag,
+      };
+    }
+    const antes = (e.datos.antes ?? {}) as { metodo?: string; nuevo?: string };
+    const METODO: Record<string, string> = { cash: 'efectivo', yape: 'Yape', plin: 'Plin', bank_transfer: 'transferencia' };
+    const que = e.datos.accion === 'metodo'
+      ? `cambió ${METODO[String(antes.metodo)] ?? 'el método'} → ${METODO[String(antes.nuevo)] ?? 'otro'}`
+      : e.datos.accion === 'quitar_cobrada' ? `deshizo un cobro de ${soles(e.datos.monto)}` : `quitó un pago de ${soles(e.datos.monto)}`;
+    return {
+      title: `${prefijo}Cobro corregido · ${String(e.datos.servicio || 'Atención')}`,
+      body: `${String(e.datos.quien || 'Alguien')} ${que} · ${quien}. Motivo: «${String(e.datos.motivo || '')}»`,
+      url,
+      tag,
+    };
+  }
+
   // Un comprobante subido en la página que tiene que mirar una persona (tu-pagina 0017).
   if (e.datos.clase === 'comprobante_por_revisar') {
     return {
@@ -587,7 +612,7 @@ export function planificar(eventos: EventoPendiente[], resumenes: Resumen[]): En
   for (const e of eventos) {
     for (const d of e.destinos) {
       // Una mesa llamando no se mezcla con las reservas o la agenda del mismo tipo de aviso.
-      const aparte: Record<string, string> = { web_mesa: 'mesa', comprobante_esperando: 'espera', lector: 'lector', por_cobrar: 'por_cobrar', cobro: 'cobro' };
+      const aparte: Record<string, string> = { web_mesa: 'mesa', comprobante_esperando: 'espera', lector: 'lector', por_cobrar: 'por_cobrar', cobro: 'cobro', corregido: 'corregido' };
       const clave = `${d.id}|${e.company_id}|${aparte[String(e.datos.clase)] ?? e.tipo}`;
       const g = grupos.get(clave) ?? { destino: d, eventos: [] };
       g.eventos.push(e);

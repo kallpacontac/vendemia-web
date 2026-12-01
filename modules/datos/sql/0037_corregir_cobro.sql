@@ -27,7 +27,8 @@
 -- sello de Fideliza de esa cita, y si tiene una boleta o factura viva (`boleta`) que anular.
 --
 -- Cada corrección queda en `cobros_corregidos` (qué, cuánto, antes, quién y cuándo).
--- La comisión no cambia: se gana al atender (completed), no al cobrar.
+-- La comisión SÍ cambia: desde el 24-nov cuenta con la cita atendida Y cobrada (lib/panel/comisiones.ts,
+-- DESDE_COBRO), así que al quitar el cobro vuelve a «esperando caja». Si ya se pagó, ver la 0038.
 --
 -- Necesita: datos 0004/0010, tu-pagina 0017/0021, lector 0002/0003 (lector_desasignar).
 -- Idempotente. Prueba: tests/pruebas_0037_pglite.mjs. Deshacer: 0037_corregir_cobro_deshacer.sql

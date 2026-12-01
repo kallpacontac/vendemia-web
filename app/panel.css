@@ -2865,3 +2865,11 @@ button.fpill{font-family:inherit;min-height:36px}
   .corregir__pieza{grid-template-columns:1fr auto}
   .corregir__pieza>button{grid-column:1 / -1;justify-self:start}
 }
+.corregir__motivo{display:flex;flex-direction:column;gap:6px;padding:4px 0 10px}
+.corregir__motivo b{font-size:13.5px}
+.corregir__motivo input{min-height:40px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;font:inherit;font-size:14px}
+.corregir__motivo small{font-size:12px}
+.caja-correcciones{margin-top:16px;border-left:4px solid #B26B00}
+.caja-correcciones .kv-fila>span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.caja-correcciones .kv-fila>span>small{display:block}
+.caja-correcciones__quien{color:var(--ink-soft);font-size:12.5px}

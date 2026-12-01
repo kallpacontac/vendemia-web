@@ -151,7 +151,7 @@ function Caja() {
   const [pagando, setPagando] = useState<string | null>(null);
   /** El cobro con «Corregir» abierto, en el Cierre del día (datos 0037). Solo dueño o administrador. */
   const [corrigiendo, setCorrigiendo] = useState<string | null>(null);
-  const puedeCorregir = rol === 'dueno' || rol === 'admin';
+  const veCorrecciones = rol === 'dueno' || rol === 'admin';
   /** «Cobrar ticket» abierto: el cliente llegó a caja con el ticket del barbero (0031). */
   const [ticket, setTicket] = useState(false);
   /** «Gasto o adelanto» abierto en la pestaña Cobrar. */
@@ -182,6 +182,14 @@ function Caja() {
   const trabajadores = useMemo(() => fijos.datos?.[0] ?? [], [fijos.datos]);
   const catalogo = useMemo(() => fijos.datos?.[1] ?? [], [fijos.datos]);
   const barberosActivos = useMemo(() => trabajadores.filter((t) => t.activo).map((t) => ({ id: t.id, name: t.name })), [trabajadores]);
+
+  /** datos 0038: el dueño puede quitarle al administrador «Corregir» (Configuración › Equipo). */
+  const permisos = useCargar(async () => {
+    if (!companyId || rol !== 'admin') return { corregir_cobros: true };
+    const { data, error } = await supabase().rpc('admin_permisos', { p_company: companyId });
+    return error ? { corregir_cobros: true } : (data as { corregir_cobros: boolean });
+  }, [companyId, rol]);
+  const puedeCorregir = rol === 'dueno' || (rol === 'admin' && permisos.datos?.corregir_cobros !== false);
 
   const { datos, cargando, error, releer } = useCargar(async () => {
     if (!companyId) return null;
@@ -273,6 +281,14 @@ function Caja() {
     h.valor = nueva;
     if (cambio || h.tics % 6 === 0) releer();
   }, 10_000, dia === hoy);
+
+  /** Lo corregido este día (datos 0038): quién, qué y por qué. Para el dueño, que audita el Cierre. */
+  const correcciones = useCargar(async () => {
+    if (!companyId || !cierre || !veCorrecciones) return [] as Correccion[];
+    const { data, error } = await supabase().rpc('caja_correcciones_del_dia', { p_company: companyId, p_dia: dia });
+    return error ? ([] as Correccion[]) : ((data ?? []) as Correccion[]);
+  }, [companyId, cierre, veCorrecciones, dia, datos]);
+  const corregidas = useMemo(() => new Set((correcciones.datos ?? []).map((x) => x.cita)), [correcciones.datos]);
 
   const calculo = useMemo(() => {
     if (!datos || datos.dia !== dia || datos.sede !== sede || datos.barbero !== (cierre ? barbero : '')) return null;
@@ -755,6 +771,30 @@ function Caja() {
         )}
 
         {/* ── Cobros del día, uno por cita, con «Corregir» (1-dic-2026, datos 0037) ── */}
+        {/* ── Correcciones del día: visibles siempre, no se borran (datos 0038) ── */}
+        {cierre && (correcciones.datos?.length ?? 0) > 0 && (
+          <section className="card caja-correcciones" aria-label="Correcciones del día">
+            <div className="card-mini-head">
+              <h3>Correcciones del día · {correcciones.datos!.length}</h3>
+              <small className="muted">cobros cambiados o quitados después de apuntarlos</small>
+            </div>
+            {correcciones.datos!.map((x) => (
+              <div className="kv-fila" key={x.id}>
+                <span>
+                  <b>{textoCorreccion(x)}</b>
+                  <small className="muted">
+                    {x.cliente || 'Cliente'}{x.servicio ? ` · ${x.servicio}` : ''}
+                  </small>
+                  <small className="caja-correcciones__quien">
+                    {hora(new Date(x.hecho_at))} · {x.quien}: «{x.motivo || 'sin motivo'}»
+                  </small>
+                </span>
+                {x.monto ? <b>{soles(Number(x.monto))}</b> : null}
+              </div>
+            ))}
+          </section>
+        )}
+
         {cierre && calculo && calculo.cobros.length > 0 && (
           <details className="card caja-sin-atender caja-cobros" open={corrigiendo !== null || undefined}>
             <summary>
@@ -771,6 +811,7 @@ function Caja() {
                       {c.empleado && nombrePorBarbero.get(c.empleado) ? ` · ${nombrePorBarbero.get(c.empleado)}` : ''}
                       {` · ${etiquetaMetodo(c.metodo)}`}
                       {c.aCuenta ? ' · a cuenta' : ''}
+                      {corregidas.has(c.citaId) ? ' · corregido' : ''}
                     </small>
                   </span>
                   <span className="caja-cobros__der">
@@ -874,6 +915,26 @@ function Caja() {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════ */
+
+/** Una fila de caja_correcciones_del_dia (datos 0038). */
+interface Correccion {
+  id: string;
+  accion: 'metodo' | 'quitar_pago' | 'quitar_cobrada';
+  monto: number | null;
+  antes: { metodo?: string; nuevo?: string; origen?: string };
+  motivo: string;
+  hecho_at: string;
+  quien: string;
+  cita: string;
+  servicio: string;
+  cliente: string;
+}
+
+function textoCorreccion(x: Correccion): string {
+  if (x.accion === 'metodo') return `Cambió el método: ${etiquetaMetodo(x.antes.metodo)} → ${etiquetaMetodo(x.antes.nuevo)}`;
+  if (x.accion === 'quitar_cobrada') return 'Deshizo un cobro';
+  return x.antes.origen === 'web' ? 'Quitó un pago web' : 'Quitó un pago';
+}
 
 /** «Registrar pago»: el mismo botón que en Saldos por cobrar. */
 function BotonPago({ abierto, alPulsar }: { abierto: boolean; alPulsar: () => void }) {

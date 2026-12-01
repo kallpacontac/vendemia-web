@@ -77,6 +77,7 @@ import {
 import Topbar from '@/components/panel/Topbar';
 import Equipo from '@/components/panel/Equipo';
 import OrdenDelMenu from '@/components/panel/OrdenDelMenu';
+import PermisosAdmin from '@/components/panel/PermisosAdmin';
 import AdjuntosNota, {
   adjuntosNotaATexto,
   leerAdjuntosNota,
@@ -1665,6 +1666,7 @@ function Configuracion() {
                   </h4>
                   <Equipo sinLista={datos?.miembros.length ?? 0} />
                 </div>
+                {companyId && <PermisosAdmin companyId={companyId} esDueno={rol === 'dueno'} />}
                 <OrdenDelMenu />
               </div>
             </div>

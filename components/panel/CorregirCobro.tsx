@@ -37,7 +37,15 @@ interface Detalle {
   boleta: Boleta | null;
 }
 interface Boleta { tipo: string; serie: string; numero: number }
-interface Resultado { accion: string; descobrada: boolean; falta?: number; boleta?: Boleta | null; cambio?: boolean }
+interface Resultado {
+  accion: string;
+  descobrada: boolean;
+  falta?: number;
+  boleta?: Boleta | null;
+  cambio?: boolean;
+  /** datos 0038: su comisión ya se pagó en un cierre. */
+  cierre?: { empleado: string; pagado_at: string } | null;
+}
 
 const ORIGEN: Record<Origen, string> = {
   celular: 'Pago que leyó el celular de cobros',
@@ -60,7 +68,7 @@ const fecha = (seg: number | null) => {
   const d = new Date(seg * 1000);
   return d.toLocaleString('es-PE', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 };
-const faltaSql = (m: string) => /PGRST202|Could not find the function|caja_cobro_detalle|caja_corregir_cobro/.test(m);
+const faltaSql = (m: string) => /PGRST202|Could not find the function/.test(m);
 
 type Pregunta = { tipo: 'pago'; pieza: Pieza } | { tipo: 'cobrada'; monto: number };
 
@@ -75,6 +83,9 @@ export default function CorregirCobro({ companyId, citaId, cliente, alCerrar, al
   const [vuelta, setVuelta] = useState(0);
   const [ocupado, setOcupado] = useState(false);
   const [pregunta, setPregunta] = useState<Pregunta | null>(null);
+  /** datos 0038: toda corrección lleva su porqué, que ve el dueño en el Cierre y en su celular. */
+  const [motivo, setMotivo] = useState('');
+  const conMotivo = motivo.trim().length >= 3;
   const { datos, error, cargando } = useCargar(async () => {
     const { data, error } = await supabase().rpc('caja_cobro_detalle', { p_company: companyId, p_cita: citaId });
     if (error) throw new Error(error.message);
@@ -84,9 +95,9 @@ export default function CorregirCobro({ companyId, citaId, cliente, alCerrar, al
   async function corregir(p: { p_accion: string; p_metodo?: string; p_pago?: string }): Promise<Resultado | null> {
     setOcupado(true);
     try {
-      const { data, error } = await supabase().rpc('caja_corregir_cobro', { p_company: companyId, p_cita: citaId, ...p });
+      const { data, error } = await supabase().rpc('caja_corregir_cobro', { p_company: companyId, p_cita: citaId, p_motivo: motivo.trim(), ...p });
       if (error) {
-        avisar(faltaSql(error.message) ? 'Falta correr la migración datos 0037 en Supabase.' : error.message, 'error');
+        avisar(faltaSql(error.message) ? 'Falta correr las migraciones datos 0037 y 0038 en Supabase.' : error.message, 'error');
         return null;
       }
       return data as Resultado;
@@ -97,6 +108,7 @@ export default function CorregirCobro({ companyId, citaId, cliente, alCerrar, al
 
   async function cambiarMetodo(m: MetodoPago) {
     if (!datos || datos.metodo === m) return;
+    if (!conMotivo) return avisar('Primero escribe por qué corriges: lo verá el dueño.', 'espera');
     const r = await corregir({ p_accion: 'metodo', p_metodo: m });
     if (!r) return;
     avisar(`Método corregido: ${etiquetaMetodo(datos.metodo)} → ${METODO_LABEL[m]}.`, 'ok');
@@ -124,6 +136,11 @@ export default function CorregirCobro({ companyId, citaId, cliente, alCerrar, al
       }
       if (r.boleta) {
         texto += ` Tenía ${r.boleta.tipo} ${r.boleta.serie}-${r.boleta.numero}: anúlala en Caja › Boletas.`;
+        tono = 'espera';
+      }
+      if (r.cierre) {
+        const dia = new Date(r.cierre.pagado_at).toLocaleDateString('es-PE', { day: 'numeric', month: 'short' });
+        texto += ` Ojo: la comisión de esta atención ya se le pagó${r.cierre.empleado ? ` a ${r.cierre.empleado}` : ''} el ${dia}. Descuéntasela en el próximo pago.`;
         tono = 'espera';
       }
     }
@@ -158,11 +175,18 @@ export default function CorregirCobro({ companyId, citaId, cliente, alCerrar, al
         {datos.servicio || 'Atención'} · total {s2(datos.total)} · {datos.cobrada ? 'cobrada' : `por cobrar, faltan ${s2(Math.max(0, datos.total - datos.pagado))}`}
       </p>
 
+      <label className="corregir__motivo">
+        <b>¿Por qué lo corriges?</b>
+        <input type="text" maxLength={200} value={motivo} onChange={(e) => setMotivo(e.target.value)}
+          placeholder="Ej.: fue Yape, no efectivo · cobré el ticket equivocado" />
+        <small className="muted">Obligatorio. Queda en el Cierre del día y le llega al dueño.</small>
+      </label>
+
       <div className="corregir__bloque">
         <b>¿Con qué se cobró?</b>
         <div className="corregir__metodos" role="group" aria-label="Método de pago">
           {METODOS_CITA.map((m) => (
-            <button key={m} type="button" className={`fpill ${datos.metodo === m ? 'active' : ''}`} disabled={ocupado}
+            <button key={m} type="button" className={`fpill ${datos.metodo === m ? 'active' : ''}`} disabled={ocupado || (!conMotivo && datos.metodo !== m)}
               aria-pressed={datos.metodo === m} onClick={() => void cambiarMetodo(m)}>
               {datos.metodo === m && <Check size={13} aria-hidden="true" />} {METODO_LABEL[m]}
             </button>
@@ -181,7 +205,7 @@ export default function CorregirCobro({ companyId, citaId, cliente, alCerrar, al
               <small className="muted"> · {fecha(p.cuando)}</small>
             </span>
             <b>{s2(p.monto)}</b>
-            <button type="button" className="btn btn-ghost btn-sm" disabled={ocupado} onClick={() => setPregunta({ tipo: 'pago', pieza: p })}>
+            <button type="button" className="btn btn-ghost btn-sm" disabled={ocupado || !conMotivo} onClick={() => setPregunta({ tipo: 'pago', pieza: p })}>
               <Undo2 size={14} /> Quitar
             </button>
           </div>
@@ -193,7 +217,7 @@ export default function CorregirCobro({ companyId, citaId, cliente, alCerrar, al
               <small className="muted"> · {etiquetaMetodo(datos.metodo)}</small>
             </span>
             <b>{s2(datos.cobrada_resto)}</b>
-            <button type="button" className="btn btn-ghost btn-sm" disabled={ocupado}
+            <button type="button" className="btn btn-ghost btn-sm" disabled={ocupado || !conMotivo}
               onClick={() => setPregunta({ tipo: 'cobrada', monto: datos.cobrada_resto })}>
               <Undo2 size={14} /> Quitar
             </button>
@@ -201,8 +225,8 @@ export default function CorregirCobro({ companyId, citaId, cliente, alCerrar, al
         )}
         {piezas > 0 && (
           <small className="muted">
-            Quitar saca ese dinero de la caja. Si la cita ya no queda pagada entera, vuelve a «Por cobrar en caja» y se
-            le quita el sello de su tarjeta.
+            Quitar saca ese dinero de la caja. Si la cita ya no queda pagada entera, vuelve a «Por cobrar en caja», se
+            le quita el sello de su tarjeta y su comisión deja de contar hasta que se vuelva a cobrar.
           </small>
         )}
       </div>
@@ -222,6 +246,7 @@ export default function CorregirCobro({ companyId, citaId, cliente, alCerrar, al
                 ? 'La cita vuelve a «Por cobrar en caja», como si no se hubiera cobrado. Cóbrala de nuevo cuando corresponda.'
                 : QUE_PASA[pregunta.pieza.origen]}
             </p>
+            <p className="muted">Motivo: «{motivo.trim()}»</p>
             {datos.boleta && <p>Tiene {datos.boleta.tipo} {datos.boleta.serie}-{datos.boleta.numero}: si la cita deja de estar cobrada, anúlala en Caja › Boletas.</p>}
           </>}
         />
