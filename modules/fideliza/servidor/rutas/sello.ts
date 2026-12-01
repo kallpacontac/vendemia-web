@@ -27,6 +27,7 @@ import { cuerpo, desdeError, fallo, huellaIp, limitar, log, NO_CACHE, ok } from 
 import { rpc, servidor } from '@/modules/fideliza/servidor/supabase';
 import { avisarOperacion, premioGanado, textoSello, type ResultadoOperacion } from '@/modules/fideliza/servidor/acciones';
 import { avisarAmigos, fraseRacha, rachaDe } from '@/modules/fideliza/servidor/avisos';
+import { conCookie, tarjetaDeCookie } from '@/modules/fideliza/servidor/cookieTarjeta';
 
 export const CODIGO_SELLO = /^[A-Za-z0-9_-]{16,40}$/;
 const CLAVE = /^[A-Za-z0-9_-]{16,40}$/;
@@ -79,16 +80,17 @@ export async function GET(req: Request, { params }: { params: { codigo: string }
           cuerpo: `<section class="caja"><p class="premio">Este QR ya cambió</p><p class="nota">Cambia cada 30 segundos. Escanea el que está ahora en la pantalla del profe.</p></section>`,
         });
       }
-      return pagina({ titulo: `${i.sello} · ${i.negocio}`, marca, cuerpo: cuerpoSello(codigo, i.slug, pase.clave) });
+      return pagina({ titulo: `${i.sello} · ${i.negocio}`, marca, cuerpo: cuerpoSello(codigo, i.slug, pase.clave, tarjetaDeCookie(req, i.slug)) });
     }
-    return pagina({ titulo: `${i.sello} · ${i.negocio}`, marca, cuerpo: cuerpoSello(codigo, i.slug, k && CLAVE.test(k) ? k : null) });
+    return pagina({ titulo: `${i.sello} · ${i.negocio}`, marca, cuerpo: cuerpoSello(codigo, i.slug, k && CLAVE.test(k) ? k : null, tarjetaDeCookie(req, i.slug)) });
   } catch (e) {
     log('sello_view_error', { mensaje: e instanceof Error ? e.message.slice(0, 120) : 'x' });
     return noDisponible(null, 503);
   }
 }
 
-function cuerpoSello(codigo: string, slug: string, k: string | null) {
+/** `recordada`: la tarjeta de la cookie del servidor, por si el teléfono borró su localStorage. */
+function cuerpoSello(codigo: string, slug: string, k: string | null, recordada: string | null) {
   return `
 <style>
 .sello{position:relative;text-align:center;padding:28px 20px 22px;overflow:hidden}
@@ -121,7 +123,7 @@ function cuerpoSello(codigo: string, slug: string, k: string | null) {
 <noscript><p class="caja nota">Activa JavaScript para sellar.</p></noscript>
 <script>
 (function(){
-var COD=${JSON.stringify(codigo)},SLUG=${JSON.stringify(slug)},KQ=${JSON.stringify(k)};
+var COD=${JSON.stringify(codigo)},SLUG=${JSON.stringify(slug)},KQ=${JSON.stringify(k)},TC=${JSON.stringify(recordada)};
 var $=function(i){return document.getElementById(i)};
 var kc='fz:card:'+SLUG,nuevo=false,t=null;
 function txt(i,v){var e=$(i);e.textContent=v||'';e.hidden=!v;}
@@ -139,9 +141,11 @@ try{
   if(location.hash||KQ)history.replaceState(null,'',location.pathname);
   t=localStorage.getItem(kc);
 }catch(e){}
+/* Si el teléfono la olvidó (Safari borra a los 7 días), la cookie del servidor la recuerda. */
+if((!t||!/^[A-Za-z0-9_-]{30,64}$/.test(t))&&TC){t=TC;try{localStorage.setItem(kc,TC)}catch(e){}}
 if(!t||!/^[A-Za-z0-9_-]{30,64}$/.test(t)){alAlta();return;}
 var ver=$('s-ver');ver.href='/m/'+t+(nuevo?'?nueva=1':'');
-fetch('/api/fideliza/publico/sello',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({codigo:COD,token:t,clave:clave()})})
+fetch('/api/fideliza/publico/sello',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({codigo:COD,token:t,clave:clave(),slug:SLUG})})
 .then(function(r){return r.json().catch(function(){return {status:'error'}})})
 .then(function(d){
   var s=$('s');s.classList.remove('sello-cargando');
@@ -181,6 +185,8 @@ const esquema = z.object({
   codigo: z.string().regex(CODIGO_SELLO),
   token: z.string().regex(/^[A-Za-z0-9_-]{30,64}$/),
   clave: z.string().regex(CLAVE),
+  /** Solo para nombrar la cookie de respaldo (cookieTarjeta.ts). */
+  slug: z.string().regex(/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/).optional(),
 });
 
 interface Sellado extends ResultadoOperacion {
@@ -203,7 +209,8 @@ export async function POST(req: Request) {
       return ok({ status: r.status, horario: `${frasDias(r.dias ?? [])}, de ${r.desde} a ${r.hasta}` });
     }
     if (r.status !== 'created' && r.status !== 'replayed' && r.status !== 'cooldown') return ok({ status: r.status });
-    return ok(await respuesta(r));
+    // La base reconoció la tarjeta: se recuerda también en la cookie del servidor.
+    return conCookie(ok(await respuesta(r)), d.slug, d.token);
   } catch (e) {
     return desdeError(e, 'publico/sello');
   }

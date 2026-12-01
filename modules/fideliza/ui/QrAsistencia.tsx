@@ -10,11 +10,15 @@
  * espera de la tarjeta (12 h en Kallpa) dos lecturas seguidas no suman dos.
  *
  * Mientras está abierto, la pantalla no se apaga (Wake Lock, si el navegador lo tiene).
- * Solo sale si el negocio tiene algún sello prendido (Mi club › QR y placas).
+ * 01-dic-2026: sale siempre que la 0031 esté instalada, sea cual sea la tarjeta (visitas o sellos;
+ * con puntos no aplica). Si el negocio aún no tiene sello, quien puede configurarlo lo crea aquí
+ * con un toque («QR de asistencia», solo con el QR que cambia); al cajero se le dice a quién pedirlo.
  */
 import { useEffect, useRef, useState } from 'react';
 import { QrCode, WifiOff, X } from 'lucide-react';
-import { accion } from '@/modules/fideliza/cliente/api';
+import { accion, mensaje } from '@/modules/fideliza/cliente/api';
+import { useFideliza } from '@/modules/fideliza/ui/Contexto';
+import { useAvisar } from '@/components/panel/Avisos';
 import { urlSello } from '@/modules/fideliza/dominio/config';
 import { Qr } from '@/modules/fideliza/ui/Estados';
 
@@ -33,7 +37,11 @@ interface DatosQr {
 }
 
 export default function QrAsistencia({ companyId }: { companyId: string }) {
+  const { puede } = useFideliza();
+  const avisar = useAvisar();
   const [hay, setHay] = useState(false);
+  const [creando, setCreando] = useState(false);
+  const [vuelta, setVuelta] = useState(0);
   const [abierto, setAbierto] = useState(false);
   const [datos, setDatos] = useState<DatosQr | null>(null);
   const [elegido, setElegido] = useState<string | null>(null);
@@ -42,12 +50,25 @@ export default function QrAsistencia({ companyId }: { companyId: string }) {
   const [tam, setTam] = useState(300);
   const vence = useRef(0);
 
-  // ¿Tiene sellos? Si no (o sin la 0031), el botón no sale.
+  // Sin la 0031 (la acción falla), el botón no sale. Con ella, sale aunque aún no haya sello.
   useEffect(() => {
     accion<DatosQr>('sello.qr', { companyId })
-      .then((d) => setHay(d.sellos.length > 0))
+      .then(() => setHay(true))
       .catch(() => setHay(false));
   }, [companyId]);
+
+  async function crear() {
+    setCreando(true);
+    try {
+      await accion('sello.guardar', { companyId, id: null, datos: { nombre: 'QR de asistencia', solo_qr: true } });
+      avisar('Listo: tu QR de asistencia ya funciona. Horario y espera se cambian en Mi club › QR y placas.', 'ok');
+      setVuelta((n) => n + 1);
+    } catch (e) {
+      avisar(mensaje(e), 'error');
+    } finally {
+      setCreando(false);
+    }
+  }
 
   // Abierto: pide el QR vigente y vuelve a pedirlo justo cuando cambia.
   useEffect(() => {
@@ -87,7 +108,7 @@ export default function QrAsistencia({ companyId }: { companyId: string }) {
       document.removeEventListener('keydown', tecla);
       void candado?.release().catch(() => {});
     };
-  }, [abierto, companyId]);
+  }, [abierto, companyId, vuelta]);
 
   if (!hay) return null;
   const sellos = datos?.sellos ?? [];
@@ -129,8 +150,22 @@ export default function QrAsistencia({ companyId }: { companyId: string }) {
                 )}
               </p>
             </>
+          ) : !datos ? (
+            <p className="fz-qrasis__titulo">Cargando…</p>
           ) : (
-            <p className="fz-qrasis__titulo">{datos ? 'No hay sellos prendidos' : 'Cargando…'}</p>
+            <>
+              <p className="fz-qrasis__titulo">Aún no tienes tu QR de asistencia</p>
+              {puede('devices.manage') ? (
+                <>
+                  <p className="fz-qrasis__nota">Se crea con un toque: de 5:00 a 22:00, de lunes a sábado. Luego lo cambias en Mi club › QR y placas.</p>
+                  <button type="button" className="btn btn-primary" disabled={creando} onClick={() => void crear()}>
+                    {creando ? 'Creando…' : 'Crear mi QR de asistencia'}
+                  </button>
+                </>
+              ) : (
+                <p className="fz-qrasis__nota">Pídele al dueño que lo active en Mi club › QR y placas (o que toque aquí «Crear mi QR de asistencia» desde su cuenta).</p>
+              )}
+            </>
           )}
         </div>
       )}

@@ -34,6 +34,7 @@ import { rpc, servidor } from '@/modules/fideliza/servidor/supabase';
 import { entorno } from '@/modules/fideliza/servidor/entorno';
 import { configGoogleTarjeta } from '@/modules/fideliza/servidor/google';
 import { celularRegistroValido, registroDe } from '@/modules/fideliza/dominio/registro';
+import { conCookie, tarjetaDeCookie } from '@/modules/fideliza/servidor/cookieTarjeta';
 
 
 const SLUG = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
@@ -72,6 +73,8 @@ interface Extra {
   sello?: string | null;
   /** 0031: la clave de la página del sello (el pase del QR que cambia, si vino de ahí). */
   selloClave?: string | null;
+  /** 01-dic: la tarjeta que recuerda la cookie del servidor (si el localStorage se borró). */
+  recordada?: string | null;
 }
 
 /** El código del sello NFC (0031), igual que en rutas/sello.ts. */
@@ -145,7 +148,7 @@ ${conFormulario && conGoogle && !x.enUso ? `<p class="caja nota fz-google"><a hr
 <script>
 /* Google no deja iniciar sesión dentro de Instagram o Facebook: ahí se pide abrir el navegador. */
 try{if(/Instagram|FBAN|FBAV|FB_IAB|Line\\//.test(navigator.userAgent)){var gs=document.querySelectorAll('.fz-google');for(var i=0;i<gs.length;i++){gs[i].innerHTML='<span class="nota">Para usar Google, abre esta página en Chrome o Safari (menú ··· › Abrir en el navegador).</span>';}}}catch(e){}
-try{var kc='fz:card:${esc(slug)}',t=localStorage.getItem(kc);if(t&&/^[A-Za-z0-9_-]{30,64}$/.test(t)){fetch('/api/fideliza/publico/tarjeta',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({accion:'ver',token:t})}).then(function(r){return r.ok?r.json():null}).then(function(d){if(!d)return;if(d.status==='ok'){if(!/[?&]nueva=1(&|$)/.test(location.search)){location.replace(${x.sello ? `'/s/${esc(x.sello)}'` : "'/m/'+t"});return;}document.getElementById('ya').hidden=false;document.getElementById('ya-a').href='/m/'+t;}else{localStorage.removeItem(kc);}}).catch(function(){});}}catch(e){}
+try{var kc='fz:card:${esc(slug)}',t=localStorage.getItem(kc)||${JSON.stringify(x.recordada ?? '')};if(t&&/^[A-Za-z0-9_-]{30,64}$/.test(t)){fetch('/api/fideliza/publico/tarjeta',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({accion:'ver',token:t})}).then(function(r){return r.ok?r.json():null}).then(function(d){if(!d)return;if(d.status==='ok'){if(!/[?&]nueva=1(&|$)/.test(location.search)){location.replace(${x.sello ? `'/s/${esc(x.sello)}'` : "'/m/'+t"});return;}document.getElementById('ya').hidden=false;document.getElementById('ya-a').href='/m/'+t;}else{localStorage.removeItem(kc);}}).catch(function(){});}}catch(e){}
 (function(){var f=document.getElementById('f'),b=document.getElementById('b'),pide=${conAvisos ? 'true' : 'false'},ya=false;
 if(!f||!b)return;
 function enviar(){if(ya)return;ya=true;b.disabled=true;b.textContent='Creando…';f.submit();}
@@ -205,6 +208,7 @@ export async function GET(req: Request, { params }: { params: { slug: string } }
       google: consulta.get('google'),
       sello: SELLO.test(consulta.get('sello') ?? '') ? consulta.get('sello') : null,
       selloClave: SELLO.test(consulta.get('sk') ?? '') ? consulta.get('sk') : null,
+      recordada: tarjetaDeCookie(req, slug),
     });
   } catch (e) {
     log('join_view_error', { mensaje: e instanceof Error ? e.message.slice(0, 120) : 'x' });
@@ -293,15 +297,15 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
       const sk = selloClave ?? k;
       await rpc(servidor(), 'loyalty_srv_nfc_sellar', { p_codigo: sello, p_card_token: r.card_token, p_clave: sk })
         .catch((e) => log('join_sello_error', { mensaje: e instanceof Error ? e.message.slice(0, 120) : 'x' }));
-      return new Response(null, {
+      return conCookie(new Response(null, {
         status: 303,
         headers: { Location: `/s/${sello}?k=${sk}#t=${r.card_token}`, ...NO_CACHE, 'Referrer-Policy': 'no-referrer' },
-      });
+      }), slug, r.card_token);
     }
-    return new Response(null, {
+    return conCookie(new Response(null, {
       status: 303,
       headers: { Location: `/m/${r.card_token}?nueva=1`, ...NO_CACHE, 'Referrer-Policy': 'no-referrer' },
-    });
+    }), slug, r.card_token);
   } catch (e) {
     const codigo = codigoDe(e instanceof Error ? e.message : '');
     if (!codigo) log('join_error', { mensaje: e instanceof Error ? e.message.slice(0, 120) : 'x' });

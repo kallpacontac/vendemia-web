@@ -13,6 +13,7 @@ import { enlaceParaTarjeta, tarjetaGuardadaEnWallet } from '@/modules/fideliza/s
 import { FIDELIZA_URL } from '@/modules/fideliza/dominio/config';
 import { configGoogleTarjeta } from '@/modules/fideliza/servidor/google';
 import { celularRegistroValido } from '@/modules/fideliza/dominio/registro';
+import { conCookie } from '@/modules/fideliza/servidor/cookieTarjeta';
 
 
 const token = z.string().regex(/^[A-Za-z0-9_-]{30,64}$/);
@@ -60,7 +61,9 @@ export async function POST(req: Request) {
 
     const sb = servidor();
     if (d.accion === 'ver') {
-      return ok(await rpc(sb, 'loyalty_srv_card', { p_card_token: d.token, p_log: false }));
+      const r = await rpc<{ status?: string; brand?: { slug?: string } }>(sb, 'loyalty_srv_card', { p_card_token: d.token, p_log: false });
+      // 01-dic-2026: respaldo del localStorage (Safari lo borra a los 7 días sin entrar). cookieTarjeta.ts
+      return r?.status === 'ok' ? conCookie(ok(r), r.brand?.slug, d.token) : ok(r);
     }
     if (d.accion === 'wallet') {
       const url = await enlaceParaTarjeta(d.token, new URL(FIDELIZA_URL).origin);
