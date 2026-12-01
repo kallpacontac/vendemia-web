@@ -12,7 +12,11 @@
 -- local (chip o QR), también llevará al sello de Kallpa. El script lo avisa con las
 -- aperturas de los últimos 30 días (NOTICE «aperturas»). Si salen muchas, deshazlo.
 --
--- Guarda cómo estaba la placa en `loyalty_desvios_placa`. Se puede correr dos veces.
+-- NO toca la página de enlaces de Fundexa (ni de nadie): solo cambia a dónde apunta ESTA placa.
+-- El perfil que crea en Kallpa se llama «Directo · …», como los destinos directos de placas:
+-- Mi página y el editor de enlaces de Kallpa no lo usan como su página.
+--
+-- Guarda cómo estaba la placa (y el sello) en `loyalty_desvios_placa`. Se puede correr dos veces.
 -- Requiere: 0031 y scripts/sello-nfc-kallpa-vendemia.sql (el sello de Kallpa).
 -- Para volver atrás: scripts/fotocheck-placa-fundexa-a-kallpa-deshacer.sql
 -- ═══════════════════════════════════════════════════════════════════════════════
@@ -29,6 +33,9 @@ create table if not exists public.loyalty_desvios_placa (
     motivo       text not null,
     creado       timestamptz not null default now()
 );
+alter table public.loyalty_desvios_placa add column if not exists sello_id uuid;
+alter table public.loyalty_desvios_placa add column if not exists sello_activo boolean;
+alter table public.loyalty_desvios_placa add column if not exists sello_solo_qr boolean;
 -- Sin políticas: solo la consola (postgres / service role) la ve.
 alter table public.loyalty_desvios_placa enable row level security;
 
@@ -38,7 +45,7 @@ declare
     c_sello  constant text := 'DbcBGJRmwh2kLvBtEMfu';
     c_dest   constant text := 'kallpa';
     c_url    constant text := 'https://fideliza.vendemias.com/s/DbcBGJRmwh2kLvBtEMfu';
-    c_perfil constant text := 'Fotocheck → sello';
+    c_perfil constant text := 'Directo · Sello de asistencia';
     d public.loyalty_devices;
     s public.loyalty_nfc_sellos;
     v_dueno text;
@@ -64,6 +71,15 @@ begin
      where device_id = d.id and kind = 'device_open' and created_at > now() - interval '30 days';
     raise notice 'Placa «%» de %: aperturas en 30 días → % por QR, % por chip NFC.', d.label, v_dueno, v_qr, v_nfc;
 
+    -- Cómo estaba (solo la primera vez: correrlo otra vez no pisa el respaldo).
+    if d.company_id is distinct from c_dest then
+        insert into public.loyalty_desvios_placa (device_id, company_id, profile_id, location_id, label, status, motivo,
+                                                  sello_id, sello_activo, sello_solo_qr)
+        values (d.id, d.company_id, d.profile_id, d.location_id, d.label, d.status,
+                'Fotochecks de Kallpa impresos con este QR (01-dic-2026)', s.id, s.activo, s.solo_qr)
+        on conflict (device_id) do nothing;
+    end if;
+
     -- El sello tiene que sumar con el enlace fijo (el fotocheck no es el QR que cambia).
     if not s.activo or s.solo_qr then
         update public.loyalty_nfc_sellos set activo = true, solo_qr = false where id = s.id;
@@ -71,21 +87,16 @@ begin
             case when not s.activo then 'apagado' else 'en «Solo con el QR que cambia»' end;
     end if;
 
-    -- Cómo estaba (solo la primera vez: correrlo otra vez no pisa el respaldo).
-    if d.company_id is distinct from c_dest then
-        insert into public.loyalty_desvios_placa (device_id, company_id, profile_id, location_id, label, status, motivo)
-        values (d.id, d.company_id, d.profile_id, d.location_id, d.label, d.status,
-                'Fotochecks de Kallpa impresos con este QR (01-dic-2026)')
-        on conflict (device_id) do nothing;
-    end if;
-
     -- Perfil de Kallpa con un único enlace: el sello. Borrador y publicado iguales, así el panel
     -- de Kallpa lo enseña tal cual y volver a publicarlo desde ahí no lo cambia.
-    select id into v_prof from public.loyalty_link_profiles where company_id = c_dest and name = c_perfil;
+    select id into v_prof from public.loyalty_link_profiles
+     where company_id = c_dest and name in (c_perfil, 'Fotocheck → sello') order by name = c_perfil desc limit 1;
     if v_prof is null then
         insert into public.loyalty_link_profiles (company_id, name, title, tagline)
         values (c_dest, c_perfil, 'Asistencia', 'Marca tu asistencia en Kallpa')
         returning id into v_prof;
+    else
+        update public.loyalty_link_profiles set name = c_perfil where id = v_prof;
     end if;
     delete from public.loyalty_links where profile_id = v_prof;
     insert into public.loyalty_links (company_id, profile_id, label, kind, url, position, is_active, is_primary)
