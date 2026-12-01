@@ -1,8 +1,9 @@
 -- ═══════════════════════════════════════════════════════════════════════════════
--- DEJARLO COMO ANTES · deshace scripts/fotocheck-placa-fundexa-a-kallpa.sql
+-- DEJARLO COMO ANTES · deshace el script de desvío del 01-dic (ya retirado: el desvío ahora va
+-- en el código, servidor/rutas/placa.ts, sin tocar la base). Córrelo SOLO si llegaste a correr
+-- scripts/fotocheck-placa-fundexa-a-kallpa.sql; si no, dice «nada que deshacer».
 --
--- Correrlo cuando los fotochecks de Kallpa estén reimpresos con su propio enlace
--- (/s/DbcBGJRmwh2kLvBtEMfu). Deja todo como estaba:
+-- Deja todo como estaba:
 --   · la placa vuelve a Fundexa: dueño, perfil de enlaces, sede, nombre y estado;
 --   · el sello «Fotocheck del profe» vuelve a su «prendido» y «Solo con el QR que cambia»;
 --   · se borra el perfil «Directo · Sello de asistencia» de Kallpa (si ninguna otra placa lo usa);

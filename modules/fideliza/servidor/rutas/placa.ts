@@ -22,6 +22,17 @@ import { huellaIp, limitar, log, NO_CACHE } from '@/modules/fideliza/servidor/ht
 import { rpc, servidor } from '@/modules/fideliza/servidor/supabase';
 
 
+/**
+ * 01-dic-2026 · Los fotochecks de Kallpa se imprimieron con el QR de una placa de FUNDEXA.
+ * Solo ESE QR (`?o=qr`) va al sello de Kallpa: suma la asistencia o, sin tarjeta, la crea y
+ * queda sellado (la espera del sello evita que cuente dos veces). Nada cambia en la base: ni la
+ * placa, ni la página de enlaces de Fundexa, ni nada de Kallpa. El chip de la placa (`?o=nfc`)
+ * sigue yendo a Fundexa. Quitar esta línea cuando los fotochecks estén reimpresos.
+ */
+const DESVIOS_QR: Record<string, string> = {
+  wKwUvpi5k4KZeCTVpk3ewiHN: '/s/DbcBGJRmwh2kLvBtEMfu',
+};
+
 interface Resuelto {
   status: 'ok' | 'unavailable' | 'not_found' | 'unclaimed';
   brand?: MarcaPublica & { slug: string; style?: Record<string, unknown> | null };
@@ -38,6 +49,10 @@ export async function GET(req: Request, { params }: { params: { token: string } 
   try {
     if (!(await limitar(`ip:${huellaIp(req)}:t`, 120, 60))) {
       return new Response('Demasiadas peticiones', { status: 429, headers: NO_CACHE });
+    }
+    const desvio = origen === 'qr' ? DESVIOS_QR[token] : undefined;
+    if (desvio) {
+      return new Response(null, { status: 302, headers: { Location: `${FIDELIZA_URL}${desvio}`, ...NO_CACHE, 'Referrer-Policy': 'no-referrer' } });
     }
     const r = await rpc<Resuelto>(servidor(), 'loyalty_srv_resolve', { p_token: token, p_source: origen });
     if (r.status === 'not_found') return noDisponible(null, 404);
