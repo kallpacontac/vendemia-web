@@ -2847,3 +2847,21 @@ button.fpill{font-family:inherit;min-height:36px}
 .pagos-web-caja__ir{display:inline-flex;align-items:center;gap:4px;flex:none;font-weight:700;font-size:13px;color:#9A5B00}
 @media (max-width:560px){.pagos-web-caja{flex-direction:column;align-items:flex-start}}
 .tag-web{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:#E8EEFF;color:#3D5AF1;font-size:11px;font-weight:700;vertical-align:middle;letter-spacing:.02em}
+
+/* ── Caja › Cierre del día · Cobros del día y «Corregir» (datos 0037, 1-dic-2026) ── */
+.caja-cobros .kv-fila>span:first-child{min-width:0}
+.caja-cobros__der{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.corregir{margin:4px 0 12px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--bg-soft)}
+.corregir__cabeza{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px}
+.corregir__sub{font-size:12.5px;margin:2px 0 10px}
+.corregir__bloque{display:flex;flex-direction:column;gap:8px;padding:10px 0;border-top:1px solid var(--line)}
+.corregir__bloque>b{font-size:13.5px}
+.corregir__bloque small{font-size:12px;line-height:1.5}
+.corregir__metodos{display:flex;flex-wrap:wrap;gap:6px}
+.corregir__metodos .fpill{display:inline-flex;align-items:center;gap:4px;min-height:36px}
+.corregir__pieza{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:10px;font-size:13.5px}
+.corregir__pieza small{display:inline}
+@media (max-width:520px){
+  .corregir__pieza{grid-template-columns:1fr auto}
+  .corregir__pieza>button{grid-column:1 / -1;justify-self:start}
+}

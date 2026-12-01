@@ -222,6 +222,44 @@ interface Accion<S extends z.ZodTypeAny> {
 }
 const accion = <S extends z.ZodTypeAny>(a: Accion<S>) => a;
 
+/**
+ * El sello de una cita cobrada en la Caja (components/panel/selloDeCita.ts) lleva la clave
+ * `cita-<id>`. Si luego se deshace ese cobro (Caja › Corregir, datos 0037) el sello se devuelve,
+ * y cuando la cita se vuelve a cobrar tiene que sumar otra vez: con la misma clave la base diría
+ * «ya sumó». Por eso, si TODAS las de esa cita están devueltas, la nueva va con `cita-<id>_r<n>`.
+ * Quien no puede leer el libro (el rol de caja) sigue con la clave de siempre.
+ */
+const CLAVE_CITA = /^cita-[A-Za-z0-9_-]+$/;
+async function sellosDeCita(sb: SupabaseClient, companyId: string, base: string) {
+  const { data, error } = await sb
+    .from('loyalty_transactions')
+    .select('id, idempotency_key')
+    .eq('company_id', companyId)
+    .in('kind', ['purchase', 'visit'])
+    .like('idempotency_key', `${base.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+  if (error) return null;
+  const propias = (data ?? []).filter((t) => t.idempotency_key === base || t.idempotency_key.startsWith(`${base}_r`));
+  if (propias.length === 0) return { ids: [] as string[], devueltas: new Set<string>() };
+  const { data: dev, error: e2 } = await sb
+    .from('loyalty_transactions')
+    .select('reverses_id')
+    .eq('company_id', companyId)
+    .eq('kind', 'refund')
+    .in('reverses_id', propias.map((t) => t.id));
+  if (e2) return null;
+  return { ids: propias.map((t) => t.id as string), devueltas: new Set((dev ?? []).map((x) => x.reverses_id as string)) };
+}
+async function claveDeSello(sb: SupabaseClient, companyId: string, clave: string): Promise<string> {
+  if (!CLAVE_CITA.test(clave)) return clave;
+  try {
+    const s = await sellosDeCita(sb, companyId, clave);
+    if (!s || s.ids.length === 0 || s.ids.some((id) => !s.devueltas.has(id))) return clave;
+    return `${clave}_r${s.ids.length}`.slice(0, 80);
+  } catch {
+    return clave;
+  }
+}
+
 export const ACCIONES = {
   // ── Configuración ──────────────────────────────────────────────────────
   'config.estado': accion({
@@ -573,7 +611,7 @@ export const ACCIONES = {
         p_amount_cents: d.amountCents,
         p_location: d.locationId,
         p_external_ref: d.externalRef || null,
-        p_idempotency_key: d.idempotencyKey,
+        p_idempotency_key: await claveDeSello(sb, d.companyId, d.idempotencyKey),
         p_source: 'caja',
       });
       // 0028: el primer sello de un amigo invitado avisa a quien lo invitó.
@@ -633,6 +671,30 @@ export const ACCIONES = {
         p_reason: d.reason,
         p_idempotency_key: d.idempotencyKey,
       }),
+  }),
+  /**
+   * Caja › Corregir cobro (datos 0037): la cita dejó de estar cobrada, así que su sello se devuelve.
+   * Devuelve todas las operaciones `cita-<id>` que sigan vivas, cada una con su propia clave
+   * (repetir no devuelve dos veces). Si nunca sumó, no hace nada. Exige ops.refund, como «Deshacer».
+   */
+  'caja.devolverCita': accion({
+    esquema: z.object({ companyId: compania, citaId: z.string().regex(/^[A-Za-z0-9_-]{1,74}$/) }),
+    limite: ['caja', 60],
+    ejecutar: async (d, { sb }) => {
+      const s = await sellosDeCita(sb, d.companyId, `cita-${d.citaId}`);
+      if (!s) throw new Error('No se pudo leer la tarjeta de esta cita.');
+      const vivas = s.ids.filter((id) => !s.devueltas.has(id));
+      for (const id of vivas) {
+        await rpc(sb, 'loyalty_refund', {
+          p_company: d.companyId,
+          p_transaction: id,
+          p_amount_cents: null,
+          p_reason: 'Se deshizo el cobro de la cita en la Caja',
+          p_idempotency_key: `deshacer-${id}`,
+        });
+      }
+      return { devueltas: vivas.length };
+    },
   }),
   'caja.ajustar': accion({
     esquema: z.object({

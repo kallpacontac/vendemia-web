@@ -57,6 +57,7 @@ import { useAvisar, useComando } from '@/components/panel/Avisos';
 import { useCargar } from '@/components/panel/useCargar';
 import { useVocabulario } from '@/components/panel/useVocabulario';
 import { BotonCobrar } from '@/components/panel/BotonCobrar';
+import CorregirCobro from '@/components/panel/CorregirCobro';
 import ComprobantesDelDia from '@/components/panel/ComprobantesDelDia';
 import PagosDelCelular from '@/components/panel/PagosDelCelular';
 import YapeEnVivo from '@/components/panel/YapeEnVivo';
@@ -148,6 +149,9 @@ function Caja() {
   const [enVuelo, setEnVuelo] = useState<string | null>(null);
   /** La cita con el formulario de «Registrar pago» abierto (una a la vez). */
   const [pagando, setPagando] = useState<string | null>(null);
+  /** El cobro con «Corregir» abierto, en el Cierre del día (datos 0037). Solo dueño o administrador. */
+  const [corrigiendo, setCorrigiendo] = useState<string | null>(null);
+  const puedeCorregir = rol === 'dueno' || rol === 'admin';
   /** «Cobrar ticket» abierto: el cliente llegó a caja con el ticket del barbero (0031). */
   const [ticket, setTicket] = useState(false);
   /** «Gasto o adelanto» abierto en la pestaña Cobrar. */
@@ -361,11 +365,36 @@ function Caja() {
     const porAtender = porCobrar.filter((f) => f.cita.status !== 'completed');
     const pedidosSinConstancia = datos.movimientos.filter((m) => m.fuente === 'order' && cobradoSinConstancia(m));
 
+    // Cobros del día, uno por cita (1-dic-2026, «Corregir», datos 0037): lo que entró por cada una.
+    const pagoPorId = new Map(datos.pagos.pagosDelDia.map((p) => [p.id, p]));
+    const cobrosPorCita = new Map<string, { citaId: string; leadId: string; servicio: string; empleado: string; importe: number; metodo: string; aCuenta: boolean }>();
+    for (const e of entradas) {
+      if (e.fuente === 'order') continue;
+      const pago = e.fuente === 'pago' ? pagoPorId.get(e.id) : undefined;
+      const citaId = e.fuente === 'appointment' ? e.id : (pago?.appointment_id ?? '');
+      if (!citaId) continue;
+      const c = citaDelDia.get(citaId);
+      const fila = cobrosPorCita.get(citaId) ?? {
+        citaId,
+        leadId: c?.lead_id ?? pago?.lead_id ?? '',
+        servicio: c?.service ?? datos.pagos.citaDePago.get(citaId)?.service ?? '',
+        empleado: c?.employee_id ?? '',
+        importe: 0,
+        metodo: e.metodo,
+        aCuenta: true,
+      };
+      fila.importe += e.importe;
+      fila.aCuenta = fila.aCuenta && e.aCuenta;
+      cobrosPorCita.set(citaId, fila);
+    }
+    const cobros = [...cobrosPorCita.values()].sort((a, b) => b.importe - a.importe);
+
     const entro = entradas.reduce((t, e) => t + e.importe, 0) + devueltoPorApp + ingresosSueltos;
     const aCuentaTotal = aCuenta.reduce((t, a) => t + Number(a.pago.amount ?? 0), 0);
     const gastado = datos.gastos.reduce((t, g) => t + g.importe, 0);
     return {
       entro,
+      cobros,
       aCuentaTotal,
       aCuenta,
       porMetodo: [...porMetodo.entries()].sort((a, b) => b[1] - a[1]),
@@ -723,6 +752,44 @@ function Caja() {
               puedeApuntar={esDueno} sedes={sedes.map((x) => x.nombre)} sedeElegida={sede} />
 
           </div>
+        )}
+
+        {/* ── Cobros del día, uno por cita, con «Corregir» (1-dic-2026, datos 0037) ── */}
+        {cierre && calculo && calculo.cobros.length > 0 && (
+          <details className="card caja-sin-atender caja-cobros" open={corrigiendo !== null || undefined}>
+            <summary>
+              <span>Cobros del día · {calculo.cobros.length}</span>
+              <small className="muted">{puedeCorregir ? '¿Alguno mal apuntado? Corrígelo aquí' : 'uno por cliente'}</small>
+            </summary>
+            {calculo.cobros.map((c) => (
+              <div key={c.citaId}>
+                <div className="kv-fila">
+                  <span>
+                    {nombrePorLead.get(c.leadId) || 'Cliente'}
+                    <small className="muted">
+                      {c.servicio ? ` · ${c.servicio}` : ''}
+                      {c.empleado && nombrePorBarbero.get(c.empleado) ? ` · ${nombrePorBarbero.get(c.empleado)}` : ''}
+                      {` · ${etiquetaMetodo(c.metodo)}`}
+                      {c.aCuenta ? ' · a cuenta' : ''}
+                    </small>
+                  </span>
+                  <span className="caja-cobros__der">
+                    <b>{soles(c.importe)}</b>
+                    {puedeCorregir && (
+                      <button type="button" className="btn btn-ghost btn-sm" aria-expanded={corrigiendo === c.citaId}
+                        onClick={() => setCorrigiendo(corrigiendo === c.citaId ? null : c.citaId)}>
+                        Corregir
+                      </button>
+                    )}
+                  </span>
+                </div>
+                {corrigiendo === c.citaId && companyId && (
+                  <CorregirCobro companyId={companyId} citaId={c.citaId} cliente={nombrePorLead.get(c.leadId) || ''}
+                    alCerrar={() => setCorrigiendo(null)} alCambiar={releer} />
+                )}
+              </div>
+            ))}
+          </details>
         )}
 
         {cierre && calculo && (calculo.esperando.length > 0 || calculo.sinHora.length > 0) && (
