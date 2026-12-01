@@ -11,6 +11,9 @@
  *   Atiende un bot  escalación pendiente `parece_bot` (bot: services/parece-bot)
  *   Te toca a ti    escalación pendiente `por_contestar`, o Mia en pausa y el
  *                   último mensaje es del cliente: nadie le ha contestado
+ *   No le interesa  leads.status = 'lost': dijo que no (lo decide el portero del
+ *                   bot, services/portero) o lleva mucho sin contestar. Si vuelve
+ *                   a escribir, el bot abre `por_contestar` y pasa a «Te toca a ti»
  *   Interesado      el bot lo marcó evaluando / listo, o con intención de compra
  *   Respondió       escribió al menos una vez
  *   Contactado      solo le hemos escrito nosotros
@@ -35,7 +38,7 @@ import { supabase } from '@/lib/supabase/client';
 import { demoActivo } from './demo';
 import type { LeadIntent, LeadStatus } from '@/lib/supabase/types';
 
-export type Etapa = 'te_toca' | 'contactado' | 'respondio' | 'interesado' | 'demo' | 'cliente' | 'bot';
+export type Etapa = 'te_toca' | 'contactado' | 'respondio' | 'interesado' | 'demo' | 'cliente' | 'bot' | 'no_interesa';
 
 export const ETAPAS: { id: Etapa; titulo: string; ayuda: string }[] = [
   { id: 'te_toca', titulo: 'Te toca a ti', ayuda: 'Te escribió y nadie le ha contestado' },
@@ -45,6 +48,7 @@ export const ETAPAS: { id: Etapa; titulo: string; ayuda: string }[] = [
   { id: 'demo', titulo: 'Demo agendada', ayuda: 'Tiene la llamada o la cita reservada' },
   { id: 'cliente', titulo: 'Cliente', ayuda: 'Ya compró o contrató' },
   { id: 'bot', titulo: 'Atiende un bot', ayuda: 'Contesta un bot del negocio, no una persona' },
+  { id: 'no_interesa', titulo: 'No le interesa', ayuda: 'Dijo que no, o lleva mucho sin contestar. Mia no le insiste' },
 ];
 
 export type ReglaCrm = 'auto' | 'hibrido' | 'manual';
@@ -52,9 +56,10 @@ export type ReglaCrm = 'auto' | 'hibrido' | 'manual';
 /** En el híbrido, las columnas que mueve la persona: la llamada y la venta. */
 export const ETAPAS_DE_LA_PERSONA: Etapa[] = ['demo', 'cliente'];
 
-/** ¿Se puede soltar a mano en esta columna? La misma regla que crm_etapa_poner. */
+/** ¿Se puede soltar a mano en esta columna? La misma regla que crm_etapa_poner.
+ *  «No le interesa» no: es un hecho del lead (status 'lost'), y la 0035 no la conoce. */
 export const sePuedePoner = (regla: ReglaCrm, etapa: Etapa): boolean =>
-  regla === 'manual' || (regla === 'hibrido' && ETAPAS_DE_LA_PERSONA.includes(etapa));
+  etapa !== 'no_interesa' && (regla === 'manual' || (regla === 'hibrido' && ETAPAS_DE_LA_PERSONA.includes(etapa)));
 
 export interface Prospecto {
   id: string;
@@ -87,7 +92,10 @@ export function etapaDe(h: Hechos): Etapa {
   if (h.status === 'customer') return 'cliente';
   if (h.tieneCita) return 'demo';
   if (h.escalaciones.has('parece_bot')) return 'bot';
-  if (h.escalaciones.has('por_contestar') || (!h.botActivo && h.ultimoDelCliente)) return 'te_toca';
+  if (h.escalaciones.has('por_contestar')) return 'te_toca';
+  // Antes que «Mia en pausa y habló el último»: su «no» es justo eso, y no espera respuesta.
+  if (h.status === 'lost') return 'no_interesa';
+  if (!h.botActivo && h.ultimoDelCliente) return 'te_toca';
   if (h.status === 'evaluating' || h.status === 'ready' || h.intent === 'purchase_ready') return 'interesado';
   if (h.escribio) return 'respondio';
   return 'contactado';
