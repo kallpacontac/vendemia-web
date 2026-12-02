@@ -681,7 +681,7 @@ fieldset.fz-club__registro small{display:block}
 .fz-registro--on .fz-registro__op b{color:var(--ink)}
 
 /* Sello NFC (sql/0031, 30-nov-2026): el fotocheck del profe, en QR y placas. */
-.fz-sellos{margin-bottom:18px;display:grid;gap:12px}
+.fz-sellosnfc{margin-bottom:18px;display:grid;gap:12px}
 .fz-sellos__cab{display:flex;gap:14px;align-items:flex-start}
 .fz-sellos__cab h2{font-size:17px;margin:2px 0 4px}
 .fz-sellos__cab p{color:var(--ink-soft);font-size:13.5px;line-height:1.5;margin:0;max-width:64ch}
