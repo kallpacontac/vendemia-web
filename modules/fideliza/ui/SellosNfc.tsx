@@ -96,7 +96,7 @@ export default function SellosNfc({ companyId, editable }: { companyId: string; 
   }
 
   return (
-    <section className="card fz-sellos" aria-labelledby="fz-sellos-titulo">
+    <section className="card fz-sellosnfc" aria-labelledby="fz-sellos-titulo">
       <div className="fz-sellos__cab">
         <span className="fz-activar-placa__ico" aria-hidden="true"><Nfc /></span>
         <div>
