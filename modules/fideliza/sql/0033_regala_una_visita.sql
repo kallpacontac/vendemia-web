@@ -595,11 +595,33 @@ grant execute on function public.loyalty_member_rotate_card(text, uuid) to authe
 revoke execute on function public.loyalty_member_liberar_celular(text, uuid) from public, anon;
 grant execute on function public.loyalty_member_liberar_celular(text, uuid) to authenticated;
 
+-- ── El administrador también borra tarjetas ───────────────────────────────────
+-- 3-dic-2026, Alvaro: «empezar de cero… admin también sería». El administrador del panel entra como
+-- encargado (0027). La matriz de la 0002, con members.delete para el encargado.
+create or replace function public.loyalty_role_can(p_role text, p_perm text)
+returns boolean
+language sql immutable
+as $$
+    select case p_role
+        when 'platform_admin' then true
+        when 'owner' then true
+        when 'manager' then p_perm = any (array[
+            'program.read', 'program.edit', 'members.read', 'members.create', 'members.manage', 'members.delete',
+            'contacts.read', 'ops.record', 'ops.redeem', 'ops.refund', 'devices.manage',
+            'links.manage', 'campaigns.manage', 'metrics.read', 'wallet.manage'])
+        when 'cashier' then p_perm = any (array[
+            'program.read', 'members.read', 'members.create', 'ops.record', 'ops.redeem'])
+        when 'analyst' then p_perm = any (array['program.read', 'metrics.read'])
+        else false
+    end;
+$$;
+
 commit;
 
 notify pgrst, 'reload schema';
 
--- Comprobación: «sí» en las tres.
+-- Comprobación: «sí» en las cuatro.
 select case when to_regprocedure('public.loyalty_amigo_anotar_panel(text,uuid,uuid)') is not null then 'sí' else 'NO' end as regalos,
        case when to_regprocedure('public.loyalty_member_liberar_celular(text,uuid)') is not null then 'sí' else 'NO' end as liberar,
-       case when exists (select 1 from pg_trigger where tgname = 'tr_loyalty_celular_unico') then 'sí' else 'NO' end as celular_unico;
+       case when exists (select 1 from pg_trigger where tgname = 'tr_loyalty_celular_unico') then 'sí' else 'NO' end as celular_unico,
+       case when public.loyalty_role_can('manager', 'members.delete') then 'sí' else 'NO' end as admin_borra;

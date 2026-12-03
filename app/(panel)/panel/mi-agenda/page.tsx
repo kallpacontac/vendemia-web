@@ -51,6 +51,9 @@ import QrDelClub from '@/components/panel/QrDelClub';
 import { useSesion } from '@/components/panel/Sesion';
 import { useAvisar, useComando } from '@/components/panel/Avisos';
 import CobroDelBarbero from '@/components/panel/CobroDelBarbero';
+import PremioAlCobrar from '@/components/panel/PremioAlCobrar';
+import type { PremioDeCita } from '@/components/panel/ListosParaCobrar';
+import { descuentoDe, paraLaBase, solesJustos, type PremioElegido } from '@/lib/panel/premioEnCobro';
 import { supabase } from '@/lib/supabase/client';
 import { achicarImagen } from '@/lib/achicarImagen';
 import { guiarA } from '@/lib/panel/guiar';
@@ -224,13 +227,19 @@ function MisCitas({ companyId }: { companyId: string }) {
         if (!error && data) saldos = data as Record<string, number>;
       }
     }
+    // Los premios de la tarjeta de sus clientes (datos 0039): el barbero los ve antes de cobrar.
+    let premios: Record<string, PremioDeCita> = {};
+    if (vivas.length) {
+      const { data, error } = await supabase().rpc('caja_premios', { p_company: companyId, p_citas: vivas.slice(0, 300) });
+      if (!error && data) premios = (data as { citas: Record<string, PremioDeCita> }).citas;
+    }
     // Las que llevan foto del voucher o del ticket (tu-pagina 0037). Sin la tabla, ninguna.
     const conFoto = new Set<string>();
     if (vivas.length) {
       const { data, error } = await supabase().from('ticket_fotos').select('appointment_id').in('appointment_id', vivas);
       if (!error && data) for (const f of data as { appointment_id: string }[]) conFoto.add(f.appointment_id);
     }
-    return { lunes, negocio, citas, clientes, saldos, adelantos, pagos, conFoto, lineas: [...lineas], congeladas: [...congeladas], pct };
+    return { lunes, negocio, citas, clientes, saldos, adelantos, pagos, premios, conFoto, lineas: [...lineas], congeladas: [...congeladas], pct };
   }, [companyId, lunes, cobra, vePorPagar, veConCaptura]);
 
   // Lo que casi no cambia: el catálogo (tarifas y qué es producto). Se relee cada 5 min.
@@ -458,6 +467,7 @@ function MisCitas({ companyId }: { companyId: string }) {
                 falta={datos?.saldos[c.id] ?? 0}
                 adelanto={c.status === 'pending_payment' ? datos?.adelantos[c.id] : undefined}
                 pago={datos?.pagos[c.id]}
+                premio={datos?.premios[c.id]}
                 conFoto={datos?.conFoto.has(c.id) ?? false}
                 importe={c.employee_id === ficha ? importes.get(c.id) : undefined}
                 cobrando={cobrando === c.id}
@@ -488,6 +498,7 @@ function FilaCita({
   falta,
   adelanto,
   pago,
+  premio,
   importe,
   cobrando,
   alCobrar,
@@ -509,6 +520,8 @@ function FilaCita({
   adelanto?: Adelanto;
   /** Cómo va su pago (datos 0032). */
   pago?: PagoCita;
+  /** Lo que su cliente puede usar, o ya usó, en esta cita (datos 0039). */
+  premio?: PremioDeCita;
   /** Lleva la foto del voucher o del ticket que adjuntó al generarlo (tu-pagina 0037). */
   conFoto: boolean;
   /** El precio de sus servicios y, ya atendida, lo que gana él. Solo en las suyas. */
@@ -542,6 +555,21 @@ function FilaCita({
   // «Atendido» con el pago a medias o sin verificar: antes, que lo corrobore con la caja.
   const [aviso, setAviso] = useState(false);
   const pideCorroborar = Boolean(estado && (estado.tipo === 'falta' || estado.tipo === 'sinVerificar'));
+  const avisar = useAvisar();
+  const [conPremio, setConPremio] = useState(false);
+  /** Usar o quitar el premio. Solo quien cobra (falta > 0 o ya usado con saldo); la base lo vuelve a mirar. */
+  async function usarPremio(e: PremioElegido | null) {
+    const d = e ? descuentoDe(e, premio?.lineas ?? [], falta) : null;
+    if (e && !d) return;
+    setConPremio(true);
+    const { error } = e
+      ? await supabase().rpc('caja_premio_usar', { p_company: companyId, p_cita: c.id, p_premio: paraLaBase(e, d!) })
+      : await supabase().rpc('caja_premio_quitar', { p_company: companyId, p_cita: c.id });
+    setConPremio(false);
+    if (error) return avisar(error.message, 'error');
+    avisar(e ? (d!.monto > 0 ? `Premio usado: −${solesJustos(d!.monto)}.` : 'Premio usado. Entrégaselo ahora.') : 'Premio quitado: vuelve a su tarjeta.', 'ok');
+    alCobrado();
+  }
   return (
     <div ref={filaRef} className={`mia-fila${sello.enCurso ? ' mia-fila--ahora' : ''}${enFoco ? ' mia-fila--foco' : ''}`}>
       <span className="mia-hora">
@@ -595,6 +623,13 @@ function FilaCita({
               <Banknote size={14} /> Confirmar pago
             </button>
           )}
+        </div>
+      )}
+      {premio && (!c.pagado_por || premio.usado) && (
+        <div className="mia-premio">
+          <PremioAlCobrar premios={premio.premios} lineas={premio.lineas} falta={falta > 0 ? falta : undefined} usado={premio.usado} ocupado={conPremio}
+            alUsar={falta > 0 ? (e) => void usarPremio(e) : undefined} alQuitar={falta > 0 ? () => void usarPremio(null) : undefined} />
+          {!premio.usado && falta <= 0 && <small>Díselo a la caja al cobrar.</small>}
         </div>
       )}
       {cobrando && falta > 0 && (

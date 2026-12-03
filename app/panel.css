@@ -2873,3 +2873,18 @@ button.fpill{font-family:inherit;min-height:36px}
 .caja-correcciones .kv-fila>span{display:flex;flex-direction:column;gap:2px;min-width:0}
 .caja-correcciones .kv-fila>span>small{display:block}
 .caja-correcciones__quien{color:var(--ink-soft);font-size:12.5px}
+
+/* Premio de Fideliza al cobrar (components/panel/PremioAlCobrar.tsx, datos 0039) */
+.premio-cobro{display:grid;gap:8px;padding:11px 13px;border-radius:14px;background:#FFF4D6;color:#5A3D00;font-size:14px}
+.premio-cobro__fila{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center}
+.premio-cobro__fila+.premio-cobro__fila{border-top:1px solid #EBD9A6;padding-top:8px}
+.premio-cobro span>small{display:block;font-size:12.5px;opacity:.85}
+.premio-cobro .btn{min-height:44px}
+.premio-cobro__usar{background:#5A3D00;color:#fff;border-color:#5A3D00}
+.premio-cobro__pregunta{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.premio-cobro__pregunta>span{flex-basis:100%;font-weight:700}
+.premio-cobro__nota{font-size:12.5px;opacity:.85}
+.premio-cobro--usado{grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;background:#E8FBF2;color:#0B5F3B}
+.listo>.premio-cobro{margin:0 0 12px}
+.mia-premio{grid-column:1/-1;display:grid;gap:4px}
+.mia-premio>small{font-size:12.5px;color:var(--ink-soft)}

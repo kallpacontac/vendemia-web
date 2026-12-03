@@ -154,6 +154,16 @@ function Caja() {
   const veCorrecciones = rol === 'dueno' || rol === 'admin';
   /** «Cobrar ticket» abierto: el cliente llegó a caja con el ticket del barbero (0031). */
   const [ticket, setTicket] = useState(false);
+  /** «Cobrar con su premio» desde la Caja de Fideliza: ?tarjeta=VDM-XXXXXX abre el ticket con ese cliente. */
+  const tarjetaUrl = useSearchParams().get('tarjeta');
+  const [tarjeta, setTarjeta] = useState<string | null>(null);
+  useEffect(() => {
+    if (!tarjetaUrl) return;
+    setTarjeta(tarjetaUrl);
+    setTicket(true);
+    // Una vez: recargar o volver a abrir «Cobrar» no debe traer al cliente anterior.
+    window.history.replaceState(null, '', '/panel/caja');
+  }, [tarjetaUrl]);
   /** «Gasto o adelanto» abierto en la pestaña Cobrar. */
   const [gasto, setGasto] = useState(false);
   /**
@@ -537,7 +547,7 @@ function Caja() {
         {!cierre && (
           <div className="caja-tres" role="group" aria-label="Qué hacer">
             <button type="button" className={`caja-tres__btn caja-tres__btn--principal${ticket ? ' on' : ''}`} aria-expanded={ticket}
-              onClick={() => { setTicket((t) => !t); setGasto(false); }}>
+              onClick={() => { setTicket((t) => !t); setGasto(false); setTarjeta(null); }}>
               <Receipt size={26} /> <span>{ticket ? 'Cancelar' : 'Cobrar'}</span>
             </button>
             <Link href="/panel/fideliza/caja?camara=1" className="caja-tres__btn">
@@ -566,8 +576,9 @@ function Caja() {
             catalogo={catalogo}
             sedes={sedes}
             sedeInicial={sede}
-            alCerrar={() => setTicket(false)}
-            alListo={releer}
+            tarjetaInicial={tarjeta}
+            alCerrar={() => { setTicket(false); setTarjeta(null); }}
+            alListo={() => { setTarjeta(null); releer(); }}
           />
         )}
 

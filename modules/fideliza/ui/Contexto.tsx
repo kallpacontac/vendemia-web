@@ -16,7 +16,7 @@ const PERMISOS: Record<Rol, string[] | '*'> = {
   platform_admin: '*',
   owner: '*',
   manager: [
-    'program.read', 'program.edit', 'members.read', 'members.create', 'members.manage', 'contacts.read',
+    'program.read', 'program.edit', 'members.read', 'members.create', 'members.manage', 'members.delete', 'contacts.read',
     'ops.record', 'ops.redeem', 'ops.refund', 'devices.manage', 'links.manage', 'campaigns.manage',
     'metrics.read', 'wallet.manage',
   ],

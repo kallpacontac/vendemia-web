@@ -19,15 +19,22 @@
  * Si el paso 2 falla, la atención ya está en «Listos para cobrar» y se cobra desde ahí: nada se
  * pierde ni se duplica.
  *
+ * El premio de su tarjeta (3-dic-2026, datos 0039): elegido el cliente —por nombre, celular o
+ * escaneando su QR—, sale lo que tiene ganado y «Usar» baja el total. Se canjea en la misma operación.
+ *
  * Guiado (18-nov): al abrir, la vista baja al ticket; cada toque la lleva al siguiente paso que
  * falta (lib/panel/guiar.ts), y ese paso se ve resaltado. Al cobrar, vuelve arriba para el próximo.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { guiarA } from '@/lib/panel/guiar';
 import Link from 'next/link';
-import { Gift, Minus, Plus, Receipt, Search, UserPlus, X } from 'lucide-react';
+import { Gift, Minus, Plus, QrCode, Receipt, Search, UserPlus, X } from 'lucide-react';
 import { BotonCobrar } from '@/components/panel/BotonCobrar';
 import { cobrable } from '@/components/panel/ListosParaCobrar';
+import PremioAlCobrar from '@/components/panel/PremioAlCobrar';
+import { descuentoDe, paraLaBase, solesJustos, type LineaDeTicket, type PremioDeCliente, type PremioElegido } from '@/lib/panel/premioEnCobro';
+import EscanerQr, { hayEscaner } from '@/modules/fideliza/ui/EscanerQr';
+import { accion, mensaje, sincronizarEnSegundoPlano } from '@/modules/fideliza/cliente/api';
 import FiltroProductos, { ordenarPorVentas, useMasVendidos } from '@/components/panel/ProductosFiltro';
 import { useAvisar, useComando } from '@/components/panel/Avisos';
 import { useSesion } from '@/components/panel/Sesion';
@@ -52,6 +59,7 @@ export default function CobrarTicket({
   catalogo,
   sedes,
   sedeInicial,
+  tarjetaInicial,
   alCerrar,
   alListo,
 }: {
@@ -61,6 +69,8 @@ export default function CobrarTicket({
   sedes: Sede[];
   /** La sede que se está mirando en la Caja ('' = todas). */
   sedeInicial: string;
+  /** El código de la tarjeta de quien viene a pagar («Cobrar con su premio», en la Caja de Fideliza). */
+  tarjetaInicial?: string | null;
   alCerrar: () => void;
   alListo: () => void;
 }) {
@@ -97,7 +107,8 @@ export default function CobrarTicket({
    */
   const [modoCliente, setModoCliente] = useState<'buscar' | 'elegido' | 'nuevo'>('buscar');
   const [busca, setBusca] = useState('');
-  const [encontrados, setEncontrados] = useState<{ id: string; name: string | null; phone: string | null }[]>([]);
+  const [encontrados, setEncontrados] = useState<{ id: string; name: string | null; phone: string | null; tarjeta?: boolean }[]>([]);
+  const [camara, setCamara] = useState(false);
   useEffect(() => {
     const t = busca.trim();
     if (modoCliente !== 'buscar' || t.length < 2) {
@@ -112,8 +123,13 @@ export default function CobrarTicket({
       const texto = t.replace(/[%_,()*\\]/g, ' ').trim();
       let q = supabase().from('leads').select('id,name,phone').eq('company_id', companyId).limit(6);
       q = esNumero ? q.ilike('phone', `%${digitos.slice(-9)}%`) : q.ilike('name', `%${texto}%`);
-      const { data } = await q;
-      if (vigente) setEncontrados((data ?? []) as typeof encontrados);
+      // También quien ya sacó su tarjeta y aún no está en la lista de clientes (el amigo invitado).
+      const [{ data }, conTarjeta] = await Promise.all([q, buscarTarjetas(t)]);
+      if (!vigente) return;
+      const lista = (data ?? []) as typeof encontrados;
+      const ya = new Set(lista.map((l) => soloDigitos(l.phone ?? '').slice(-9)));
+      setEncontrados([...lista, ...conTarjeta.filter((c) => c.phone && !ya.has(soloDigitos(c.phone).slice(-9)))
+        .map((c) => ({ id: c.id, name: c.alias, phone: c.phone ?? null, tarjeta: true }))].slice(0, 8));
     }, 300);
     return () => {
       vigente = false;
@@ -127,6 +143,30 @@ export default function CobrarTicket({
     setBusca('');
     irA(pasoQueFalta(barbero, items.length, sede));
   };
+  /** Las tarjetas que coinciden. Sin Fideliza, sin permiso o sin red: ninguna, y se sigue igual. */
+  async function buscarTarjetas(t: string): Promise<{ id: string; alias: string | null; phone?: string | null }[]> {
+    if (/^\d+$/.test(t) && t.length < 4) return [];
+    return accion<{ rows: { id: string; alias: string | null; phone?: string | null }[] }>('miembro.buscar', { companyId, q: t, status: 'active', limit: 5 })
+      .then((r) => r.rows).catch(() => []);
+  }
+  /** El QR de su tarjeta (o su código): de ahí salen su nombre y su celular. */
+  async function porTarjeta(codigo: string) {
+    setCamara(false);
+    setConCliente(true);
+    try {
+      const [m] = await accion<{ alias: string | null; public_code: string }[]>('caja.buscar', { companyId, q: codigo });
+      if (!m) return avisar('Ese QR no es de una tarjeta de este negocio.', 'error');
+      const suya = (await buscarTarjetas(m.public_code))[0];
+      if (!suya?.phone) return avisar('Esa tarjeta no tiene celular. Ponlo en su ficha para usar sus premios al cobrar.', 'error');
+      elegirCliente({ name: m.alias, phone: suya.phone });
+    } catch (e) {
+      avisar(mensaje(e), 'error');
+    }
+  }
+  useEffect(() => {
+    if (tarjetaInicial) void porTarjeta(tarjetaInicial);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tarjetaInicial]);
   const clienteNuevo = () => {
     const d = soloDigitos(busca);
     // Lo que ya escribió no se pierde: un número va al celular; un nombre, al nombre.
@@ -140,7 +180,7 @@ export default function CobrarTicket({
   /** Lo último cobrado y lo que pasó con su tarjeta de fidelidad. */
   const [hecho, setHecho] = useState<{ texto: string; tel: string; sello: SelloResultado; id?: string; lineas?: LineaCobro[]; cliente?: string; atendio?: string } | null>(null);
 
-  const total = items.reduce((t, id) => t + Number(porId.get(id)?.price ?? 0), 0);
+  const bruto = items.reduce((t, id) => t + Number(porId.get(id)?.price ?? 0), 0);
   const cuenta = (id: string) => items.filter((x) => x === id).length;
   const quitarUno = (id: string) => setItems((l) => {
     const i = l.lastIndexOf(id);
@@ -165,6 +205,32 @@ export default function CobrarTicket({
     setCumple('');
   };
   const telLimpio = soloDigitos(tel);
+
+  // ── El premio de su tarjeta (datos 0039). Sin la migración, sin red o sin premios: no sale nada. ──
+  const [premios, setPremios] = useState<PremioDeCliente[]>([]);
+  const [elegido, setElegido] = useState<PremioElegido | null>(null);
+  useEffect(() => {
+    setPremios([]);
+    setElegido(null);
+    if (telLimpio.length < 9) return;
+    let vigente = true;
+    const espera = window.setTimeout(async () => {
+      const { data, error } = await supabase().rpc('caja_premios', { p_company: companyId, p_citas: [], p_tel: telLimpio });
+      if (vigente && !error) setPremios((data as { tel: PremioDeCliente[] }).tel);
+    }, 250);
+    return () => {
+      vigente = false;
+      window.clearTimeout(espera);
+    };
+  }, [telLimpio, companyId]);
+  const lineasTicket = useMemo<LineaDeTicket[]>(() => items.map((id) => {
+    const c = porId.get(id);
+    return { id, nombre: c?.name ?? '', precio: Number(c?.price ?? 0), producto: c?.tipo === 'producto' };
+  }), [items, porId]);
+  // Se recalcula con cada cambio del ticket: quitar el corte que salía gratis deja el premio sin usar.
+  const descuento = elegido ? descuentoDe(elegido, lineasTicket) : null;
+  const usando = elegido && descuento && (elegido.aparte || descuento.monto > 0) ? { ...elegido, ...descuento } : null;
+  const total = Math.round((bruto - (usando?.monto ?? 0)) * 100) / 100;
 
   // ── La guía: qué paso toca, y llevar la vista ahí después de cada toque ──
   const raiz = useRef<HTMLElement>(null);
@@ -210,7 +276,9 @@ export default function CobrarTicket({
       sede: pideSede ? sede : '',
       telefono: telLimpio,
       nombre: nombre.trim(),
+      ...(usando ? { premio: paraLaBase(usando, usando) } : {}),
     };
+    const premioUsado = usando;
     const recordarSede = () => {
       try {
         if (pideSede && sede) localStorage.setItem(claveSede(companyId), sede);
@@ -223,11 +291,12 @@ export default function CobrarTicket({
      * Dueño o administrador: ticket y cobro en UNA operación con id propio (datos 0025), que sin
      * conexión se guarda en el celular y sube sola. Sin la 0025, el camino de dos pasos de siempre.
      */
-    const totalTicket = items.reduce((t, i) => t + Number(porId.get(i)?.price ?? 0), 0);
+    const totalTicket = total;
     const atendio = activos.find((t) => t.id === barbero)?.name ?? '';
     const queSeHizo = [...new Set(items)].map((i) => `${porId.get(i)?.name ?? ''}${cuenta(i) > 1 ? ` ×${cuenta(i)}` : ''}`).join(' + ');
     const fotoCobro = fotoParaCobro(foto ?? null);
-    const via = await aplicarOAnotar<{ id: string; total: number; servicio: string; barbero: string; cobro?: unknown }>(
+    interface Ticket { id: string; total: number; servicio: string; barbero: string; cobro?: unknown; lineas?: { item: string; nombre: string; precio: number }[] }
+    const via = await aplicarOAnotar<Ticket>(
       {
         company: companyId,
         usuario: session?.user?.id ?? '',
@@ -246,9 +315,9 @@ export default function CobrarTicket({
     if (via.como === 'anotada') {
       setEnviando(false);
       recordarSede();
-      avisar(`Sin conexión: el cobro de ${soles(totalTicket)} quedó guardado en este celular y se sube solo al volver la conexión.`, 'espera');
+      avisar(`Sin conexión: el cobro de ${solesJustos(totalTicket)} quedó guardado en este celular y se sube solo al volver la conexión.`, 'espera');
       // Sin boleta ni sello todavía: el ticket aún no existe en el servidor.
-      setHecho({ texto: `${soles(totalTicket)} · ${queSeHizo}${atendio ? ` · ${atendio}` : ''} (sin subir)`, tel: '', cliente: nombre.trim(), atendio, sello: null });
+      setHecho({ texto: `${solesJustos(totalTicket)} · ${queSeHizo}${atendio ? ` · ${atendio}` : ''} (sin subir)`, tel: '', cliente: nombre.trim(), atendio, sello: null });
       setItems([]);
       quitarCliente();
       if (activos.length !== 1) setBarbero('');
@@ -257,7 +326,7 @@ export default function CobrarTicket({
       return;
     }
 
-    let r: { id: string; total: number; servicio: string; barbero: string };
+    let r: Ticket;
     let pagado: unknown;
     if (via.como === 'aplicada') {
       r = via.r;
@@ -277,7 +346,7 @@ export default function CobrarTicket({
         );
         return;
       }
-      r = data as { id: string; total: number; servicio: string; barbero: string };
+      r = data as Ticket;
       pagado = await comando(
         'marcar_pagado',
         { tipo: 'appointment', id: r.id, metodo_pago: metodo, ...(fotoCobro ? { foto: fotoCobro } : {}) },
@@ -285,7 +354,8 @@ export default function CobrarTicket({
     }
     recordarSede();
     setEnviando(false);
-    const texto = `${soles(Number(r.total))} · ${r.servicio}${r.barbero ? ` · ${r.barbero}` : ''}`;
+    const texto = `${solesJustos(Number(r.total))} · ${r.servicio}${r.barbero ? ` · ${r.barbero}` : ''}${premioUsado ? ' · con su premio' : ''}`;
+    if (premioUsado) sincronizarEnSegundoPlano(companyId);
     if (pagado === undefined) {
       // El ticket existe; solo faltó el cobro: queda en «Listos para cobrar».
       avisar(`Anotado ${texto}. Si no aparece como cobrado, cóbralo en «Por cobrar en caja».`, 'espera');
@@ -306,12 +376,15 @@ export default function CobrarTicket({
       // Lo cobrado, para su boleta. Si el cobro no entró, sin boleta: primero se cobra.
       ...(pagado === undefined ? {} : {
         id: r.id,
-        lineas: [...new Set(items)].map((i) => ({
-          descripcion: porId.get(i)?.name ?? '',
-          cantidad: cuenta(i),
-          precio: Number(porId.get(i)?.price ?? 0),
-          producto: porId.get(i)?.tipo === 'producto',
-        })),
+        // Con premio, las líneas que devuelve la base, ya rebajadas (lo que salió gratis no va en la boleta).
+        lineas: r.lineas
+          ? r.lineas.filter((l) => Number(l.precio) > 0).map((l) => ({ descripcion: l.nombre, cantidad: 1, precio: Number(l.precio), producto: porId.get(l.item)?.tipo === 'producto' }))
+          : [...new Set(items)].map((i) => ({
+            descripcion: porId.get(i)?.name ?? '',
+            cantidad: cuenta(i),
+            precio: Number(porId.get(i)?.price ?? 0),
+            producto: porId.get(i)?.tipo === 'producto',
+          })),
       }),
     });
     setItems([]);
@@ -343,7 +416,7 @@ export default function CobrarTicket({
             </Link>
           )}
           {/* La boleta del cobro: sola o con su botón, según Ajustes › Boletas (modules/facturacion). */}
-          {hecho.id && hecho.lineas && (
+          {hecho.id && hecho.lineas && hecho.lineas.length > 0 && (
             <ComprobanteDelCobro companyId={companyId} refCobro={{ tipo: 'cita', id: hecho.id }} lineas={hecho.lineas} telefono={hecho.tel}
               cliente={hecho.cliente} atendio={hecho.atendio} />
           )}
@@ -423,7 +496,7 @@ export default function CobrarTicket({
           {conCliente ? (
             <>
               <span className="ticket-rotulo ticket-rotulo--cerrable">
-                Cliente <small>con su celular, el sello de su tarjeta se suma solo</small>
+                Cliente <small>su sello se suma solo y salen sus premios</small>
                 <button type="button" className="ticket-cerrar" onClick={quitarCliente} aria-label="Quitar cliente">
                   <X size={15} /> Quitar
                 </button>
@@ -454,10 +527,18 @@ export default function CobrarTicket({
                     <input placeholder="Nombre o celular" value={busca} onChange={(e) => setBusca(e.target.value)}
                       aria-label="Buscar cliente por nombre o celular" autoComplete="off" autoFocus />
                   </div>
+                  {camara ? (
+                    <div className="ticket-camara">
+                      <EscanerQr alLeer={(t) => void porTarjeta(t)} alFallar={() => { setCamara(false); avisar('No se pudo abrir la cámara.', 'error'); }} />
+                      <button type="button" className="nc-link" onClick={() => setCamara(false)}>Cerrar cámara</button>
+                    </div>
+                  ) : hayEscaner() && (
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCamara(true)}><QrCode size={15} /> Escanear su tarjeta</button>
+                  )}
                   {encontrados.map((l) => (
                     <button type="button" key={l.id} className="buscador-res" onClick={() => elegirCliente(l)}>
                       <b>{l.name || 'Sin nombre'}</b>
-                      <span className="muted">{soloDigitos(l.phone ?? '').slice(-9)}</span>
+                      <span className="muted">{soloDigitos(l.phone ?? '').slice(-9)}{l.tarjeta ? ' · con tarjeta' : ''}</span>
                     </button>
                   ))}
                   {busca.trim().length >= 2 && encontrados.length === 0 && <small className="muted">Nadie con «{busca.trim()}».</small>}
@@ -469,7 +550,7 @@ export default function CobrarTicket({
             </>
           ) : (
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConCliente(true)}>
-              <UserPlus size={14} /> Cliente (opcional, para su tarjeta)
+              <UserPlus size={14} /> Cliente: su sello y sus premios
             </button>
           )}
         </div>
@@ -497,14 +578,24 @@ export default function CobrarTicket({
             ))}
           </ul>
         )}
+        {usando ? (
+          <PremioAlCobrar premios={[]} lineas={[]} usado={{ descripcion: usando.premio.descripcion, descuento: usando.monto }} ocupado={enviando} alQuitar={() => setElegido(null)} />
+        ) : (
+          <PremioAlCobrar premios={premios} lineas={lineasTicket} ocupado={enviando} alUsar={setElegido} />
+        )}
         <div className="ticket-total">
-          <span>Total</span>
-          <b>{soles(total)}</b>
+          <span>Total{usando && usando.monto > 0 && <small> antes {solesJustos(bruto)}</small>}</span>
+          <b>{solesJustos(total)}</b>
         </div>
         {falta ? (
           <p className="ticket-falta">Falta: {falta.charAt(0).toLowerCase() + falta.slice(1)}</p>
+        ) : usando && total === 0 ? (
+          // Sale gratis: no hay con qué pagar que elegir.
+          <button type="button" className="btn btn-primary" disabled={enviando} onClick={() => void cobrar('cash')}>
+            <Gift size={16} /> {enviando ? 'Guardando…' : 'Entregar gratis'}
+          </button>
         ) : (
-          <BotonCobrar grande total={total} ocupado={enviando} etiqueta={enviando ? 'Cobrando…' : `Cobrar ${soles(total)}`} alCobrar={(m, f) => void cobrar(m, f)} />
+          <BotonCobrar grande total={total} ocupado={enviando} etiqueta={enviando ? 'Cobrando…' : `Cobrar ${solesJustos(total)}`} alCobrar={(m, f) => void cobrar(m, f)} />
         )}
       </div>
     </section>

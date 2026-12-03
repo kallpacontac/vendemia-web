@@ -13,8 +13,11 @@
  * descuenta stock y, si es un servicio, cuenta para la comisión del barbero (datos 0011).
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, Plus, Scissors, Wallet, X } from 'lucide-react';
+import { Camera, Plus, Scissors, Wallet, X, Gift } from 'lucide-react';
 import { BotonCobrar } from '@/components/panel/BotonCobrar';
+import PremioAlCobrar from '@/components/panel/PremioAlCobrar';
+import { descuentoDe, paraLaBase, solesJustos, type LineaDeTicket, type PremioDeCliente, type PremioElegido } from '@/lib/panel/premioEnCobro';
+import { sincronizarEnSegundoPlano } from '@/modules/fideliza/cliente/api';
 import Campana from '@/components/panel/Campana';
 import FiltroProductos, { ordenarPorVentas, useMasVendidos } from '@/components/panel/ProductosFiltro';
 import { RegistrarPago } from '@/components/panel/Saldos';
@@ -70,6 +73,48 @@ export default function ListosParaCobrar({
   alCobrar: (c: Cita, metodo: MetodoPago, foto?: FotoPago) => void;
   alCambiar: () => void;
 }) {
+  const avisar = useAvisar();
+  /**
+   * Los premios de la tarjeta de cada cliente de la cola (datos 0039). Se releen cuando cambia la cola
+   * o un importe. Sin la migración, ninguno.
+   */
+  const huella = filas.map((f) => `${f.cita.id}:${f.importe}`).join(',');
+  const { datos: premios, releer: releerPremios } = useCargar(async () => {
+    const lista = filas.map((f) => f.cita.id).slice(0, 300);
+    if (!lista.length) return {};
+    const { data, error } = await supabase().rpc('caja_premios', { p_company: companyId, p_citas: lista });
+    return error ? {} : (data as { citas: Record<string, PremioDeCita> }).citas;
+  }, [companyId, huella]);
+  /** Cambiando el precio: no se cobra hasta que la fila enseñe el nuevo (id → importe de antes). */
+  const [cambiando, setCambiando] = useState<Record<string, number>>({});
+  useEffect(() => {
+    setCambiando((c) => {
+      const quedan = Object.entries(c).filter(([id, antes]) => filas.some((f) => f.cita.id === id && f.importe === antes));
+      return quedan.length === Object.keys(c).length ? c : Object.fromEntries(quedan);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [huella]);
+  async function premio(f: FilaListo, e: PremioElegido | null) {
+    const id = f.cita.id;
+    const d = e ? descuentoDe(e, premios?.[id]?.lineas ?? [], f.pagos ? f.pagos.saldo : undefined) : null;
+    if (e && !d) return;
+    setCambiando((c) => ({ ...c, [id]: f.importe }));
+    const soltar = () => setCambiando(({ [id]: _, ...resto }) => resto);
+    const { data, error } = e
+      ? await supabase().rpc('caja_premio_usar', { p_company: companyId, p_cita: id, p_premio: paraLaBase(e, d!) })
+      : await supabase().rpc('caja_premio_quitar', { p_company: companyId, p_cita: id });
+    releerPremios();
+    if (error) {
+      soltar();
+      return avisar(error.message, 'error');
+    }
+    const bajo = Number((data as { descuento: number }).descuento);
+    avisar(e ? (bajo > 0 ? `Premio usado: −${solesJustos(bajo)}. Cobra lo que queda.` : 'Premio usado. Entrégaselo ahora.') : 'Premio quitado: vuelve a su tarjeta.', 'ok');
+    sincronizarEnSegundoPlano(companyId);
+    if (bajo > 0) alCambiar();
+    else soltar();
+  }
+
   /** La fila con algo abierto debajo: «A cuenta» o «Agregar». Una a la vez. */
   const [abierto, setAbierto] = useState<{ id: string; que: 'cuenta' | 'agregar' } | null>(null);
 
@@ -142,8 +187,12 @@ export default function ListosParaCobrar({
       <p className="muted" style={{ fontSize: 12.5, margin: '0 0 8px' }}>
         Ya atendidos: el cliente viene a pagar con su ticket. Búscalo por el barbero y el servicio.
       </p>
-      {filas.map(({ cita, importe, pagos }) => {
+      {filas.map((fila) => {
+        const { cita, importe, pagos } = fila;
         const esta = abierto?.id === cita.id ? abierto.que : null;
+        const suyo = premios?.[cita.id];
+        const saldo = pagos ? pagos.saldo : importe;
+        const ocupado = enVuelo === cita.id || cambiando[cita.id] !== undefined;
         return (
           <div key={cita.id} className={`listo${nuevos.has(cita.id) ? ' listo--nuevo' : ''}`}>
             <div className="listo-fila">
@@ -164,9 +213,13 @@ export default function ListosParaCobrar({
                   </a>
                 ))}
               </div>
-              <b className="listo-monto">{soles(pagos ? pagos.saldo : importe)}</b>
+              <b className="listo-monto">{solesJustos(saldo)}</b>
               <div className="listo-acciones">
-                <BotonCobrar grande ocupado={enVuelo === cita.id} etiqueta="Cobrar" total={pagos ? pagos.saldo : importe} alCobrar={(m, foto) => alCobrar(cita, m, foto)} />
+                {suyo?.usado && saldo <= 0 ? (
+                  <button type="button" className="btn btn-primary" disabled={ocupado} onClick={() => alCobrar(cita, 'cash')}><Gift size={16} /> Entregar gratis</button>
+                ) : (
+                  <BotonCobrar grande ocupado={ocupado} etiqueta="Cobrar" total={saldo} alCobrar={(m, foto) => alCobrar(cita, m, foto)} />
+                )}
                 <button type="button" className={`btn btn-ghost${esta === 'agregar' ? ' on' : ''}`} aria-expanded={esta === 'agregar'}
                   onClick={() => alternar(cita.id, 'agregar')} title="El ticket dice algo más: una barba, una cera…">
                   <Plus size={15} /> Agregar
@@ -177,6 +230,10 @@ export default function ListosParaCobrar({
                 </button>
               </div>
             </div>
+            {suyo && (
+              <PremioAlCobrar premios={suyo.premios} lineas={suyo.lineas} falta={pagos ? pagos.saldo : undefined} usado={suyo.usado} ocupado={ocupado}
+                alUsar={(e) => void premio(fila, e)} alQuitar={() => void premio(fila, null)} />
+            )}
             {esta === 'cuenta' && (
               <div className="form-cita">
                 <RegistrarPago
@@ -196,6 +253,13 @@ export default function ListosParaCobrar({
       })}
     </section>
   );
+}
+
+/** caja_premios (datos 0039): lo que puede usar el cliente de esa cita, o lo que ya usó. */
+export interface PremioDeCita {
+  premios: PremioDeCliente[];
+  usado: { descripcion: string; descuento: number } | null;
+  lineas: LineaDeTicket[];
 }
 
 interface Linea {

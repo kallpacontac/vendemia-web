@@ -781,3 +781,29 @@ test('el vale de «Regala una visita» se lee con cualquier color de marca y de 
   }
   assert.equal(v.colorValeValido('url(x)'), v.colorValeValido(undefined), 'un color inventado vuelve al de siempre');
 });
+
+test('el premio en el cobro: cuánto baja el ticket, o cuándo hay que preguntar (datos 0039)', () => {
+  const { descuentoDe, partesDelPremio, solesJustos } = jiti('../../../lib/panel/premioEnCobro.ts');
+  const corte = { id: 'corte', nombre: 'Corte clásico', precio: 20, producto: false };
+  const nino = { id: 'nino', nombre: 'Corte niño', precio: 15, producto: false };
+  const barba = { id: 'barba', nombre: 'Barba', precio: 10, producto: false };
+  const cera = { id: 'cera', nombre: 'Cera', precio: 30, producto: true };
+  const con = (descripcion, lineas, extra = {}, falta) => descuentoDe({ premio: { id: 'p', descripcion, vence: null, quien: 'Luis' }, ...extra }, lineas, falta);
+
+  assert.deepEqual(partesDelPremio('S/ 10 de descuento · regalo de Diego'), { que: 'S/ 10 de descuento', de: 'Diego' });
+  assert.deepEqual(con('S/ 10 de descuento · regalo de Diego', [corte, cera]), { monto: 10 });
+  assert.deepEqual(con('S/ 12.50 de descuento', [barba]), { monto: 10 }, 'nunca más que el ticket');
+  assert.deepEqual(con('20 % de descuento', [corte, barba, cera]), { monto: 6 }, 'solo los servicios');
+  assert.deepEqual(con('50 % de descuento', [cera]), { monto: 15 }, 'solo productos: sobre ellos');
+  assert.deepEqual(con('50 % de descuento', [corte, barba], {}, 8), { monto: 8 }, 'con una seña, lo que falta');
+  assert.deepEqual(con('Corte gratis', [corte, barba]), { monto: 20, linea: 'corte' });
+  assert.deepEqual(con('Corte clásico', [nino, corte]), { monto: 20, linea: 'corte' }, 'el nombre exacto manda');
+  assert.equal(con('Corte gratis', [corte, nino]), null, 'dos cortes distintos: se pregunta');
+  assert.deepEqual(con('Corte gratis', [corte, nino], { linea: 'nino' }), { monto: 15, linea: 'nino' });
+  assert.equal(con('Corte gratis', [barba]), null, 'lo que no está en el ticket no se inventa');
+  assert.equal(con('Corte gratis', [barba], { linea: 'corte' }), null, 'se quitó lo que salía gratis');
+  assert.equal(con('Bebida gratis', [corte]), null);
+  assert.deepEqual(con('Bebida gratis', [corte], { aparte: true }), { monto: 0 });
+  assert.equal(solesJustos(12.5), 'S/ 12.50');
+  assert.equal(solesJustos(40), 'S/ 40');
+});

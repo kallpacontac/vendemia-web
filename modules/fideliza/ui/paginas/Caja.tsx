@@ -24,6 +24,7 @@ import Link from 'next/link';
 import { Camera, CameraOff, Check, Gift, Minus, MonitorSmartphone, Plus, ShoppingBag, Undo2, UserRound } from 'lucide-react';
 import { useFideliza } from '@/modules/fideliza/ui/Contexto';
 import AltaCliente from '@/modules/fideliza/ui/AltaCliente';
+import CobrarConPremio from '@/modules/fideliza/ui/CobrarConPremio';
 import CumpleCliente from '@/modules/fideliza/ui/CumpleCliente';
 import ProblemasTarjeta from '@/modules/fideliza/ui/ProblemasTarjeta';
 import QrAsistencia from '@/modules/fideliza/ui/QrAsistencia';
@@ -849,6 +850,7 @@ export default function Caja() {
           {m.rewards_available > 0 && (
             <div className="fz-mo__aviso-premio">
               <Gift size={20} aria-hidden="true" /> <span>Tiene {m.rewards_available === 1 ? 'un premio' : `${m.rewards_available} premios`}: <b>{m.rewards[0]?.description ?? m.reward_description}</b></span>
+              <CobrarConPremio companyId={companyId} codigo={m.public_code} />
               <button className="btn btn-sm" disabled={ocupado} onClick={() => canjear(m.rewards[0]?.id ?? null)}>Entregar</button>
             </div>
           )}
@@ -903,6 +905,7 @@ export default function Caja() {
           {m.status === 'active' && m.rewards_available > 0 && (
             <div className="fz-mo__aviso-premio" style={{ marginTop: 12 }}>
               <Gift size={20} aria-hidden="true" /> <span>Tiene {m.rewards_available === 1 ? 'un premio' : `${m.rewards_available} premios`}: <b>{m.rewards.slice(0, 3).map((r) => r.description).join(' · ') || m.reward_description}</b></span>
+              <CobrarConPremio companyId={companyId} codigo={m.public_code} />
             </div>
           )}
           {m.status === 'active' && <CumpleCliente companyId={companyId} memberId={persona?.id ?? m.id} nombre={nombreDe(m)} />}

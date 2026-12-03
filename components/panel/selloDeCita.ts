@@ -13,8 +13,10 @@
  *   · Por el mismo camino que la Caja de Fideliza (caja.buscar + caja.registrar), con sus
  *     permisos y sus reglas: la base decide cuánto suma y si sale premio.
  *   · Sin tarjeta, o con dos tarjetas en el mismo celular, no se suma nada y se dice por qué.
+ *   · Lo que salió gratis con un premio (S/ 0, datos 0039) no suma: un premio no regala otro.
  *   · Nunca tumba el cobro: si algo falla, el cobro ya está hecho y solo se avisa.
  */
+import { supabase } from '@/lib/supabase/client';
 import { accion, mensaje } from '@/modules/fideliza/cliente/api';
 import { unidades, type TipoRegla } from '@/modules/fideliza/dominio/formato';
 
@@ -45,6 +47,12 @@ export async function sumarSelloDeCita(
   const tel = (telefono ?? '').replace(/\D/g, '');
   if (tel.length < 9) return null;
   try {
+    if (totalSoles <= 0) {
+      const { data } = await supabase().rpc('caja_premios', { p_company: companyId, p_citas: [citaId] });
+      if ((data as { citas?: Record<string, { usado: unknown }> } | null)?.citas?.[citaId]?.usado) {
+        return { tono: 'espera', texto: 'Salió gratis con su premio: esta visita no suma sello.' };
+      }
+    }
     const encontrados = await accion<Miembro[]>('caja.buscar', { companyId, q: tel.slice(-9) });
     if (encontrados.length === 0) {
       return { tono: 'espera', texto: 'Ese cliente aún no tiene tarjeta: créala en «Escanear tarjeta» › Nuevo cliente.' };

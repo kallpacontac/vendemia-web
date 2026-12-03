@@ -23,6 +23,23 @@ begin
 end $$;
 
 drop function if exists public.loyalty_require_acceso(text);
+
+-- La matriz de la 0002: solo el dueño borra tarjetas.
+create or replace function public.loyalty_role_can(p_role text, p_perm text)
+returns boolean language sql immutable as $$
+    select case p_role
+        when 'platform_admin' then true
+        when 'owner' then true
+        when 'manager' then p_perm = any (array[
+            'program.read', 'program.edit', 'members.read', 'members.create', 'members.manage',
+            'contacts.read', 'ops.record', 'ops.redeem', 'ops.refund', 'devices.manage',
+            'links.manage', 'campaigns.manage', 'metrics.read', 'wallet.manage'])
+        when 'cashier' then p_perm = any (array[
+            'program.read', 'members.read', 'members.create', 'ops.record', 'ops.redeem'])
+        when 'analyst' then p_perm = any (array['program.read', 'metrics.read'])
+        else false
+    end;
+$$;
 update public.loyalty_rewards set origen = null where origen = 'regalo';
 
 commit;
