@@ -57,6 +57,8 @@ export function avisoDeFabrica(t: PlantillaAuto, d: DatosClub) {
   return { title: corto(b.titulo(d), 60), body: corto(b.texto(d), 160), config: { ...b.config } };
 }
 
-/** Los días que se eligen tocando, sin escribir números. */
+/** Los días que se eligen tocando; «Otro…» acepta los del rango (el mismo que exige la base). */
 export const DIAS_VOLVER = [14, 21, 30, 45];
 export const DIAS_EXTRANAMOS = [30, 45, 60, 90];
+export const RANGO_VOLVER = { min: 7, max: 180 };
+export const RANGO_EXTRANAMOS = { min: 14, max: 365 };

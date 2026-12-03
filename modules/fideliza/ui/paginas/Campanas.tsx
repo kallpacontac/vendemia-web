@@ -44,7 +44,8 @@ import { useAvisar } from '@/components/panel/Avisos';
 import { useCargar } from '@/components/panel/useCargar';
 import { accion, lecturas, mensaje, type Campana } from '@/modules/fideliza/cliente/api';
 import type { Metricas } from '@/modules/fideliza/dominio/metricas';
-import { AVISOS_AUTO, DIAS_EXTRANAMOS, DIAS_VOLVER, avisoDeFabrica, type PlantillaAuto } from '@/modules/fideliza/dominio/avisos';
+import { AVISOS_AUTO, DIAS_EXTRANAMOS, DIAS_VOLVER, RANGO_EXTRANAMOS, RANGO_VOLVER, avisoDeFabrica, type PlantillaAuto } from '@/modules/fideliza/dominio/avisos';
+import OpcionesYOtro from '@/modules/fideliza/ui/OpcionesYOtro';
 import MisAvisos from '@/modules/fideliza/ui/paginas/MisAvisos';
 import PedirResena from '@/modules/fideliza/ui/PedirResena';
 
@@ -238,6 +239,7 @@ export default function Campanas() {
               const on = c?.status === 'active';
               const clave = t === 'return_reminder' ? 'cycle_days' : t === 'winback' ? 'inactive_days' : null;
               const opciones = t === 'return_reminder' ? DIAS_VOLVER : DIAS_EXTRANAMOS;
+              const rango = t === 'return_reminder' ? RANGO_VOLVER : RANGO_EXTRANAMOS;
               return (
                 <Fila
                   key={t}
@@ -252,14 +254,8 @@ export default function Campanas() {
                   pie={resultado(t)}
                   editar={editable ? () => abrir(t) : undefined}
                   dias={clave ? (
-                    <div className="chip-tabs fz-avisos__dias" role="group" aria-label={`${AVISOS_AUTO[t].nombre}: días sin venir`}>
-                      {opciones.map((n) => (
-                        <button key={n} type="button" className={b.config[clave] === n ? 'active' : ''} aria-pressed={b.config[clave] === n}
-                          disabled={!editable || ocupado === t} onClick={() => cambiarDias(t, clave, n)}>
-                          {n} días
-                        </button>
-                      ))}
-                    </div>
+                    <OpcionesYOtro etiqueta={`${AVISOS_AUTO[t].nombre}: días sin venir`} opciones={opciones} {...rango} unidad="días"
+                      valor={b.config[clave]} editable={editable} ocupado={ocupado === t} alElegir={(n) => cambiarDias(t, clave, n)} />
                   ) : undefined}
                 />
               );
