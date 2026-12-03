@@ -81,3 +81,28 @@ export async function comprobarLogo(url: string): Promise<ResultadoLogo> {
   avisos.push('Google la recorta en círculo: deja aire alrededor del logo (unos 15 % por lado).');
   return { ok: errores.length === 0, ...m, errores, avisos };
 }
+
+/**
+ * El logo entero, para dibujarlo en el vale (rutas/vale.tsx). Mismas reglas que arriba: https, un
+ * dominio público (nunca una IP) y 2 MB como mucho. null si no se pudo.
+ */
+export async function descargarLogo(url: string): Promise<Buffer | null> {
+  const u = new URL(url);
+  if (u.protocol !== 'https:' || /^(localhost|[\d.]+|\[.*\])$/i.test(u.hostname) || /\.(local|internal)$/i.test(u.hostname)) return null;
+  const r = await fetch(u, { redirect: 'error', signal: AbortSignal.timeout(4000) });
+  if (!r.ok || !/^image\//i.test(r.headers.get('content-type') ?? '') || Number(r.headers.get('content-length') ?? 0) > MAX) return null;
+  const lector = r.body?.getReader();
+  const partes: Uint8Array[] = [];
+  let total = 0;
+  while (lector) {
+    const { done, value } = await lector.read();
+    if (done) break;
+    total += value.length;
+    if (total > MAX) {
+      await lector.cancel();
+      return null;
+    }
+    partes.push(value);
+  }
+  return Buffer.concat(partes);
+}

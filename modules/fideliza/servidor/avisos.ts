@@ -2,7 +2,7 @@ import 'server-only';
 import { log } from './http';
 import { enviarPush, pushConfigurado, type Suscripcion } from './push';
 import { rpc, servidor } from './supabase';
-import { mensajeWallet } from './wallet/google';
+import { desactivarPase, mensajeWallet } from './wallet/google';
 import { enviarCorreo } from '@/lib/correo';
 
 /**
@@ -90,6 +90,8 @@ interface AvisoAmigo {
   premio: string | null;
   premio_siguiente: string;
   faltan: number;
+  /** 0033: además ganó 1 sello por este amigo. */
+  sello?: boolean;
 }
 export async function avisarAmigos(companyId: string, memberId: string) {
   let lista: AvisoAmigo[];
@@ -105,8 +107,8 @@ export async function avisarAmigos(companyId: string, memberId: string) {
       : enviarTexto(companyId, a.invitador_id, 'amigos', (negocio) => ({
           titulo: `${a.invitado} vino a ${negocio}`,
           cuerpo: a.faltan > 0
-            ? `Gracias por invitarle. Te ${a.faltan === 1 ? 'falta 1 amigo' : `faltan ${a.faltan} amigos`} para ganar ${a.premio_siguiente}.`
-            : 'Gracias por invitarle.',
+            ? `${a.sello ? 'Ganaste 1 sello.' : 'Gracias por invitarle.'} Te ${a.faltan === 1 ? 'falta 1 amigo' : `faltan ${a.faltan} amigos`} para ganar ${a.premio_siguiente}.`
+            : a.sello ? 'Ganaste 1 sello. ¡Gracias!' : 'Gracias por invitarle.',
         }), false),
   );
   try {
@@ -114,6 +116,28 @@ export async function avisarAmigos(companyId: string, memberId: string) {
   } catch (e) {
     log('aviso_amigos_omitido', { mensaje: e instanceof Error ? e.message.slice(0, 160) : 'x' });
   }
+}
+
+/**
+ * 3-dic-2026 (sql/0033): la tarjeta pasó a otro celular. Se avisa al de ANTES (la base ya soltó sus
+ * avisos y los devuelve aquí) y se apaga su pase de Google Wallet. Si alguien la pidió haciéndose
+ * pasar por su dueño, el dueño se entera en el momento. Nunca frena a la caja.
+ */
+export async function avisarTarjetaMovida(antes: { wallet?: string | null; push?: Suscripcion[] } | undefined) {
+  if (!antes) return;
+  const envios: Promise<unknown>[] = [];
+  if (antes.push?.length && pushConfigurado()) {
+    envios.push(enviarPush(antes.push, {
+      title: 'Tu tarjeta se pasó a otro celular',
+      body: 'Si no fuiste tú, avisa en el local.',
+      url: undefined,
+      tipo: 'movida',
+    }));
+  }
+  if (antes.wallet) envios.push(desactivarPase(antes.wallet));
+  if (!envios.length) return;
+  const r = await Promise.race([Promise.allSettled(envios), new Promise<null>((listo) => setTimeout(() => listo(null), 4000))]);
+  for (const x of r ?? []) if (x.status === 'rejected') log('tarjeta_movida_aviso', { mensaje: String(x.reason).slice(0, 160) });
 }
 
 /**

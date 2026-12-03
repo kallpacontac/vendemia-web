@@ -164,6 +164,8 @@ export default function Tarjeta(props: {
   const [fiesta, setFiesta] = useState<null | { tipo: 'ganado' | 'canjeado'; premio: string }>(null);
   /** Qué visita de «Últimos movimientos» está desplegada (una a la vez). Cerrada al cargar. */
   const [visitaAbierta, setVisitaAbierta] = useState<number | null>(null);
+  /** 0033: el mensaje listo para regalar un vale, si el negocio lo tiene prendido. */
+  const [regalar, setRegalar] = useState<{ mensaje: string; regalo: string | null } | null>(null);
   const ultimo = useRef(props.inicial);
   const [enLinea, setEnLinea] = useState(true);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -450,7 +452,10 @@ export default function Tarjeta(props: {
       {nueva && (
         <div className="fz-caja fz-ok" role="status">
           <span className="fz-ok__icono"><Check aria-hidden="true" /></span>
-          <div><b>¡Ya eres parte de {d.brand.display_name}!</b><p>Tu tarjeta está lista. Muéstrala en caja para empezar a sumar {UNIDAD[tipo].varias}.</p></div>
+          <div><b>¡Ya eres parte de {d.brand.display_name}!</b><p>Tu tarjeta está lista. Muéstrala en caja para empezar a sumar {UNIDAD[tipo].varias}.</p>
+            {/* 0033: el amigo invitado pasa de la tarjeta a su primera visita sin buscar nada. */}
+            {d.reservar_slug && <a className="fz-ok__reservar" href={`${AGENDA_URL}/${d.reservar_slug}/reservar`}><CalendarPlus size={17} aria-hidden="true" /> Reservar mi visita</a>}
+          </div>
           <Sparkles className="fz-ok__brillo" aria-hidden="true" />
         </div>
       )}
@@ -636,8 +641,8 @@ export default function Tarjeta(props: {
         </section>
       )}
 
-      {/* 0028 (26-nov-2026): «Invita a un amigo» y «Guardar con Google». */}
-      <ExtrasTarjeta token={token} negocio={d.brand.display_name} activa={d.member.status === 'active'} />
+      {/* 0028 y 0033: «Regálale a un amigo» y «Guardar con Google». */}
+      <ExtrasTarjeta token={token} negocio={d.brand.display_name} activa={d.member.status === 'active'} logo={d.brand.logo_url} marca={marca} quien={d.member.alias?.trim().split(' ')[0] || 'Un cliente'} alListo={setRegalar} />
 
       {pushPosible && d.member.status === 'active' && conAvisosEnTarjeta(d.brand.style) && (
         <section className="fz-caja fz-caja--flujo" aria-label="Avisos">
@@ -740,6 +745,11 @@ export default function Tarjeta(props: {
             <h2 id="fz-fiesta-t">{fiesta.tipo === 'canjeado' ? '¡Premio canjeado!' : '¡Ganaste un premio!'}</h2>
             <b>{fiesta.premio}</b>
             <p>{fiesta.tipo === 'canjeado' ? `Gracias por venir a ${d.brand.display_name}. ¡Disfrútalo!` : 'Muestra tu código al personal para canjearlo, ahora o en tu próxima visita.'}</p>
+            {regalar && (
+              <a className="fz-fiesta__regalar" href={`https://wa.me/?text=${encodeURIComponent(regalar.mensaje)}`} target="_blank" rel="noopener noreferrer" onClick={() => setFiesta(null)}>
+                <Gift size={18} aria-hidden="true" /> {regalar.regalo ? 'Regálale algo a un amigo' : 'Invita a un amigo'}
+              </a>
+            )}
             <button type="button" className="fz-fiesta__ok" onClick={() => setFiesta(null)}>{fiesta.tipo === 'canjeado' ? 'Genial' : 'Ver mi tarjeta'}</button>
           </div>
         </div>

@@ -23,14 +23,15 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Camera, CameraOff, Check, Gift, Minus, MonitorSmartphone, Plus, ShoppingBag, Undo2, UserRound } from 'lucide-react';
 import { useFideliza } from '@/modules/fideliza/ui/Contexto';
+import AltaCliente from '@/modules/fideliza/ui/AltaCliente';
 import CumpleCliente from '@/modules/fideliza/ui/CumpleCliente';
+import ProblemasTarjeta from '@/modules/fideliza/ui/ProblemasTarjeta';
 import QrAsistencia from '@/modules/fideliza/ui/QrAsistencia';
 import { useSesion } from '@/components/panel/Sesion';
-import { Cargando, Qr, SinPermiso } from '@/modules/fideliza/ui/Estados';
+import { Cargando, SinPermiso } from '@/modules/fideliza/ui/Estados';
 import { useAvisar } from '@/components/panel/Avisos';
 import { useCargar } from '@/components/panel/useCargar';
 import { accion, ErrorFideliza, lecturas, mensaje, nuevaClave, sincronizarEnSegundoPlano, type Linea } from '@/modules/fideliza/cliente/api';
-import { urlTarjeta } from '@/modules/fideliza/dominio/config';
 import { aCentimos, soles, unidades, type TipoRegla } from '@/modules/fideliza/dominio/formato';
 import { selloValido, trazoSello } from '@/modules/fideliza/dominio/sellos';
 import type { Estilo } from '@/modules/fideliza/dominio/estilo';
@@ -149,7 +150,7 @@ export default function Caja() {
   const [pendiente, setPendiente] = useState<Pendiente>(null);
   const [ultimo, setUltimo] = useState<{ texto: string; tono: 'ok' | 'info' } | null>(null);
   const [camara, setCamara] = useState(false);
-  const [alta, setAlta] = useState<null | { alias: string; phone: string; verificado: boolean; clave: string; creado?: { code: string; token: string | null } }>(null);
+  const [alta, setAlta] = useState<null | { alias: string; phone: string; clave: string }>(null);
   const video = useRef<HTMLVideoElement>(null);
   /**
    * MODO MOSTRADOR: la pantalla de la caja pensada para el mostrador (tableta o
@@ -543,26 +544,10 @@ export default function Caja() {
     else setTimeout(() => entrada.current?.focus(), 0);
   }
 
-  async function crearCliente() {
-    if (!alta) return;
-    setOcupado(true);
-    try {
-      const r = await accion<{ public_code: string; card_token: string | null; replayed: boolean }>('miembro.crear', {
-        companyId,
-        alias: alta.alias,
-        phone: alta.phone,
-        verified: alta.verificado,
-        creationKey: alta.clave,
-        via: 'caja',
-      });
-      setAlta({ ...alta, creado: { code: r.public_code, token: r.card_token } });
-      const lista = await accion<MiembroCaja[]>('caja.buscar', { companyId, q: r.public_code });
-      if (lista[0]) elegir(lista[0]);
-    } catch (e) {
-      avisar(mensaje(e), 'error');
-    } finally {
-      setOcupado(false);
-    }
+  /** La tarjeta al día: recién creada, la que ya existía, o con el regalo que acaba de recibir. */
+  async function abrirTarjeta(codigo: string) {
+    const lista = await accion<MiembroCaja[]>('caja.buscar', { companyId, q: codigo }).catch(() => []);
+    if (lista[0]) elegir(lista[0]);
   }
 
   const umbral = m?.threshold ?? 0;
@@ -586,6 +571,17 @@ export default function Caja() {
   // Restar: sellos o visitas (los puntos se corrigen en la ficha, con su cantidad), con saldo, y quien puede devolver.
   const puedeRestar = (x: MiembroCaja) => puede('ops.refund') && x.rule_type !== 'points' && x.balance > 0;
   const verbo = (x: MiembroCaja) => (x.rule_type === 'visits' ? 'Registrar visita' : x.rule_type === 'points' ? 'Sumar puntos' : 'Dar sello');
+
+  const problemas = persona && !persona.negocio ? (
+    <ProblemasTarjeta
+      key={persona.id}
+      companyId={companyId}
+      memberId={persona.id}
+      nombre={nombreDe(persona)}
+      negocio={ajustes?.display_name ?? 'nuestro local'}
+      activa={persona.status === 'active'}
+    />
+  ) : null;
 
   // ── Pantallas del mostrador ────────────────────────────────────────────
   if (mostrador && hecho) {
@@ -714,7 +710,7 @@ export default function Caja() {
               {camara ? <CameraOff size={18} /> : <Camera size={18} />} {camara ? 'Cerrar cámara' : 'Escanear su QR'}
             </button>
           )}
-          {!soloQr && <button className="fz-gran fz-gran--ghost" onClick={() => setAlta({ alias: q.trim() && !/\d/.test(q) ? q.trim() : '', phone: /^[+\d\s]{6,}$/.test(q.trim()) ? q.trim() : '', verificado: false, clave: nuevaClave() })}>
+          {!soloQr && <button className="fz-gran fz-gran--ghost" onClick={() => setAlta({ alias: q.trim() && !/\d/.test(q) ? q.trim() : '', phone: /^[+\d\s]{6,}$/.test(q.trim()) ? q.trim() : '', clave: nuevaClave() })}>
             <Plus size={18} /> Nuevo cliente
           </button>}
         </div>
@@ -762,50 +758,16 @@ export default function Caja() {
       )}
 
       {alta && (
-        <div className="card" style={{ marginBottom: 14 }}>
-          {alta.creado ? (
-            <>
-              <b>Tarjeta creada: <span className="fz-mono">{alta.creado.code}</span></b>
-              {alta.creado.token ? (
-                <>
-                  <p className="fz-def">Que la persona escanee este QR con su teléfono para abrir y guardar su tarjeta. Solo se enseña ahora.</p>
-                  <Qr valor={urlTarjeta(alta.creado.token)} tam={220} />
-                </>
-              ) : (
-                <p className="fz-def">Ya estaba creada. Para darle el enlace, ábrela en Clientes y pulsa «Nuevo enlace de tarjeta».</p>
-              )}
-              <button className="btn btn-ghost btn-sm" style={{ marginTop: 10 }} onClick={() => setAlta(null)}>
-                Cerrar
-              </button>
-            </>
-          ) : (
-            <>
-              <b>Nuevo cliente</b>
-              <div className="fz-campo" style={{ marginTop: 10 }}>
-                <label className="field-label">Nombre (opcional)</label>
-                <input className="input" maxLength={40} value={alta.alias} onChange={(e) => setAlta({ ...alta, alias: e.target.value })} />
-              </div>
-              <div className="fz-campo">
-                <label className="field-label">Teléfono (opcional)</label>
-                <input className="input" inputMode="tel" placeholder="+51 9…" value={alta.phone} onChange={(e) => setAlta({ ...alta, phone: e.target.value })} />
-                <small>Sirve para encontrarle en caja. Dos personas pueden dar el mismo: no se unen.</small>
-              </div>
-              {alta.phone.trim() && (
-                <label className="check-inline" style={{ display: 'block', marginBottom: 12 }}>
-                  <input type="checkbox" checked={alta.verificado} onChange={(e) => setAlta({ ...alta, verificado: e.target.checked })} /> He comprobado en persona que el teléfono es suyo
-                </label>
-              )}
-              <div className="fz-fila">
-                <button className="btn btn-primary" disabled={ocupado} onClick={() => void crearCliente()}>
-                  Crear tarjeta
-                </button>
-                <button className="btn btn-ghost" onClick={() => setAlta(null)}>
-                  Cancelar
-                </button>
-              </div>
-            </>
-          )}
-        </div>
+        <AltaCliente
+          key={alta.clave}
+          companyId={companyId}
+          via="caja"
+          inicial={alta}
+          alCrear={(codigo) => void abrirTarjeta(codigo)}
+          alAnotar={(codigo) => void abrirTarjeta(codigo)}
+          abrir={(t) => { setAlta(null); setQ(t.alias ?? t.public_code); void abrirTarjeta(t.public_code); }}
+          alCerrar={() => setAlta(null)}
+        />
       )}
 
       {m?.negocio && (
@@ -904,7 +866,6 @@ export default function Caja() {
               {m.bonus_label} +{m.bonus_units}
             </button>
           )}
-          
           {pendiente && !ocupado && (
             <div className="fz-panel-aviso fz-panel-aviso--error" role="alert" style={{ marginTop: 12 }}>
               <span style={{ flex: 1 }}>No llegó la confirmación. Nada se ha dado por hecho.</span>
@@ -918,6 +879,7 @@ export default function Caja() {
                 <Minus size={14} /> Restar {m.rule_type === 'visits' ? 'visita' : 'sello'}
               </button>
             )}
+            {problemas}
           </div>
         </div>
       )}
@@ -937,6 +899,12 @@ export default function Caja() {
               <div className="muted">{m.rule_type ? unidades(m.balance, m.rule_type).replace(/^[-\d.,\s]+/, '') : ''}</div>
             </div>
           </div>
+          {/* Antes de cobrar: un descuento que se ve después de cobrar ya no sirve. */}
+          {m.status === 'active' && m.rewards_available > 0 && (
+            <div className="fz-mo__aviso-premio" style={{ marginTop: 12 }}>
+              <Gift size={20} aria-hidden="true" /> <span>Tiene {m.rewards_available === 1 ? 'un premio' : `${m.rewards_available} premios`}: <b>{m.rewards.slice(0, 3).map((r) => r.description).join(' · ') || m.reward_description}</b></span>
+            </div>
+          )}
           {m.status === 'active' && <CumpleCliente companyId={companyId} memberId={persona?.id ?? m.id} nombre={nombreDe(m)} />}
           {umbral > 0 && (
             <>
@@ -985,7 +953,6 @@ export default function Caja() {
                   {m.bonus_label} +{m.bonus_units}
                 </button>
               )}
-              
               {m.rewards.length > 1 && (
                 <ul className="fz-lista" style={{ marginTop: 10 }}>
                   {m.rewards.map((r) => (
@@ -1023,6 +990,7 @@ export default function Caja() {
                 <Minus size={14} /> Restar {m.rule_type === 'visits' ? 'visita' : 'sello'}
               </button>
             )}
+            {problemas}
           </div>
         </div>
       )}

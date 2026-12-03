@@ -27,7 +27,7 @@
 .fz-wallet{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:54px;background:#1F1F1F;color:#fff;border:1px solid #747775;border-radius:999px;padding:12px 18px;margin:0;cursor:pointer;font:700 15px inherit;text-align:center}
 .fz-wallet svg{width:23px;height:23px;flex:0 0 23px}
 .fz-wallet:disabled{opacity:.6;cursor:default}
-.fz-btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;margin-top:12px;border-radius:14px;border:1.5px solid #DEDED9;background:#fff;font:700 15px inherit;color:var(--tinta);cursor:pointer}
+.fz-btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;margin-top:12px;border-radius:14px;border:1.5px solid #DEDED9;background:#fff;box-sizing:border-box;font-family:inherit;font-size:15px;font-weight:700;color:var(--tinta);cursor:pointer}
 .fz-btn:disabled{opacity:.55;cursor:default}
 .fz-peligro{color:#B4232A;border-color:#F3C7C9}
 .fz-check{display:flex;gap:10px;align-items:flex-start;font-size:14.5px;line-height:1.4}
@@ -222,3 +222,24 @@
 .fz-google-lista{margin:0 var(--fz-gutter,16px) 12px;color:var(--suave)}
 /* 26-nov-2026: «Tus cortes / Tus visitas» va justo después de la tarjeta (y de Wallet), antes que invitar, Google o avisos. */
 .fz>.fz-movs-caja{order:3}
+/* 0033 · «Regálale a un amigo» (publico/RegalaVisita.tsx): el vale, sus amigos y regalar al celebrar */
+.fz-amigos .fz-btn{gap:8px;padding:10px 12px;text-align:center}
+.fz-amigos__vale{border:1px solid var(--borde)}
+.fz-amigos__mas{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:-4px}
+.fz-amigos__mas .fz-btn{min-height:46px;font-size:13.5px;background:var(--superficie);border-color:var(--borde);color:var(--tinta)}
+.fz-amigos__qr{display:grid;justify-items:center;gap:8px;text-align:center}
+.fz-amigos__qr .fz-qr{width:200px;margin:0}
+.fz-amigos__gana{padding:14px;border-radius:16px;background:var(--fondo);border:1px solid var(--borde)}
+.fz-amigos__gana p{display:grid;gap:2px;margin:0}
+.fz-amigos__gana b{font-size:15px}
+.fz-amigos__gana p span{font-size:13.5px;color:var(--suave)}
+.fz-amigos__gana .fz-amigos__cupos span{background:var(--superficie)}
+.fz-amigos__gana .fz-amigos__cupos .vino{background:var(--marca)}
+.fz-amigos__lista{list-style:none;margin:0;padding:0}
+.fz-amigos__lista li{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;border-bottom:1px solid var(--borde);font-size:14.5px;font-weight:650}
+.fz-amigos__lista li:last-child{border-bottom:0}
+.fz-amigos__lista li>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fz-amigos__lista .fz-link{padding:10px 2px;font-size:13.5px;color:var(--tinta)}
+.fz-amigos__lista .vino{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--suave)}
+.fz-fiesta__regalar{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:50px;margin-bottom:8px;border-radius:15px;background:#25D366;color:#06210F;font-size:16px;font-weight:750;text-decoration:none}
+.fz-ok__reservar{display:inline-flex;align-items:center;gap:7px;min-height:44px;margin-top:10px;padding:8px 14px;border-radius:12px;background:var(--marca);color:var(--sobre-marca,#fff);font-size:14.5px;font-weight:750;text-decoration:none}

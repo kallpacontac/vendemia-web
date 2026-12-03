@@ -82,6 +82,8 @@ export const MENSAJES: Record<string, string> = {
   already_has_business: 'Tu cuenta ya tiene un negocio. Si quieres otro, escríbenos y lo damos de alta.',
   cooldown: 'Ya se le registró hace poco. Este programa pide esperar entre una vez y la siguiente.',
   solo_qr: 'En este negocio el equipo suma solo escaneando el QR de la tarjeta del cliente. Pídele que la abra en su celular.',
+  solo_encargado: 'Esto lo hace el dueño o un encargado.',
+  phone_in_use: 'Ese celular ya tiene una tarjeta aquí. Si es tuyo, pídela en el local.',
   period_closed:'Eso fue de un mes ya cerrado: su saldo ya volvió a 0 y no se puede deshacer.',
   no_bonus: 'Este programa no tiene bono. Configúralo en Programa.',
   line_not_found: 'Esa línea no es de este club (o ya no existe). Recarga la página.',

@@ -3,8 +3,8 @@
 /**
  * Lo que la tarjeta del cliente enseña aparte (sql/0028), en su propia llamada (`extras`):
  *
- *   · «Invita a un amigo»: su avance y el botón para mandar SU invitación por WhatsApp. La
- *     invitación (/n/<slug>/unirse?de=<código>) no abre esta tarjeta: solo dice quién invita.
+ *   · «Regálale a un amigo» (RegalaVisita.tsx): su vale y el botón para mandarlo por WhatsApp. El
+ *     enlace (/n/<slug>/unirse?de=<código>) no abre esta tarjeta: solo dice quién regala.
  *   · «Guardar con Google»: para recuperarla si cambia de celular. Solo si el servidor tiene
  *     Google configurado. Dentro de Instagram/Facebook, Google no deja entrar: se avisa.
  *
@@ -12,18 +12,9 @@
  * porque la tarjeta ordena sus cajas con `order` de flex (estilos/tarjeta.css).
  */
 import { useEffect, useState } from 'react';
-import { Check, Copy, Users } from 'lucide-react';
+import { Check } from 'lucide-react';
+import RegalaVisita, { mensajeRegalo, regaloDe, type Amigos } from './RegalaVisita';
 
-interface Amigos {
-  codigo: string;
-  cada: number;
-  premio: string;
-  regalo: boolean;
-  invitados: number;
-  vinieron: number;
-  avance: number;
-  ganados: number;
-}
 interface Extras {
   status: string;
   slug?: string;
@@ -43,13 +34,16 @@ const VUELTA: Record<string, { texto: string; bien: boolean }> = {
 };
 
 const dentroDeApp = () => typeof navigator !== 'undefined' && /Instagram|FBAN|FBAV|FB_IAB|Line\//.test(navigator.userAgent);
-const plural = (n: number, uno: string, varios: string) => (n === 1 ? uno : varios);
 
-export default function ExtrasTarjeta({ token, negocio, activa }: { token: string; negocio: string; activa: boolean }) {
+export default function ExtrasTarjeta({ token, negocio, activa, logo, marca, quien, alListo }: {
+  token: string; negocio: string; activa: boolean; logo: string | null; marca: string;
+  /** Nombre de pila de quien tiene la tarjeta, como sale en su vale. */
+  quien: string;
+  alListo?: (r: { mensaje: string; regalo: string | null } | null) => void;
+}) {
   const [x, setX] = useState<Extras | null>(null);
   const [vuelta, setVuelta] = useState<string | null>(null);
   const [yendo, setYendo] = useState(false);
-  const [copiado, setCopiado] = useState(false);
   const [enApp, setEnApp] = useState(false);
 
   useEffect(() => {
@@ -102,22 +96,9 @@ export default function ExtrasTarjeta({ token, negocio, activa }: { token: strin
 
   const a = activa ? x?.amigos : null;
   const enlace = a && x?.slug ? `${window.location.origin}/n/${x.slug}/unirse?de=${a.codigo}` : '';
-  const mensaje = a
-    ? `¡Hola! Te invito al club de ${negocio}. Saca tu tarjeta con mi enlace${a.regalo ? ' y empiezas con 1 sello de regalo' : ''}: ${enlace}`
-    : '';
-
-  async function copiar() {
-    try {
-      await navigator.clipboard.writeText(enlace);
-      setCopiado(true);
-      setTimeout(() => setCopiado(false), 2500);
-    } catch {
-      /* el navegador no deja: queda el botón de WhatsApp */
-    }
-  }
-
-  const faltan = a ? Math.max(a.cada - a.avance, 0) : 0;
-  const enCamino = a ? Math.max(a.invitados - a.vinieron, 0) : 0;
+  // La celebración de la tarjeta (ganó o canjeó un premio) ofrece regalar: es cuando más ganas hay.
+  const aviso = a && enlace ? mensajeRegalo(a, negocio, enlace) : null;
+  useEffect(() => { alListo?.(aviso ? { mensaje: aviso, regalo: regaloDe(a!) } : null); }, [aviso]); // eslint-disable-line react-hooks/exhaustive-deps
   const v = vuelta ? VUELTA[vuelta] : null;
 
   return (
@@ -128,32 +109,7 @@ export default function ExtrasTarjeta({ token, negocio, activa }: { token: strin
         </div>
       )}
 
-      {a && (
-        <section className="fz-caja fz-caja--flujo fz-amigos" aria-label="Invita a un amigo">
-          <p className="fz-amigos__titulo"><Users size={18} aria-hidden="true" /> Invita a un amigo</p>
-          <p className="fz-nota">
-            {a.invitados === 0
-              ? <>Por cada {a.cada} {plural(a.cada, 'amigo que venga', 'amigos que vengan')} a {negocio}, ganas: <b>{a.premio}</b>.</>
-              : <>Invitaste a {a.invitados} · {plural(a.vinieron, 'vino', 'vinieron')} {a.vinieron}. Te {plural(faltan, 'falta', 'faltan')} {faltan} para: <b>{a.premio}</b>.</>}
-          </p>
-          <div className="fz-amigos__cupos" role="img" aria-label={`${a.avance} de ${a.cada} amigos`}>
-            {Array.from({ length: a.cada }, (_, i) =>
-              i < a.avance ? <span key={i} className="vino">vino</span>
-              : i < a.avance + enCamino ? <span key={i} className="espera">invitado</span>
-              : <span key={i}>libre</span>,
-            )}
-          </div>
-          <a className="fz-btn fz-amigos__wa" href={`https://wa.me/?text=${encodeURIComponent(mensaje)}`} target="_blank" rel="noopener noreferrer">
-            Invitar por WhatsApp
-          </a>
-          <p className="fz-mini">
-            Cuenta cuando tu amigo viene y le ponen su primer sello.{' '}
-            <button type="button" className="fz-link" onClick={() => void copiar()}>
-              {copiado ? <><Check size={13} aria-hidden="true" /> Enlace copiado</> : <><Copy size={13} aria-hidden="true" /> Copiar mi enlace</>}
-            </button>
-          </p>
-        </section>
-      )}
+      {a && enlace && <RegalaVisita a={a} enlace={enlace} negocio={negocio} logo={logo} marca={marca} quien={quien} />}
 
       {activa && x?.google_disponible && !x.google && (
         <section className="fz-caja fz-caja--flujo" aria-label="Guardar con Google">

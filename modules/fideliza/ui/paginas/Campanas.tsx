@@ -4,7 +4,7 @@
  * FIDELIZA · PROMOCIONES (antes «Avisos»). 26-nov-2026, Alvaro: «deja claro el tema de las
  * promociones y los referidos, que no sature». Todo en tres bloques, cada cosa una fila con su
  * interruptor y lo que gana el cliente:
- *   1 · Para atraer clientes nuevos: Trae a un amigo (0028) y, si el negocio tiene Mi página, su
+ *   1 · Para atraer clientes nuevos: Regala una visita (0028 y 0033) y, si el negocio tiene Mi página, su
  *       descuento por reservar ahí (solo se LEE: se cambia en Mi página, que es de otro módulo).
  *   2 · Para que vuelvan: los avisos de la tarjeta y los automáticos (bienvenida, volver,
  *       te extrañamos, cumpleaños).
@@ -202,7 +202,7 @@ export default function Campanas() {
         <article className="fz-numeros__card">
           <div className="negocio-card-head"><h2>Para atraer clientes nuevos</h2></div>
           <ul className="fz-avisos__lista">
-            <TraeUnAmigo companyId={companyId} editable={puede('program.edit')} enLista />
+            <TraeUnAmigo companyId={companyId} editable={puede('program.edit')} />
             {datos.descuentoWeb !== null && (
               <li className={`fz-avisos__fila${datos.descuentoWeb ? '' : ' fz-avisos__fila--off'}`}>
                 <div className="fz-avisos__cab">

@@ -12,12 +12,12 @@ import { useParams, useRouter } from 'next/navigation';
 import { ArrowLeft, Minus } from 'lucide-react';
 import { useFideliza } from '@/modules/fideliza/ui/Contexto';
 import DatosCliente from '@/modules/fideliza/ui/DatosCliente';
-import { Cargando, Fallo, Qr, SinPermiso } from '@/modules/fideliza/ui/Estados';
+import { Cargando, Fallo, SinPermiso } from '@/modules/fideliza/ui/Estados';
+import ProblemasTarjeta from '@/modules/fideliza/ui/ProblemasTarjeta';
 import { useAvisar } from '@/components/panel/Avisos';
 import { useSesion } from '@/components/panel/Sesion';
 import { useCargar } from '@/components/panel/useCargar';
 import { accion, mensaje, nuevaClave, sincronizarEnSegundoPlano, type Linea } from '@/modules/fideliza/cliente/api';
-import { urlTarjeta } from '@/modules/fideliza/dominio/config';
 import { aCentimos, fechaHora, soles, unidades, type TipoRegla } from '@/modules/fideliza/dominio/formato';
 
 /** 0018: de qué línea es cada fila del historial («Asistencia», «Compra»). Sin la 0018, no viene. */
@@ -79,18 +79,14 @@ function Chip({ x, ver }: { x: DeLinea; ver: boolean }) {
 
 export default function FichaCliente() {
   const { memberId } = useParams<{ memberId: string }>();
-  const { companyId, puede } = useFideliza();
+  const { companyId, puede, ajustes } = useFideliza();
   const avisar = useAvisar();
   // 24-nov-2026: lo técnico (sincronización de Wallet, el libro) solo lo ve el equipo de Vendemia.
   const tecnico = useSesion().esAdminPlataforma;
-  const [enlace, setEnlace] = useState<string | null>(null);
   const [devolucion, setDevolucion] = useState<null | { tx: Ficha['transactions'][number]; importe: string; motivo: string; clave: string }>(null);
   const [ajuste, setAjuste] = useState<null | { units: string; motivo: string; clave: string; linea: string | null }>(null);
   /** 0018: qué línea se mira en el historial (null = todas). */
   const [verLinea, setVerLinea] = useState<string | null>(null);
-  /** 0029: «Borrar tarjeta» pide confirmar aquí mismo (window.prompt no abre en la app del celular). */
-  const [confirmarBorrado, setConfirmarBorrado] = useState(false);
-  const [borrando, setBorrando] = useState(false);
   /** Suspender/Reactivar: el motivo se escribe aquí (null = cerrado). */
   const [estado, setEstado] = useState<string | null>(null);
   const router = useRouter();
@@ -118,12 +114,6 @@ export default function FichaCliente() {
     }
   };
 
-  async function rotar() {
-    if (!window.confirm('Se crea un enlace nuevo y el anterior deja de funcionar. Hazlo solo con la persona delante. ¿Seguir?')) return;
-    const r = await hacer('miembro.rotar', {}, 'Enlace nuevo creado', false);
-    if (r?.card_token) setEnlace(urlTarjeta(String(r.card_token)));
-  }
-
   async function exportar() {
     try {
       const r = await accion('miembro.exportar', { companyId, memberId });
@@ -146,18 +136,6 @@ export default function FichaCliente() {
       suspender ? 'Tarjeta suspendida' : 'Tarjeta reactivada',
     );
     if (r) setEstado(null);
-  }
-
-  async function eliminar() {
-    setBorrando(true);
-    try {
-      await accion('miembro.eliminar', { companyId, memberId });
-      avisar('Tarjeta borrada');
-      router.replace('/panel/fideliza/clientes');
-    } catch (e) {
-      avisar(mensaje(e), 'error');
-      setBorrando(false);
-    }
   }
 
   async function devolver() {
@@ -305,11 +283,6 @@ export default function FichaCliente() {
         <div className="card">
           <h3 style={{ fontSize: 15, marginBottom: 10 }}>Acciones</h3>
           <div className="fz-fila">
-            {puede('members.create') && f.status === 'active' && (
-              <button className="btn btn-ghost btn-sm" onClick={() => void rotar()}>
-                Nuevo enlace de tarjeta
-              </button>
-            )}
             {puede('ops.refund') && f.status === 'active' && (
               <button className="btn btn-ghost btn-sm" onClick={() => setAjuste({ units: '', motivo: '', clave: nuevaClave(), linea: null })}>
                 Corregir saldo
@@ -320,6 +293,18 @@ export default function FichaCliente() {
                 <Minus size={14} /> Restar {r.regla === 'visits' ? 'visita' : 'sello'}{r.linea ? ` · ${r.linea}` : ''}
               </button>
             ))}
+            {f.status !== 'deleted' && (
+              <ProblemasTarjeta
+                companyId={companyId!}
+                memberId={f.id}
+                nombre={f.alias?.trim() || 'este cliente'}
+                negocio={ajustes?.display_name ?? 'nuestro local'}
+                activa={f.status === 'active'}
+                conCelular={f.contacts ? f.contacts.some((c) => c.kind === 'phone') : undefined}
+                alCambiar={releer}
+                alBorrar={() => router.replace('/panel/fideliza/clientes')}
+              />
+            )}
           </div>
           <details className="fz-mas">
             <summary>Más opciones</summary>
@@ -360,45 +345,6 @@ export default function FichaCliente() {
               </div>
             )}
           </details>
-
-          {puede('members.delete') && (
-            <div style={{ marginTop: 12 }}>
-              {!confirmarBorrado ? (
-                <button className="btn btn-ghost btn-sm" style={{ color: '#B4232A' }} onClick={() => setConfirmarBorrado(true)}>
-                  Borrar tarjeta
-                </button>
-              ) : (
-                <div style={{ border: '1px solid #F1C0C3', background: '#FDF2F2', borderRadius: 10, padding: 12 }}>
-                  <p className="fz-def" style={{ marginTop: 0 }}>
-                    Se borra la tarjeta de <b>{f.alias || 'este cliente'}</b> con todo: sellos, visitas, premios y avisos.
-                    No se puede deshacer. Podrá volver a unirse con el mismo celular.
-                  </p>
-                  <div className="fz-fila">
-                    <button
-                      className="btn btn-sm"
-                      style={{ background: '#B4232A', color: '#fff' }}
-                      disabled={borrando}
-                      onClick={() => void eliminar()}
-                    >
-                      {borrando ? 'Borrando…' : 'Sí, borrar tarjeta'}
-                    </button>
-                    <button className="btn btn-ghost btn-sm" disabled={borrando} onClick={() => setConfirmarBorrado(false)}>
-                      Cancelar
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {enlace && (
-            <div style={{ marginTop: 14 }}>
-              <p className="fz-def">Enlace nuevo (solo se enseña ahora). El anterior ya no funciona.</p>
-              <Qr valor={enlace} tam={200} />
-              <input className="input" readOnly value={enlace} onFocus={(e) => e.target.select()} style={{ marginTop: 8 }} />
-            </div>
-          )}
-
 
           {ajuste && (
             <div style={{ marginTop: 14 }}>

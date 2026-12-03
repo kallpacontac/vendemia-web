@@ -6,7 +6,7 @@ import { rpc, servidor } from './supabase';
 import { comprobarLogo } from './logo';
 import { configGoogleTarjeta } from './google';
 import { buscarLugares } from './lugares';
-import { avisarAmigos, avisarPremio, avisarSello, fraseRacha, rachaDe } from './avisos';
+import { avisarAmigos, avisarPremio, avisarSello, avisarTarjetaMovida, fraseRacha, rachaDe } from './avisos';
 import { drenar } from './worker';
 import { urlAyuda, urlSuelta } from '../dominio/botones';
 import { IDS_SELLO } from '../dominio/sellos';
@@ -552,7 +552,20 @@ export const ACCIONES = {
   'miembro.rotar': accion({
     esquema: z.object({ companyId: compania, memberId: uuid }),
     limite: ['rotar', 10],
-    ejecutar: (d, { sb }) => rpc(sb, 'loyalty_member_rotate_card', { p_company: d.companyId, p_member: d.memberId }),
+    /** «Pasar a su celular» (0033): corta enlace, QR, Google, avisos y pase de antes. */
+    ejecutar: async (d, { sb }) => {
+      const { antes, ...r } = await rpc<{ card_token: string; phone?: string | null; antes?: Parameters<typeof avisarTarjetaMovida>[0] }>(
+        sb, 'loyalty_member_rotate_card', { p_company: d.companyId, p_member: d.memberId },
+      );
+      await avisarTarjetaMovida(antes);
+      return r;
+    },
+  }),
+  /** 0033: ese celular era de otra persona. Se quita de esta tarjeta y queda libre. */
+  'miembro.liberar': accion({
+    esquema: z.object({ companyId: compania, memberId: uuid }),
+    limite: ['rotar', 10],
+    ejecutar: (d, { sb }) => rpc(sb, 'loyalty_member_liberar_celular', { p_company: d.companyId, p_member: d.memberId }),
   }),
   'miembro.consentimiento': accion({
     esquema: z.object({
@@ -943,9 +956,24 @@ export const ACCIONES = {
         premio: z.string().trim().max(80),
         catalogo_id: z.string().trim().max(64).nullable(),
         regalo: z.boolean(),
+        // 0033: qué recibe el amigo, cuánto vale, el sello para quien invita y el color del vale.
+        regalo_tipo: z.enum(['nada', 'sello', 'monto', 'porcentaje', 'item', 'otro']).optional(),
+        regalo_valor: z.number().min(1).max(1000).nullable().optional(),
+        regalo_texto: z.string().trim().max(60).regex(/^[^<>\u0000-\u001f\u007f]*$/).optional(),
+        regalo_catalogo_id: z.string().trim().max(64).nullable().optional(),
+        regalo_dias: z.number().int().min(1).max(365).optional(),
+        sello_amigo: z.boolean().optional(),
+        vale_color: z.string().regex(/^(marca|claro|oscuro|dorado|#[0-9A-Fa-f]{6})$/).optional(),
       }),
     }),
     ejecutar: (d, { sb }) => rpc(sb, 'loyalty_amigos_guardar', { p_company: d.companyId, p_datos: d.datos }),
+  }),
+  /** 0033: «¿Quién le recomendó?», al crear la tarjeta en el local. */
+  'amigos.anotar': accion({
+    esquema: z.object({ companyId: compania, memberId: uuid, invitadorId: uuid }),
+    limite: ['alta', 30],
+    ejecutar: (d, { sb }) =>
+      rpc(sb, 'loyalty_amigo_anotar_panel', { p_company: d.companyId, p_member: d.memberId, p_invitador: d.invitadorId }),
   }),
   'amigos.resumen': accion({
     esquema: z.object({ companyId: compania, desde: z.string().datetime(), hasta: z.string().datetime() }),

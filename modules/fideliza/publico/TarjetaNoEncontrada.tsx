@@ -34,8 +34,8 @@ export default function TarjetaNoEncontrada() {
       <section style={{ maxWidth: 380, width: '100%', background: '#fff', borderRadius: 20, padding: 28, textAlign: 'center', boxShadow: '0 10px 30px rgba(0,0,0,.08)' }}>
         <h1 style={{ fontSize: 20, margin: '0 0 8px' }}>Esta tarjeta ya no existe</h1>
         <p style={{ margin: '0 0 20px', color: '#5b5651', lineHeight: 1.5 }}>
-          Puede que el negocio la haya dado de baja o que el enlace esté incompleto.
-          {slug ? ' Puedes crear una nueva en un momento.' : ' Pide en el local el enlace o el QR para crear una nueva.'}
+          Se pasó a otro celular, el negocio la dio de baja o el enlace está incompleto. ¿No fuiste tú? Avisa en el local.
+          {slug ? ' Si no tienes otra, crea una nueva en un momento.' : ''}
         </p>
         {slug && (
           <a

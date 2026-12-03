@@ -1,7 +1,11 @@
 /**
- * Lo que el titular hace con SU tarjeta: ver el saldo actualizado, su nombre,
- * contacto, consentimiento, avisos push, borrar sus datos, y pedir el enlace de
- * Google Wallet. Nada cambia saldos.
+ * Lo que el titular hace con SU tarjeta: ver el saldo actualizado, completar su
+ * perfil, consentimiento, avisos push y pedir el enlace de Google Wallet. Nada
+ * cambia saldos.
+ *
+ * 3-dic-2026: sin `contacto`, `alias` ni `borrar`. Ninguna pantalla los usaba desde el 25-nov, y
+ * por aquí se podía poner el celular de otra persona, o borrarse y volver por otro regalo de
+ * bienvenida. Se hace en el local, desde la ficha.
  *
  * El token va en el CUERPO, no en la URL de esta llamada: así no acaba en los
  * logs de acceso de cada petición.
@@ -23,18 +27,11 @@ const esquema = z.discriminatedUnion('accion', [
   z.object({ accion: z.literal('wallet_estado'), token }),
   // 0028: «Trae a un amigo» y si está guardada con Google.
   z.object({ accion: z.literal('extras'), token }),
-  z.object({ accion: z.literal('alias'), token, alias: z.string().trim().max(40) }),
   z.object({
     accion: z.literal('registro_perfil'),
     token,
     nombre: z.string().trim().min(2).max(40).regex(/^[^<>\u0000-\u001f\u007f]+$/).optional(),
     celular: z.string().trim().max(20).refine(celularRegistroValido).optional(),
-  }),
-  z.object({
-    accion: z.literal('contacto'),
-    token,
-    phone: z.string().trim().max(20).optional(),
-    email: z.string().trim().max(120).optional(),
   }),
   z.object({ accion: z.literal('consentimiento'), token, granted: z.boolean(), textVersion: z.string().max(20) }),
   z.object({
@@ -47,7 +44,6 @@ const esquema = z.discriminatedUnion('accion', [
   }),
   z.object({ accion: z.literal('push_baja'), token, endpoint: z.string().max(800) }),
   z.object({ accion: z.literal('clic'), token, campaignId: z.string().uuid() }),
-  z.object({ accion: z.literal('borrar'), token, confirmo: z.literal(true) }),
 ]);
 
 export async function POST(req: Request) {
@@ -89,10 +85,6 @@ export async function POST(req: Request) {
     }
     const [accion, args] = (() => {
       switch (d.accion) {
-        case 'alias':
-          return ['alias', { alias: d.alias }];
-        case 'contacto':
-          return ['contact', { phone: d.phone || null, email: d.email || null }];
         case 'consentimiento':
           return ['consent', { channel: 'push', granted: d.granted, text_version: d.textVersion }];
         case 'push':
@@ -101,8 +93,6 @@ export async function POST(req: Request) {
           return ['push_unsubscribe', { endpoint: d.endpoint }];
         case 'clic':
           return ['campaign_click', { campaign_id: d.campaignId }];
-        case 'borrar':
-          return ['erase', {}];
       }
     })();
     const r = await rpc(sb, 'loyalty_srv_card_action', { p_card_token: d.token, p_action: accion, p_args: args });
