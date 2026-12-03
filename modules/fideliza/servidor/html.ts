@@ -45,6 +45,8 @@ export function pagina(o: {
   indexable?: boolean;
   /** Cabecera horizontal de Vendemia para estados propios de la plataforma. */
   variante?: 'normal' | 'vendemia';
+  /** 0033: lo que enseña WhatsApp al compartir el enlace. */
+  compartir?: { titulo: string; texto: string; imagen: string; url: string };
 }) {
   const c = color(o.marca?.bg_color);
   const esVendemia = o.variante === 'vendemia';
@@ -54,6 +56,7 @@ export function pagina(o: {
 <title>${esc(o.titulo)}</title>
 ${o.indexable ? '' : '<meta name="robots" content="noindex,nofollow">'}
 <meta name="theme-color" content="${c}">
+${o.compartir ? `<meta property="og:type" content="website"><meta property="og:locale" content="es_PE"><meta property="og:title" content="${esc(o.compartir.titulo)}"><meta property="og:description" content="${esc(o.compartir.texto)}"><meta property="og:url" content="${esc(o.compartir.url)}"><meta property="og:image" content="${esc(o.compartir.imagen)}"><meta property="og:image:type" content="image/png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">` : ''}
 <style>
 :root{--marca:${c};--sobre:${tintaSobre(c)};--tinta:#0A0A0A;--suave:#5C5C5C;--fondo:#F9F9F6}
 *{box-sizing:border-box;margin:0}

@@ -17,14 +17,14 @@ import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Cake, Gift, Phone, Search } from 'lucide-react';
+import AltaCliente from '@/modules/fideliza/ui/AltaCliente';
 import { fechaCumple } from '@/modules/fideliza/ui/CumpleCliente';
 import { useFideliza } from '@/modules/fideliza/ui/Contexto';
-import { Cargando, Fallo, Qr, SinPermiso, Vacio } from '@/modules/fideliza/ui/Estados';
+import { Cargando, Fallo, SinPermiso, Vacio } from '@/modules/fideliza/ui/Estados';
 import { useAvisar } from '@/components/panel/Avisos';
 import { useSesion } from '@/components/panel/Sesion';
 import { useCargar } from '@/components/panel/useCargar';
 import { accion, ErrorFideliza, lecturas, mensaje, nuevaClave, sincronizarEnSegundoPlano, type Linea, type Nivel } from '@/modules/fideliza/cliente/api';
-import { urlTarjeta } from '@/modules/fideliza/dominio/config';
 import { fechaHora, unidades, type TipoRegla } from '@/modules/fideliza/dominio/formato';
 
 /** «2026-11» en hora de Lima: con niveles del mes, quien no vino este mes está en 0. */
@@ -130,10 +130,10 @@ function Lista() {
   });
   const [estado, setEstado] = useState<string>('');
   const [pagina, setPagina] = useState(0);
-  const [alta, setAlta] = useState<null | { alias: string; phone: string; email: string; verificado: boolean; clave: string; hecho?: { code: string; token: string | null } }>(null);
+  const [alta, setAlta] = useState(false);
 
   useEffect(() => {
-    if (params.get('nuevo')) setAlta({ alias: '', phone: '', email: '', verificado: false, clave: nuevaClave() });
+    if (params.get('nuevo')) setAlta(true);
   }, [params]);
 
   const { datos, cargando, error, releer } = useCargar(async () => {
@@ -149,25 +149,6 @@ function Lista() {
   }, [companyId, busqueda, filtro, estado, pagina]);
 
   if (!puede('members.read')) return <SinPermiso que="los clientes" />;
-
-  async function crear() {
-    if (!alta) return;
-    try {
-      const r = await accion<{ public_code: string; card_token: string | null }>('miembro.crear', {
-        companyId,
-        alias: alta.alias,
-        phone: alta.phone,
-        email: alta.email,
-        verified: alta.verificado,
-        creationKey: alta.clave,
-        via: 'panel',
-      });
-      setAlta({ ...alta, hecho: { code: r.public_code, token: r.card_token } });
-      releer();
-    } catch (e) {
-      avisar(mensaje(e), 'error');
-    }
-  }
 
   async function darSello(f: Fila, linea: Linea | null, comoBono = false) {
     const tipo = (linea?.rule_type ?? regla?.tipo) as TipoRegla | undefined;
@@ -294,7 +275,7 @@ function Lista() {
           </select>
         )}
         {puede('members.create') && (
-          <button className="btn btn-primary btn-sm" onClick={() => setAlta({ alias: '', phone: '', email: '', verificado: false, clave: nuevaClave() })}>
+          <button className="btn btn-primary btn-sm" onClick={() => setAlta(true)}>
             Añadir cliente
           </button>
         )}
@@ -307,48 +288,16 @@ function Lista() {
         ))}
       </div>
 
-      {alta && (
-        <div className="card" style={{ marginBottom: 16, maxWidth: 560 }}>
-          {alta.hecho ? (
-            <>
-              <b>
-                Tarjeta creada: <span className="fz-mono">{alta.hecho.code}</span>
-              </b>
-              {alta.hecho.token && (
-                <>
-                  <p className="fz-def">Enlace de su tarjeta (solo se enseña ahora). Que lo escanee o mándaselo tú.</p>
-                  <Qr valor={urlTarjeta(alta.hecho.token)} tam={200} />
-                  <input className="input" readOnly value={urlTarjeta(alta.hecho.token)} onFocus={(e) => e.target.select()} style={{ marginTop: 8 }} />
-                </>
-              )}
-              <button className="btn btn-ghost btn-sm" style={{ marginTop: 10 }} onClick={() => setAlta(null)}>
-                Cerrar
-              </button>
-            </>
-          ) : (
-            <>
-              <b>Nuevo cliente</b>
-              <div className="fz-col2" style={{ marginTop: 10 }}>
-                <input className="input" placeholder="Nombre (opcional)" maxLength={40} value={alta.alias} onChange={(e) => setAlta({ ...alta, alias: e.target.value })} />
-                <input className="input" placeholder="Teléfono (opcional)" inputMode="tel" value={alta.phone} onChange={(e) => setAlta({ ...alta, phone: e.target.value })} />
-                <input className="input" placeholder="Correo (opcional)" type="email" value={alta.email} onChange={(e) => setAlta({ ...alta, email: e.target.value })} />
-              </div>
-              {(alta.phone || alta.email) && (
-                <label className="check-inline" style={{ display: 'block', margin: '10px 0' }}>
-                  <input type="checkbox" checked={alta.verificado} onChange={(e) => setAlta({ ...alta, verificado: e.target.checked })} /> Verificado en persona
-                </label>
-              )}
-              <div className="fz-fila" style={{ marginTop: 10 }}>
-                <button className="btn btn-primary btn-sm" onClick={() => void crear()}>
-                  Crear tarjeta
-                </button>
-                <button className="btn btn-ghost btn-sm" onClick={() => setAlta(null)}>
-                  Cancelar
-                </button>
-              </div>
-            </>
-          )}
-        </div>
+      {alta && companyId && (
+        <AltaCliente
+          companyId={companyId}
+          via="panel"
+          conCorreo
+          alCrear={releer}
+          alAnotar={releer}
+          abrir={(t) => router.push(`/panel/fideliza/clientes/${t.id}`)}
+          alCerrar={() => setAlta(false)}
+        />
       )}
 
       {hecho && (

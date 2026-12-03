@@ -16,6 +16,7 @@ import { rpc, servidor } from '@/modules/fideliza/servidor/supabase';
 import { borrarCookie, configGoogleTarjeta, cookieDe, firmarReserva, huellaDeCodigo, leerIda, nuevaIda, urlAutorizar } from '@/modules/fideliza/servidor/google';
 import { AGENDA_URL } from '@/modules/tu-pagina/dominio/config';
 import { registroDe } from '@/modules/fideliza/dominio/registro';
+import { tarjetaDeCookie } from '@/modules/fideliza/servidor/cookieTarjeta';
 
 const SLUG = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
 const TOKEN = /^[A-Za-z0-9_-]{30,64}$/;
@@ -138,7 +139,7 @@ export async function GET(req: Request) {
         const motivo = r.status === 'member_inactive' ? 'inactiva' : r.status === 'modo_registro' ? 'modo' : 'error';
         return volverAlAlta(ida.s, motivo, ida.d, ida.de);
       }
-      if (r.creada && ida.de) {
+      if (r.creada && ida.de && !tarjetaDeCookie(req, ida.s)) {
         await rpc(sb, 'loyalty_srv_amigo_anotar', { p_card_token: r.card_token, p_codigo: ida.de })
           .catch(() => log('join_amigo_error', { modo: 'google' }));
       }

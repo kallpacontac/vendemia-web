@@ -770,3 +770,14 @@ test('cada visita se llama: «Otro…», plural, género y la sugerencia por tip
   assert.equal(t.sugerirNombreVisita('Barbería Kallpa', null, 'recurring_appointment'), 'cortes', 'el nombre manda');
   assert.equal(t.sugerirNombreVisita('Mara', null, 'appointment'), 'visitas');
 });
+
+test('el vale de «Regala una visita» se lee con cualquier color de marca y de cupón', () => {
+  const v = jiti('../dominio/valeColores.ts');
+  for (const marca of ['#FFFFFF', '#000000', '#FFE600', '#0E7C86', '#E5484D', '#C9F2D0']) {
+    for (const color of [...v.COLORES_VALE.map((c) => c.id), '#FFD700', '#101010', '#8899AA']) {
+      const p = v.paletaVale(marca, color);
+      assert.ok(v.contraste(p.acento, p.papel) >= 4.5, `${marca} con ${color}: el regalo no se lee`);
+    }
+  }
+  assert.equal(v.colorValeValido('url(x)'), v.colorValeValido(undefined), 'un color inventado vuelve al de siempre');
+});

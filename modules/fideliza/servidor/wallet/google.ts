@@ -108,6 +108,11 @@ export async function upsert(recurso: Recurso, id: string, cuerpo: Record<string
   return { creado: true, datos: i.datos as Record<string, unknown> };
 }
 
+/** Apaga un pase (pasa a «vencidos» en la Wallet de quien lo tenga). Si no existe, nada. */
+export async function desactivarPase(objectId: string) {
+  await llamar('PATCH', `loyaltyObject/${encodeURIComponent(objectId)}`, { state: 'INACTIVE' });
+}
+
 /**
  * Un mensaje en el pase que además suena como notificación en Android. Google
  * admite 3 cada 24 h por pase: pasado eso responde con error y no se insiste.
