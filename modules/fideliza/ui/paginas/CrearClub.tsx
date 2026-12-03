@@ -32,7 +32,9 @@ import { useAvisar } from '@/components/panel/Avisos';
 import { useCargar } from '@/components/panel/useCargar';
 import { accion, ErrorFideliza, lecturas, mensaje, sincronizarEnSegundoPlano, type Version } from '@/modules/fideliza/cliente/api';
 import { subirImagenMarca } from '@/modules/fideliza/cliente/imagenMarca';
-import EncuadrarFoto from '@/modules/fideliza/ui/EncuadrarFoto';import { slugDe } from '@/modules/fideliza/dominio/botones';
+import EncuadrarFoto from '@/modules/fideliza/ui/EncuadrarFoto';
+import EsperaRegistros from '@/modules/fideliza/ui/EsperaRegistros';
+import { slugDe } from '@/modules/fideliza/dominio/botones';
 import { urlUnirse } from '@/modules/fideliza/dominio/config';
 import { AVISOS_AUTO, avisoDeFabrica, type PlantillaAuto } from '@/modules/fideliza/dominio/avisos';
 import { COLORES, PLANTILLAS_TARJETA, colorValido, tarjetaValida, tintaSobre, type Estilo, type PlantillaTarjeta } from '@/modules/fideliza/dominio/estilo';
@@ -42,8 +44,6 @@ import { MAX_VISITA, NOMBRES_VISITA, nombreVisita, pluralDe, type EleccionVisita
 import { useSesion } from '@/components/panel/Sesion';
 import { REGISTRO_ACTUAL, type ModoRegistro, type Registro } from '@/modules/fideliza/dominio/registro';
 
-/** Espera entre un sello y el siguiente a la misma persona (cooldown_hours, sql/0015: máx. 7 días). */
-const ESPERAS = [0, 1, 2, 3, 5, 7];
 // 30-nov-2026 (Alvaro: «simplifícalo, aterrízalo para un dueño de negocio»): qué se le pide al
 // cliente y qué gana el negocio con cada opción, en palabras de mostrador.
 const METODOS_REGISTRO: { id: ModoRegistro; titulo: string; ayuda: string }[] = [
@@ -61,8 +61,10 @@ interface Club {
   sello: Sello;
   sellos: number;
   premio: string;
-  /** 25-nov-2026 (The 24/7): días de espera entre sellos (0 = sin espera). */
-  espera: number;
+  /** Horas de espera entre un registro y otro de la misma persona (null = sin espera). */
+  espera: number | null;
+  /** 0032: cuántas veces se admite dentro de esa espera. */
+  veces: number;
   visitas: EleccionVisita;
   /** Con «Otro…»: la palabra propia en singular y plural (26-nov-2026). */
   visitaUna: string;
@@ -82,7 +84,7 @@ export default function CrearClub() {
 function EditorClub({ contexto }: { contexto: ReturnType<typeof useFideliza> }) {
   const { companyId, ajustes, puede, recargar: recargarCtx, cargando: cargandoContexto } = contexto;
   const avisar = useAvisar();
-  const [c, setC] = useState<Club>({ negocio: '', nombre: '', logo: '', color: '#FF4900', tarjeta: 'viva', sello: 'check', sellos: 8, premio: '', espera: 0, visitas: 'visitas', visitaUna: '', visitaVarias: '', wallet: true, walletEnlace: true, avisos: true, registro: REGISTRO_ACTUAL });
+  const [c, setC] = useState<Club>({ negocio: '', nombre: '', logo: '', color: '#FF4900', tarjeta: 'viva', sello: 'check', sellos: 8, premio: '', espera: null, veces: 1, visitas: 'visitas', visitaUna: '', visitaVarias: '', wallet: true, walletEnlace: true, avisos: true, registro: REGISTRO_ACTUAL });
   const modo = useSesion().compania?.business_mode ?? null;
   /** Lo último que se tocó de «Lo que ve tu cliente»: se resalta en la vista previa. */
   const [foco, setFoco] = useState<string | null>(null);
@@ -128,8 +130,9 @@ function EditorClub({ contexto }: { contexto: ReturnType<typeof useFideliza> }) 
       sello: selloValido(estilo?.sello),
       sellos: regla.reward_threshold && regla.reward_threshold > 0 ? Math.min(20, regla.reward_threshold) : 8,
       premio: regla.reward_description ?? '',
-      // Horas guardadas → el día más cercano de la lista (12 h, del asistente, se ve como 1 día).
-      espera: regla.cooldown_hours ? ESPERAS.reduce((a, b) => (Math.abs(b * 24 - regla.cooldown_hours!) < Math.abs(a * 24 - regla.cooldown_hours!) ? b : a), 1) : 0,
+      // En visitas y puntos se cambia al instante (sin publicar): vale lo vigente, no el borrador.
+      espera: (regla.rule_type !== 'stamps' && datos.version ? datos.version.cooldown_hours : regla.cooldown_hours) ?? null,
+      veces: (regla.rule_type === 'stamps' ? p?.draft?.cooldown_max : undefined) ?? p?.cooldown_max ?? 1,
       visitas: nombreVisita(estilo?.visitas, negocio, SELLOS.find((x) => x.id === estilo?.sello)?.rubro, estilo, modo).id,
       visitaUna: estilo?.visita_una ?? '',
       visitaVarias: estilo?.visita_varias ?? '',
@@ -147,6 +150,8 @@ function EditorClub({ contexto }: { contexto: ReturnType<typeof useFideliza> }) 
   const programa = datos?.programa ?? null;
   const reglaActual = programa?.draft?.rule_type ?? datos?.version?.rule_type ?? null;
   const otroTipo = Boolean(reglaActual && reglaActual !== 'stamps');
+  /** La base ya tiene la 0032. */
+  const conVeces = programa?.cooldown_max !== undefined;
 
   const errores: Errores = {};
   if (!ajustes && c.negocio.trim().length < 2) errores.negocio = 'Escribe el nombre de tu negocio.';
@@ -178,6 +183,14 @@ function EditorClub({ contexto }: { contexto: ReturnType<typeof useFideliza> }) 
   if (error) return <Fallo texto={error} />;
   const editable = puede('program.edit');
   const registroCambio = JSON.stringify(c.registro) !== JSON.stringify(base?.registro ?? REGISTRO_ACTUAL);
+  const esperaCambio = Boolean(base) && (c.espera !== base!.espera || c.veces !== base!.veces);
+  const opcionesEspera = (
+    <section className="card fz-club__sec">
+      <small className="fz-club__paso">Club · Cada cuánto suma la misma persona</small>
+      <EsperaRegistros horas={c.espera} veces={conVeces ? c.veces : undefined} cosa={reglaActual === 'visits' ? 'visita' : reglaActual === 'points' ? 'compra' : 'sello'}
+        editable={editable && !ocupado} alCambiar={(espera, veces) => setC((actual) => ({ ...actual, espera, veces }))} />
+    </section>
+  );
   const opcionesRegistro = datos?.alta && (
     <OpcionesRegistro registro={c.registro} google={datos.alta.google} editable={editable && !ocupado}
       alCambiar={(registro) => { setC((actual) => ({ ...actual, registro })); setVista('registro'); }} />
@@ -194,14 +207,15 @@ function EditorClub({ contexto }: { contexto: ReturnType<typeof useFideliza> }) 
           </span>
           <Link className="btn btn-ghost btn-sm" href="/panel/fideliza/programa">Cambiar reglas</Link>
         </div>
+        {conVeces && programa?.current_version_id && opcionesEspera}
         {opcionesRegistro}
         {datos?.alta && <VistaRegistro registro={c.registro} negocio={c.negocio} logo={c.logo} color={c.color} club={c.nombre} />}
-        {editable && registroCambio && (
+        {editable && (registroCambio || esperaCambio) && (
           <div className="guardar-barra">
             <div className="guardar-barra__in">
               <span className="guardar-barra__txt">Tienes cambios sin publicar</span>
               <button type="button" className="btn btn-ghost btn-sm" disabled={ocupado} onClick={descartar}>Descartar</button>
-              <button type="button" className="btn btn-primary" disabled={ocupado} onClick={() => void publicarSoloRegistro()}>
+              <button type="button" className="btn btn-primary" disabled={ocupado} onClick={() => void publicarSinReglas()}>
                 {ocupado ? 'Publicando…' : 'Guardar y publicar'}
               </button>
             </div>
@@ -255,13 +269,18 @@ function EditorClub({ contexto }: { contexto: ReturnType<typeof useFideliza> }) 
     return accion('registro.guardar', { companyId, registro: c.registro });
   }
 
-  async function publicarSoloRegistro() {
+  /** Clubes de visitas o puntos: la espera y el registro se guardan al instante, sin otra versión de la regla. */
+  async function publicarSinReglas() {
     setOcupado(true);
     try {
-      await guardarRegistro();
+      if (esperaCambio && programa) {
+        await accion('programa.espera', { companyId, programId: programa.id, horas: c.espera, veces: c.espera ? c.veces : 1 });
+      }
+      if (registroCambio) await guardarRegistro();
       setBase(c);
       recargarCtx();
-      avisar('Registro actualizado.', 'ok');
+      recargar();
+      avisar(esperaCambio ? 'Guardado. La Caja ya lo usa.' : 'Registro actualizado.', 'ok');
     } catch (e) {
       avisar(mensaje(e), 'error');
     } finally {
@@ -272,7 +291,7 @@ function EditorClub({ contexto }: { contexto: ReturnType<typeof useFideliza> }) 
   async function publicar() {
     if (yaPublicado && base && registroCambio &&
         JSON.stringify({ ...c, registro: base.registro }) === JSON.stringify(base)) {
-      return publicarSoloRegistro();
+      return publicarSinReglas();
     }
     if (!v.comprobar()) return avisar('Faltan datos: revisa lo marcado en rojo.', 'error');
     // 26-nov-2026 (Alvaro: «al guardar mi club parece como que se borró todo»): la pantalla
@@ -316,7 +335,8 @@ function EditorClub({ contexto }: { contexto: ReturnType<typeof useFideliza> }) 
         min_purchase_cents: (base.min_purchase_cents as number) ?? 0,
         reward_threshold: c.sellos,
         reward_description: c.premio.trim(),
-        cooldown_hours: c.espera > 0 ? c.espera * 24 : null,
+        cooldown_hours: c.espera,
+        ...(conVeces ? { cooldown_max: c.espera ? c.veces : 1 } : {}),
       };
       const id = await accion<string>('programa.guardar', {
         companyId,
@@ -485,22 +505,7 @@ function EditorClub({ contexto }: { contexto: ReturnType<typeof useFideliza> }) 
           <small className="fz-def">Un sello por compra. Con {c.sellos} sellos, {c.premio.trim() || 'el premio'}. {c.sellos > 12 ? 'Con más de 12, la tarjeta muestra una barra en vez de casillas.' : ''}</small>
         </section>
 
-        <section className="card fz-club__sec">
-          <small className="fz-club__paso">Club · Un sello cada cuánto</small>
-          <div className="fz-fila" role="radiogroup" aria-label="Espera entre sellos" style={{ gap: 6, flexWrap: 'wrap' }}>
-            {ESPERAS.map((d) => (
-              <button key={d} type="button" role="radio" aria-checked={c.espera === d} disabled={!editable}
-                className={`btn btn-sm ${c.espera === d ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setC({ ...c, espera: d })}>
-                {d === 0 ? 'Sin espera' : d === 1 ? '1 día' : `${d} días`}
-              </button>
-            ))}
-          </div>
-          <small className="fz-def">
-            {c.espera === 0
-              ? 'A la misma persona se le puede dar otro sello en cualquier momento.'
-              : `A la misma persona no se le da otro sello hasta ${c.espera === 1 ? '24 horas' : `${c.espera} días`} después del último. La caja avisa desde cuándo puede.`}
-          </small>
-        </section>
+        {opcionesEspera}
 
         {opcionesRegistro}
 

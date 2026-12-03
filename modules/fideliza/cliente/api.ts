@@ -126,7 +126,9 @@ export interface Programa {
   short_description: string;
   objective: string | null;
   status: 'draft' | 'active' | 'paused' | 'error';
-  draft: Partial<Version> & { valid_to?: string | null };
+  draft: Partial<Version> & { valid_to?: string | null; cooldown_max?: number };
+  /** 0032: cuántas veces se admite a la misma persona dentro de la espera (sin la 0032, no viene). */
+  cooldown_max?: number;
   current_version_id: string | null;
   published_at: string | null;
   last_error: string | null;

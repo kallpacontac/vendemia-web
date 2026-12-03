@@ -5,13 +5,14 @@
  *
  *   · Niveles del mes: el saldo vuelve a 0 cada mes y cada nivel da su beneficio
  *     (solo vale el más alto) y sus regalos (se suman).
- *   · Espera entre visitas: con 12 h, la misma persona no suma dos veces seguidas.
+ *   · Espera entre visitas: con 12 h, la misma persona no suma dos veces seguidas (o hasta N, 0032).
  *   · Bono: un botón en la caja que suma de golpe (p. ej. «Reto del BOX +4»).
  *
  * Todo opcional. Sin tocar nada, el programa funciona como siempre.
  */
 import type { ReactNode } from 'react';
 import type { Nivel, Programa } from '@/modules/fideliza/cliente/api';
+import EsperaRegistros from '@/modules/fideliza/ui/EsperaRegistros';
 
 type Borrador = Programa['draft'];
 
@@ -23,12 +24,15 @@ export default function NivelesDelMes({
   ponNiveles,
   setB,
   campo,
+  conVeces,
 }: {
   b: Borrador;
   editable: boolean;
   ponNiveles: (n: Nivel[] | null) => void;
   setB: (f: (x: Borrador) => Borrador) => void;
   campo: (label: string, hijo: ReactNode, ayuda?: string, clave?: string) => ReactNode;
+  /** La base ya tiene la 0032 (cuántas veces dentro de la espera). */
+  conVeces: boolean;
 }) {
   const niveles = b.period === 'month' ? (b.tiers ?? []) : null;
   const cuenta = b.rule_type === 'visits' ? 'visitas' : 'sellos';
@@ -93,51 +97,46 @@ export default function NivelesDelMes({
           : undefined,
         'niveles',
       )}
-      <div className="fz-col2">
-        {campo(
-          'Espera entre visitas (horas, opcional)',
+      {campo(
+        'Cada cuánto se le puede sumar a la misma persona',
+        <EsperaRegistros
+          horas={b.cooldown_hours ?? null}
+          veces={conVeces ? (b.cooldown_max ?? 1) : undefined}
+          cosa={b.rule_type === 'visits' ? 'visita' : 'sello'}
+          editable={editable}
+          alCambiar={(horas, veces) => setB((x) => ({ ...x, cooldown_hours: horas, ...(conVeces ? { cooldown_max: veces } : {}) }))}
+        />,
+        undefined,
+        'espera',
+      )}
+      {campo(
+        'Bono (opcional)',
+        <div className="fz-fila" style={{ gap: 8 }}>
           <input
             className="input"
+            style={{ flex: 2 }}
+            maxLength={40}
+            value={b.bonus_label ?? ''}
+            disabled={!editable}
+            placeholder="Reto del BOX"
+            onChange={(e) => setB((x) => ({ ...x, bonus_label: e.target.value, bonus_units: e.target.value.trim() ? (x.bonus_units ?? 4) : x.bonus_units }))}
+          />
+          <input
+            className="input"
+            style={{ flex: 1 }}
             type="number"
             min={1}
-            max={168}
-            value={b.cooldown_hours ?? ''}
+            max={100}
+            value={b.bonus_units ?? ''}
             disabled={!editable}
-            placeholder="12"
-            onChange={(e) => setB((x) => ({ ...x, cooldown_hours: e.target.value ? Number(e.target.value) : null }))}
-          />,
-          'Con 12, a la misma persona no se le suma otra vez hasta 12 horas después. Vacío = sin espera.',
-          'espera',
-        )}
-        {campo(
-          'Bono (opcional)',
-          <div className="fz-fila" style={{ gap: 8 }}>
-            <input
-              className="input"
-              style={{ flex: 2 }}
-              maxLength={40}
-              value={b.bonus_label ?? ''}
-              disabled={!editable}
-              placeholder="Reto del BOX"
-              onChange={(e) => setB((x) => ({ ...x, bonus_label: e.target.value, bonus_units: e.target.value.trim() ? (x.bonus_units ?? 4) : x.bonus_units }))}
-            />
-            <input
-              className="input"
-              style={{ flex: 1 }}
-              type="number"
-              min={1}
-              max={100}
-              value={b.bonus_units ?? ''}
-              disabled={!editable}
-              placeholder="4"
-              aria-label="Cuánto suma el bono"
-              onChange={(e) => setB((x) => ({ ...x, bonus_units: e.target.value ? Number(e.target.value) : null }))}
-            />
-          </div>,
-          `Sale como botón en la caja y en Clientes. Suma ${cuenta} de golpe y no cuenta para la espera.`,
-          'bono',
-        )}
-      </div>
+            placeholder="4"
+            aria-label="Cuánto suma el bono"
+            onChange={(e) => setB((x) => ({ ...x, bonus_units: e.target.value ? Number(e.target.value) : null }))}
+          />
+        </div>,
+        `Sale como botón en la caja y en Clientes. Suma ${cuenta} de golpe y no cuenta para la espera.`,
+        'bono',
+      )}
     </>
   );
 }

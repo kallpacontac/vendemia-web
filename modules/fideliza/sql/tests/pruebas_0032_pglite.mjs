@@ -84,6 +84,7 @@ const marca = (c, m, kind = 'visit') => q(FIRMA, [c, m, kind, clave()]);
 const FIRMA = `select loyalty_record(p_company => $1, p_member => $2::uuid, p_kind => $3, p_idempotency_key => $4, p_amount_cents => 0, p_location => null, p_external_ref => null, p_source => 'cashier')`;
 const sello = await v1(`select loyalty_nfc_guardar('kallpa', null, '{"nombre":"Fotocheck","desde":"00:00","hasta":"23:59","dias":[1,2,3,4,5,6,7],"espera_min":0}'::jsonb)`);
 
+const alta6 = async () => { const m = await alta('kallpa', 'Seis'); await hace('kallpa', asis, m, 11); return m; };
 const ana = await alta('kallpa', 'Ana', 'A'.repeat(40));
 await hace('kallpa', asis, ana, 11);
 ok('ANTES: marcó hace 11 h y no deja (lo de Luis)', /cooldown/.test(await err(() => marca('kallpa', ana))));
@@ -91,7 +92,26 @@ ok('ANTES: marcó hace 11 h y no deja (lo de Luis)', /cooldown/.test(await err((
 await db.exec(S32);
 const r2 = (await db.exec(S32)).at(-1).rows;
 console.log(r2);
-ok('se corre dos veces; Asistencia 3 y Compra 1', r2[0].hasta === 3 && r2[0].en_horas === 12 && r2.slice(1).every((x) => x.hasta === 1));
+ok('se corre dos veces y nadie cambia: 1 vez', r2.length === 2 && r2.every((x) => x.veces === 1 && x.en_horas === 12));
+ok('recién corrida, Kallpa sigue igual', /cooldown/.test(await err(() => marca('kallpa', ana))));
+
+// El dueño lo elige en el panel.
+const espera = (c, prog, h, n) => v1(`select loyalty_espera_guardar($1, $2::uuid, $3::int, $4::int)`, [c, prog, h, n]);
+const estado = async (prog) => (await q(`select p.cooldown_max m, v.cooldown_hours h, p.draft ->> 'cooldown_hours' dh, p.draft ->> 'cooldown_max' dm, p.draft -> 'tiers' is not null t from loyalty_programs p join loyalty_program_versions v on v.id = p.current_version_id where p.id = $1`, [prog]))[0];
+await como(CAJERO);
+ok('un cajero no puede cambiarla', (await err(() => espera('kallpa', asis, 12, 3))) !== '');
+await como(U);
+ok('0 veces, 21 veces, 0 h y 169 h no valen', (await Promise.all([[12, 0], [12, 21], [0, 1], [169, 1]].map(([h, n]) => err(() => espera('kallpa', asis, h, n))))).every((e) => /invalid_rule/.test(e)));
+ok('no se puede tocar la tarjeta de otro negocio', /not_found/.test(await err(() => espera('c2', asis, 12, 3))));
+await espera('kallpa', asis, 6, 1);
+const seis = await alta6();
+ok('1 vez cada 6 h: marcó hace 11 h → deja', (await err(() => marca('kallpa', seis))) === '');
+await espera('kallpa', asis, null, 5);
+let e1 = await estado(asis);
+ok('sin espera: se guarda sin horas y con 1 vez', e1.h === null && e1.m === 1);
+await espera('kallpa', asis, 12, 3);
+e1 = await estado(asis);
+ok('12 h y 3 veces: versión, tarjeta y borrador de acuerdo; los niveles siguen', e1.h === 12 && e1.m === 3 && e1.dh === '12' && e1.dm === '3' && e1.t);
 ok('marcó hace 11 h → ya deja', (await err(() => marca('kallpa', ana))) === '');
 ok('3.ª en 12 h → deja', (await err(() => marca('kallpa', ana))) === '');
 let det = '';
@@ -107,8 +127,8 @@ const ult = await v1(`select id from loyalty_transactions where member_id = $1 o
 await q(`select loyalty_refund($1, $2::uuid, null, $3, $4)`, ['kallpa', ult, 'me equivoqué', clave()]);
 ok('si se deshace una, vuelve a haber lugar', (await err(() => marca('kallpa', tres))) === '');
 
-// El sello: 60 min entre toques, aunque estuviera «Sin espera».
-ok('el sello de Kallpa queda en 60 min', (await v1(`select espera_min from loyalty_nfc_sellos where company_id = 'kallpa'`)) === 60);
+// El sello tiene su propia espera entre toques.
+await q(`select loyalty_nfc_guardar('kallpa', id, '{"espera_min":60}'::jsonb) from loyalty_nfc_sellos where company_id = 'kallpa'`);
 const cod = await v1(`select codigo from loyalty_nfc_sellos where company_id = 'kallpa'`);
 const eva = await alta('kallpa', 'Eva', 'E'.repeat(40));
 await hace('kallpa', asis, eva, 11);
@@ -121,11 +141,22 @@ ok('otro negocio: la 1.ª deja', (await err(() => marca('c2', beto, 'purchase'))
 ok('otro negocio: la 2.ª se bloquea, como siempre', /cooldown/.test(await err(() => marca('c2', beto, 'purchase'))));
 
 await q(`select loyalty_program_publish('kallpa', $1)`, [asis]).catch((e) => console.log('publicar:', e.message));
-ok('volver a publicar no lo quita', (await v1(`select cooldown_max from loyalty_programs where id = $1`, [asis])) === 3);
+ok('volver a publicar no lo quita', (await estado(asis)).m === 3 && (await estado(asis)).h === 12);
+const b2 = { rule_type: 'stamps', stamps_per_purchase: 1, reward_threshold: 8, reward_description: 'Algo', cooldown_hours: 24 };
+await q(`select loyalty_program_save('c2', $1, 'Club Otro', 'x', 'repeat', $2::jsonb)`, [p2, JSON.stringify({ ...b2, cooldown_max: 2 })]);
+ok('guardar el borrador no cambia nada hasta publicar', (await estado(p2)).m === 1);
+await q(`select loyalty_program_publish('c2', $1)`, [p2]);
+ok('publicar aplica las veces del borrador', (await estado(p2)).m === 2 && (await estado(p2)).h === 24);
+ok('y ahora deja la 2.ª', (await err(() => marca('c2', beto, 'purchase'))) === '');
+ok('pero no la 3.ª', /cooldown/.test(await err(() => marca('c2', beto, 'purchase'))));
+await q(`select loyalty_program_save('c2', $1, 'Club Otro', 'x', 'repeat', $2::jsonb)`, [p2, JSON.stringify(b2)]);
+await q(`select loyalty_program_publish('c2', $1)`, [p2]);
+ok('publicar sin ese dato lo conserva', (await estado(p2)).m === 2);
 
 await db.exec(D32);
 ok('deshacer: vuelve a bloquear la 2.ª', /cooldown/.test(await err(() => marca('kallpa', eva))));
 await db.exec(S32);
-ok('y se puede volver a aplicar', (await v1(`select cooldown_max from loyalty_programs where id = $1`, [asis])) === 3);
+await espera('kallpa', asis, 12, 3);
+ok('y se puede volver a aplicar', (await estado(asis)).m === 3);
 console.log(fallos ? `\n${fallos} MAL` : '\nTodo bien');
 process.exit(fallos ? 1 : 0);

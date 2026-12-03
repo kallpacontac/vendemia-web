@@ -1,5 +1,5 @@
 -- Deshace la 0032: vuelve la regla de la 0015 (una visita por espera, para todos).
--- Los sellos de Kallpa se quedan en 60 min (Mi club › QR y placas para cambiarlo).
+-- Las horas de espera de cada tarjeta se quedan como estén.
 begin;
 
 create or replace function public.loyalty_tx_reglas()
@@ -42,6 +42,9 @@ begin
     return new;
 end $$;
 
+drop function if exists public.loyalty_espera_guardar(text, uuid, integer, integer);
+drop trigger if exists tr_loyalty_programs_cooldown_max on public.loyalty_programs;
+drop function if exists public.loyalty_programs_cooldown_max();
 alter table public.loyalty_programs drop constraint if exists loyalty_programs_cooldown_max_ck;
 alter table public.loyalty_programs drop column if exists cooldown_max;
 
