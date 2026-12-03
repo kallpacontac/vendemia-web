@@ -1,18 +1,17 @@
 -- ═══════════════════════════════════════════════════════════════════════════════
--- VENDEMIA FIDELIZA · 0032 · Hasta N registros dentro de la espera   (03-dic-2026)
+-- VENDEMIA FIDELIZA · 0032 · Hasta N registros dentro de la espera, configurable   (03-dic-2026)
 --
 -- Kallpa: una alumna marcó ayer en la noche y hoy a las 6 a. m. la caja no dejaba registrarla,
--- porque no habían pasado las 12 h de espera. El dueño pide «hasta 3 registros y de ahí que se
--- bloquee».
+-- porque no habían pasado las 12 h de espera. Pidieron «hasta 3 registros y de ahí que se bloquee»
+-- y Alvaro, que cada negocio lo elija en el panel.
 --
---   · loyalty_programs.cooldown_max: cuántas visitas se admiten dentro de la espera. De serie 1,
---     o sea, lo de siempre: NINGÚN otro negocio cambia.
---   · Kallpa, línea Asistencia: 3. Con su espera de 12 h: hasta 3 en 12 h; la 4.ª se bloquea y el
---     aviso dice desde cuándo puede. La línea Compra no tiene espera y no se toca.
---   · Los sellos de Kallpa (fotocheck y QR) quedan en 60 min entre dos toques de la misma persona:
---     es lo que evita que alguien se sume 3 seguidas con su propio celular. En la Caja no aplica.
+--   · loyalty_programs.cooldown_max: cuántas veces se admite a la misma persona dentro de la
+--     espera. De serie 1, o sea, lo de siempre: correr esto NO cambia a ningún negocio.
+--   · loyalty_espera_guardar: cambia la espera y las veces AL INSTANTE, sin publicar otra versión
+--     (Mi club › Tu tarjeta en los clubes de visitas o puntos).
+--   · Al publicar, si el borrador trae `cooldown_max`, se aplica (trigger en loyalty_programs, para
+--     no reescribir loyalty_program_publish).
 --
--- No depende de la versión publicada: vale al instante y volver a publicar la tarjeta no lo quita.
 -- Se puede correr dos veces. OJO: volver a correr la 0015 repone la regla de antes; después, esta.
 -- Para volver atrás: 0032_varias_por_espera_deshacer.sql
 -- ═══════════════════════════════════════════════════════════════════════════════
@@ -69,26 +68,62 @@ begin
     return new;
 end $$;
 
--- ── Kallpa ───────────────────────────────────────────────────────────────────
-update public.loyalty_programs
-   set cooldown_max = 3, updated_at = now()
- where company_id = 'kallpa' and parent_program_id is null and status in ('active', 'paused');
-
-do $$
+-- ── Publicar aplica las veces del borrador ───────────────────────────────────
+create or replace function public.loyalty_programs_cooldown_max()
+returns trigger language plpgsql as $$
 begin
-    if to_regclass('public.loyalty_nfc_sellos') is not null then
-        update public.loyalty_nfc_sellos set espera_min = 60, updated_at = now()
-         where company_id = 'kallpa' and espera_min <> 60;
+    if coalesce(new.draft ->> 'cooldown_max', '') ~ '^[0-9]{1,3}$' then
+        new.cooldown_max := least(20, greatest(1, (new.draft ->> 'cooldown_max')::int));
     end if;
+    return new;
 end $$;
+revoke execute on function public.loyalty_programs_cooldown_max() from public, anon, authenticated;
+
+drop trigger if exists tr_loyalty_programs_cooldown_max on public.loyalty_programs;
+create trigger tr_loyalty_programs_cooldown_max
+    before update of current_version_id on public.loyalty_programs
+    for each row when (new.current_version_id is distinct from old.current_version_id)
+    execute function public.loyalty_programs_cooldown_max();
+
+-- ── Cambiarla al instante ────────────────────────────────────────────────────
+-- p_hours null = sin espera. Toca la versión vigente y el borrador: así, publicar después otra
+-- cosa no devuelve la espera de antes.
+create or replace function public.loyalty_espera_guardar(p_company text, p_program uuid, p_hours integer, p_max integer)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+    p public.loyalty_programs;
+    v_antes integer;
+    v_max integer := case when p_hours is null then 1 else coalesce(p_max, 1) end;
+begin
+    perform public.loyalty_require(p_company, 'program.edit');
+    if p_hours is not null and p_hours not between 1 and 168 then perform public.loyalty_err('invalid_rule', 'cooldown_hours'); end if;
+    if v_max not between 1 and 20 then perform public.loyalty_err('invalid_rule', 'cooldown_max'); end if;
+    select * into p from public.loyalty_programs where company_id = p_company and id = p_program for update;
+    if not found or p.current_version_id is null then perform public.loyalty_err('not_found'); end if;
+
+    select cooldown_hours into v_antes from public.loyalty_program_versions where id = p.current_version_id;
+    update public.loyalty_program_versions set cooldown_hours = p_hours where id = p.current_version_id;
+    update public.loyalty_programs
+       set cooldown_max = v_max,
+           draft = case when draft = '{}'::jsonb then draft
+                        else draft || jsonb_build_object('cooldown_hours', p_hours, 'cooldown_max', v_max) end,
+           updated_at = now()
+     where id = p.id;
+    perform public.loyalty_audit(p_company, 'program.cooldown', 'loyalty_programs', p.id::text,
+        jsonb_build_object('antes', jsonb_build_object('horas', v_antes, 'veces', p.cooldown_max),
+                           'ahora', jsonb_build_object('horas', p_hours, 'veces', v_max)));
+    return jsonb_build_object('cooldown_hours', p_hours, 'cooldown_max', v_max);
+end $$;
+revoke execute on function public.loyalty_espera_guardar(text, uuid, integer, integer) from public, anon;
+grant execute on function public.loyalty_espera_guardar(text, uuid, integer, integer) to authenticated;
 
 commit;
 
 notify pgrst, 'reload schema';
 
--- Comprobación: Kallpa, su tarjeta principal con 3 y sus horas de espera (12).
-select p.company_id, p.name as tarjeta, p.status, p.cooldown_max as hasta, v.cooldown_hours as en_horas
+-- Comprobación: la espera de cada tarjeta publicada y cuántas veces admite dentro (de serie, 1).
+select p.company_id, p.name as tarjeta, p.cooldown_max as veces, v.cooldown_hours as en_horas
   from public.loyalty_programs p
-  left join public.loyalty_program_versions v on v.id = p.current_version_id
- where p.company_id = 'kallpa'
- order by p.parent_program_id nulls first;
+  join public.loyalty_program_versions v on v.id = p.current_version_id
+ where p.parent_program_id is null and p.status in ('active', 'paused')
+ order by p.company_id;

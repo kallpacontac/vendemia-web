@@ -48,6 +48,7 @@ tocar ese repositorio. No chocan: todo usa el prefijo `loyalty_`.
 | `0020_portafolio.sql` | Sube el tope de `page_style` a 12 000 caracteres para el **portafolio** de la página de enlaces (trabajos con foto) y hace que cambiar solo el portafolio no resincronice Google Wallet |
 
 | `0024_visita_en_la_tarjeta.sql` | La tarjeta pública dice, en cada sello que vino de cobrar una cita en la Caja (clave `cita-<id>`), el servicio, quién atendió y la sede, más `reservar_slug` para «Reservar otra vez con…». Solo cambia `movements` de `loyalty_srv_card`; vale también para los sellos ya dados. Prueba: `tests/pruebas_0024_pglite.mjs` |
+| `0032_varias_por_espera.sql` | Cuántas veces se admite a la misma persona dentro de la espera (`cooldown_max`, de serie 1: nadie cambia al correrla) y `loyalty_espera_guardar` para cambiar la espera y las veces al instante desde Mi club. Re-correr 0015 la pisa: después, esta. Prueba: `tests/pruebas_0032_pglite.mjs`. Deshacer: `0032_varias_por_espera_deshacer.sql` |
 
 **Aplicar:** SQL Editor de Supabase, en orden (0001 → 0018), cada fichero entero. Primero en
 staging, y allí pegar `tests/pruebas.sql` (no deja nada escrito: acaba en

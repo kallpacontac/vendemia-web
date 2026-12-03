@@ -64,6 +64,8 @@ const borrador = z
       .nullable()
       .optional(),
     cooldown_hours: z.number().int().min(1).max(168).nullable().optional(),
+    // 0032: cuántas veces dentro de la espera. Se aplica al publicar.
+    cooldown_max: z.number().int().min(1).max(20).optional(),
     bonus_label: textoCorto(40).nullable().optional(),
     bonus_units: z.number().int().min(1).max(100).nullable().optional(),
   })
@@ -445,6 +447,12 @@ export const ACCIONES = {
   'programa.publicar': accion({
     esquema: z.object({ companyId: compania, programId: uuid }),
     ejecutar: (d, { sb }) => rpc(sb, 'loyalty_program_publish', { p_company: d.companyId, p_program: d.programId }),
+  }),
+  // 0032: la espera y cuántas veces dentro de ella, al instante (sin publicar otra versión).
+  'programa.espera': accion({
+    esquema: z.object({ companyId: compania, programId: uuid, horas: z.number().int().min(1).max(168).nullable(), veces: z.number().int().min(1).max(20) }),
+    ejecutar: (d, { sb }) =>
+      rpc(sb, 'loyalty_espera_guardar', { p_company: d.companyId, p_program: d.programId, p_hours: d.horas, p_max: d.veces }),
   }),
   // 0017: convertir un programa en línea de otro (Kallpa: «Compra» cuelga de «Asistencia»).
   'programa.linea': accion({

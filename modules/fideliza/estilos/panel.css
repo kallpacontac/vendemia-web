@@ -732,3 +732,12 @@ fieldset.fz-club__registro small{display:block}
 .fz-sellos__soloqr b{display:block;font-size:13.5px}
 .fz-sellos__soloqr small{display:block;color:#6b6c66;font-size:12.5px;line-height:1.45;margin-top:2px}
 .fz-cl-canjear{display:inline-flex;align-items:center;gap:5px;margin-left:10px;background:#1f7a4d;border-color:#1f7a4d;color:#fff}
+
+/* Cada cuánto se le puede sumar a la misma persona (EsperaRegistros, sql/0032). */
+.fz-espera{display:grid;gap:8px}
+.fz-espera__ops{display:flex;flex-wrap:wrap;gap:6px}
+.fz-espera__otro{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.fz-espera__otro .input{width:80px}
+.fz-espera__otro .select{width:auto}
+.fz-espera__otro small{color:var(--red,#c0392b)}
+.fz-espera__sub{margin:6px 0 0}

@@ -85,6 +85,8 @@ const CLAVES_REGLA = [
   'reward_threshold', 'reward_description', 'reward_valid_days', 'valid_to', 'location_ids',
   // 0015: niveles del mes, espera entre operaciones y bono.
   'period', 'tiers', 'cooldown_hours', 'bonus_label', 'bonus_units',
+  // 0032: no vive en la versión sino en el programa (se aplica al publicar).
+  'cooldown_max',
 ] as const;
 const mismoValor = (k: string, a: unknown, b: unknown) => {
   if (k === 'valid_to') return (a ? new Date(String(a)).getTime() : null) === (b ? new Date(String(b)).getTime() : null);
@@ -145,7 +147,7 @@ function ProgramaPagina() {
     if (!p) return;
     setProg({ name: p.name, description: p.short_description, objective: p.objective });
     const base = Object.keys(p.draft ?? {}).length ? p.draft : (datos?.versiones[0] ?? {});
-    setB((x) => ({ ...x, ...base }));
+    setB((x) => ({ ...x, ...(p.cooldown_max ? { cooldown_max: p.cooldown_max } : {}), ...base }));
     setTextos((t) => ({
       ...t,
       min: base.min_purchase_cents ? String(base.min_purchase_cents / 100) : '',
@@ -185,7 +187,11 @@ function ProgramaPagina() {
   const sinPublicar = Boolean(
     publicada &&
       Object.keys(borradorGuardado).length &&
-      CLAVES_REGLA.some((k) => !mismoValor(k, borradorGuardado[k], (publicada as unknown as Record<string, unknown>)[k])),
+      CLAVES_REGLA.some((k) =>
+        k === 'cooldown_max'
+          ? borradorGuardado[k] != null && borradorGuardado[k] !== (datos?.programa?.cooldown_max ?? 1)
+          : !mismoValor(k, borradorGuardado[k], (publicada as unknown as Record<string, unknown>)[k]),
+      ),
   );
   const tipoBloqueado = Boolean(publicada);
   const ejemploCent = aCentimos(textos.ejemplo) ?? 0;
@@ -650,6 +656,7 @@ function ProgramaPagina() {
                 ponNiveles={ponNiveles}
                 setB={setB}
                 campo={campo}
+                conVeces={datos?.programa?.cooldown_max !== undefined}
               />
             )}
             {campo('El programa termina el (opcional)', <input className="input" type="date" value={b.valid_to ? b.valid_to.slice(0, 10) : ''} disabled={!editable} onChange={(e) => setB({ ...b, valid_to: e.target.value ? `${e.target.value}T23:59:59-05:00` : null })} />, 'Pasada esa fecha no se acumula hasta que publiques otra regla.', 'fin')}
