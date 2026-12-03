@@ -5,7 +5,9 @@
  * ese tiempo (cooldown_max, 0032). 03-dic-2026, Alvaro: «configurable: las opciones más comunes y
  * una opción Otro para ingresar».
  *
- * Solo enseña y avisa del cambio: guarda quien lo usa (Tu tarjeta o el asistente del programa).
+ * Solo enseña y avisa del cambio: guarda quien lo usa. Vive en UN sitio por tipo de club: las
+ * tarjetas de sellos, en Tu tarjeta; las de visitas, en el paso 4 de sus reglas (Alvaro, 3-dic:
+ * «perdemos un orden» cuando salía en los dos).
  * Sin la 0032 (`veces` undefined) sale solo la espera, como antes.
  */
 import { useState } from 'react';
@@ -23,17 +25,23 @@ const MAX_VECES = 20;
 
 export const textoHoras = (h: number) => (h % 24 === 0 ? (h === 24 ? '1 día' : `${h / 24} días`) : h === 1 ? '1 hora' : `${h} horas`);
 
+/** «sin espera» / «1 vez cada 12 horas» / «hasta 3 veces en 12 horas». */
+export const textoEspera = (horas: number | null | undefined, veces = 1) =>
+  !horas ? 'sin espera' : veces > 1 ? `hasta ${veces} veces en ${textoHoras(horas)}` : `1 vez cada ${textoHoras(horas)}`;
+
 /** El entero escrito si está entre 1 y `max`; si no, null. */
 const entero = (t: string, max: number) => (/^\d{1,3}$/.test(t.trim()) && Number(t) >= 1 && Number(t) <= max ? Number(t) : null);
 
 export default function EsperaRegistros({
-  horas, veces, cosa, editable, alCambiar,
+  horas, veces, cosa, editable, alInstante, alCambiar,
 }: {
   /** null = sin espera. */
   horas: number | null;
   veces?: number;
-  cosa: 'visita' | 'sello' | 'compra';
+  cosa: 'visita' | 'sello';
   editable: boolean;
+  /** Vale al guardar, sin publicar: se dice, porque lo demás de ese paso sí espera a publicar. */
+  alInstante?: boolean;
   alCambiar: (horas: number | null, veces: number) => void;
 }) {
   // «Otro…» abierto: lo que se va escribiendo. null = cerrado.
@@ -123,6 +131,7 @@ export default function EsperaRegistros({
           : n === 1
             ? `Después de una ${cosa === 'sello' ? 'vez' : cosa}, hay que esperar ${textoHoras(horas)} para sumarle otra. La Caja avisa desde qué hora puede.`
             : `Se le puede sumar hasta ${n} veces en ${textoHoras(horas)}, incluso seguidas. A la siguiente se bloquea y la Caja avisa desde qué hora puede. Con el sello NFC o el QR cuenta además la espera de ese sello (en QR y placas).`}
+        {alInstante && ' Esto vale apenas guardas: no hace falta publicar.'}
       </small>
     </div>
   );

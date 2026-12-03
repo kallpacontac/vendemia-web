@@ -19,6 +19,7 @@ import { Cargando, Fallo, SinPermiso } from '@/modules/fideliza/ui/Estados';
 import { useAvisar } from '@/components/panel/Avisos';
 import { useCargar } from '@/components/panel/useCargar';
 import { accion, ErrorFideliza, lecturas, mensaje, sincronizarEnSegundoPlano, type Nivel, type Programa, type Version } from '@/modules/fideliza/cliente/api';
+import { textoEspera } from '@/modules/fideliza/ui/EsperaRegistros';
 import NivelesDelMes from '@/modules/fideliza/ui/NivelesDelMes';
 import LineasDelClub from '@/modules/fideliza/ui/LineasDelClub';
 import { urlAyuda, urlSuelta } from '@/modules/fideliza/dominio/botones';
@@ -147,7 +148,9 @@ function ProgramaPagina() {
     if (!p) return;
     setProg({ name: p.name, description: p.short_description, objective: p.objective });
     const base = Object.keys(p.draft ?? {}).length ? p.draft : (datos?.versiones[0] ?? {});
-    setB((x) => ({ ...x, ...(p.cooldown_max ? { cooldown_max: p.cooldown_max } : {}), ...base }));
+    // 0032: con el programa publicado, la espera vale al guardar → se enseña la vigente, no la del borrador.
+    const vigente = p.cooldown_max !== undefined && datos?.versiones[0] ? { cooldown_hours: datos.versiones[0].cooldown_hours ?? null, cooldown_max: p.cooldown_max } : {};
+    setB((x) => ({ ...x, ...base, ...vigente }));
     setTextos((t) => ({
       ...t,
       min: base.min_purchase_cents ? String(base.min_purchase_cents / 100) : '',
@@ -194,6 +197,8 @@ function ProgramaPagina() {
       ),
   );
   const tipoBloqueado = Boolean(publicada);
+  /** 0032 corrida y programa publicado: la espera se aplica al guardar. */
+  const esperaAlInstante = Boolean(publicada) && datos?.programa?.cooldown_max !== undefined;
   const ejemploCent = aCentimos(textos.ejemplo) ?? 0;
   const ejemplo = useMemo(() => {
     if (!b.rule_type) return '';
@@ -353,9 +358,24 @@ function ProgramaPagina() {
         objective: prog.objective,
         draft: limpio,
       });
+      // 0032: la espera no espera a publicar (la Caja la usa ya).
+      const veces = draft.cooldown_hours ? (draft.cooldown_max ?? 1) : 1;
+      const esperaCambio = Boolean(
+        esperaAlInstante && ((draft.cooldown_hours ?? null) !== (publicada!.cooldown_hours ?? null) || veces !== datos!.programa!.cooldown_max),
+      );
+      if (esperaCambio) {
+        await accion('programa.espera', { companyId, programId: datos!.programa!.id, horas: draft.cooldown_hours ?? null, veces });
+      }
+      const faltaPublicar = CLAVES_REGLA.some(
+        (k) => k !== 'cooldown_hours' && k !== 'cooldown_max' && !mismoValor(k, (limpio as Record<string, unknown>)[k], (publicada as unknown as Record<string, unknown> | null)?.[k]),
+      );
       // Crear el programa cambia el modo del negocio (pestañas de caja, clientes…).
       if (!datos?.programa) recargarCtx();
-      avisar(publicada ? 'Guardado como borrador. Publícalo en el paso 6 para que lo vean tus clientes.' : 'Guardado');
+      avisar(
+        esperaCambio
+          ? `Listo: ${textoEspera(draft.cooldown_hours, veces)}. La Caja ya lo usa.${faltaPublicar ? ' Lo demás, al publicar en el paso 6.' : ''}`
+          : publicada ? 'Guardado como borrador. Publícalo en el paso 6 para que lo vean tus clientes.' : 'Guardado',
+      );
       releer();
       setTomarBase(true);
       return true;
@@ -379,6 +399,12 @@ function ProgramaPagina() {
     }
     setPaso(n);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  /** «Cambiar» en la línea principal: sus reglas son el paso 4. */
+  async function irAReglas() {
+    await irA(3);
+    setTimeout(() => document.getElementById('fz-pasos')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
   }
 
   /** «Guardar y seguir». En la marca, si el logo no sirve, se queda para enseñar por qué. */
@@ -509,9 +535,11 @@ function ProgramaPagina() {
         </div>
       )}
 
-      {p && p.current_version_id && companyId && <LineasDelClub companyId={companyId} principal={p} editable={editable} />}
+      {p && p.current_version_id && companyId && (
+        <LineasDelClub companyId={companyId} principal={p} version={publicada} editable={editable} cambiarPrincipal={() => void irAReglas()} />
+      )}
 
-      <div className="fz-pasos" role="tablist">
+      <div id="fz-pasos" className="fz-pasos" role="tablist" style={{ scrollMarginTop: 80 }}>
         {PASOS.map((t, i) => (
           <button key={t} role="tab" aria-selected={paso === i} className={paso === i ? 'active' : i < paso ? 'done' : ''} onClick={() => void irA(i)}>
             {i < paso && <Check size={12} />} {i + 1}. {t}
@@ -657,6 +685,7 @@ function ProgramaPagina() {
                 setB={setB}
                 campo={campo}
                 conVeces={datos?.programa?.cooldown_max !== undefined}
+                alInstante={esperaAlInstante}
               />
             )}
             {campo('El programa termina el (opcional)', <input className="input" type="date" value={b.valid_to ? b.valid_to.slice(0, 10) : ''} disabled={!editable} onChange={(e) => setB({ ...b, valid_to: e.target.value ? `${e.target.value}T23:59:59-05:00` : null })} />, 'Pasada esa fecha no se acumula hasta que publiques otra regla.', 'fin')}

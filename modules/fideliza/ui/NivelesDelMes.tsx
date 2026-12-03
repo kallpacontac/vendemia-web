@@ -25,6 +25,7 @@ export default function NivelesDelMes({
   setB,
   campo,
   conVeces,
+  alInstante,
 }: {
   b: Borrador;
   editable: boolean;
@@ -33,6 +34,8 @@ export default function NivelesDelMes({
   campo: (label: string, hijo: ReactNode, ayuda?: string, clave?: string) => ReactNode;
   /** La base ya tiene la 0032 (cuántas veces dentro de la espera). */
   conVeces: boolean;
+  /** Ya publicado: la espera vale al guardar. */
+  alInstante: boolean;
 }) {
   const niveles = b.period === 'month' ? (b.tiers ?? []) : null;
   const cuenta = b.rule_type === 'visits' ? 'visitas' : 'sellos';
@@ -104,6 +107,7 @@ export default function NivelesDelMes({
           veces={conVeces ? (b.cooldown_max ?? 1) : undefined}
           cosa={b.rule_type === 'visits' ? 'visita' : 'sello'}
           editable={editable}
+          alInstante={alInstante}
           alCambiar={(horas, veces) => setB((x) => ({ ...x, cooldown_hours: horas, ...(conVeces ? { cooldown_max: veces } : {}) }))}
         />,
         undefined,

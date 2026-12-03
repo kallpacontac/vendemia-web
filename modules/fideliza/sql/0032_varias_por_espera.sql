@@ -8,7 +8,7 @@
 --   · loyalty_programs.cooldown_max: cuántas veces se admite a la misma persona dentro de la
 --     espera. De serie 1, o sea, lo de siempre: correr esto NO cambia a ningún negocio.
 --   · loyalty_espera_guardar: cambia la espera y las veces AL INSTANTE, sin publicar otra versión
---     (Mi club › Tu tarjeta en los clubes de visitas o puntos).
+--     (en los clubes ya publicados, paso 4 de sus reglas).
 --   · Al publicar, si el borrador trae `cooldown_max`, se aplica (trigger en loyalty_programs, para
 --     no reescribir loyalty_program_publish).
 --
