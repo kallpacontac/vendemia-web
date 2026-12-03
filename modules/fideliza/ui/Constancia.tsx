@@ -19,6 +19,7 @@ import { useState } from 'react';
 import { useAvisar } from '@/components/panel/Avisos';
 import { accion, mensaje } from '@/modules/fideliza/cliente/api';
 import { useFideliza } from '@/modules/fideliza/ui/Contexto';
+import OpcionesYOtro from '@/modules/fideliza/ui/OpcionesYOtro';
 
 const POR_SEMANA = [2, 3, 4];
 const LETRAS = ['', 'L', 'M', 'M', 'J', 'V', 'S', 'D'];
@@ -75,14 +76,8 @@ export default function Constancia({ editable, niveles, siguienteNivel }: { edit
           <span>Te faltan 2 visitas esta semana para no cortarla. ¿Hoy a las 7 p. m., como siempre?</span>
         </div>
         <div className="fz-avisos__pie">
-          <div className="chip-tabs fz-avisos__dias" role="group" aria-label="Racha: visitas por semana">
-            {POR_SEMANA.map((n) => (
-              <button key={n} type="button" className={meta === n ? 'active' : ''} aria-pressed={meta === n}
-                disabled={!editable || ocupado === 'meta'} onClick={() => void guardar({ por_semana: n }, `Listo: ${n} por semana.`, 'meta')}>
-                {n} por semana
-              </button>
-            ))}
-          </div>
+          <OpcionesYOtro etiqueta="Racha: visitas por semana" opciones={POR_SEMANA} min={1} max={6} unidad="por semana"
+            valor={meta} editable={editable} ocupado={ocupado === 'meta'} alElegir={(n) => void guardar({ por_semana: n }, `Listo: ${n} por semana.`, 'meta')} />
           <small>Le llega al celular la visita que cumple la semana; las otras dicen «Esta semana: 2 de {meta}». Si su racha está por cortarse, se le avisa ese día. Si se corta, el lunes.</small>
         </div>
       </li>

@@ -538,6 +538,10 @@ fieldset.fz-club__registro small{display:block}
 .fz-avisos__pie small{color:#6b6c66;font-size:12.5px}
 .fz-avisos__dias{max-width:100%;overflow-x:auto;scrollbar-width:none}
 .fz-avisos__dias button:disabled{cursor:default}
+/* Con «Otro…» son más botones: en el celular bajan de línea en vez de quedar escondidos. */
+.fz-otro{display:grid;gap:8px;max-width:100%;justify-items:start}
+.fz-otro__ops{flex-wrap:wrap;border-radius:18px}
+.fz-otro .fz-espera__otro span{font-size:13px}
 .fz-avisos__editar{display:inline-flex;align-items:center;gap:5px;font-size:12.5px}
 .fz-avisos__tope{color:#6b6c66;font-size:12.5px;line-height:1.5;margin:16px 2px 0;max-width:70ch}
 
