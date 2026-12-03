@@ -4,7 +4,7 @@
  * FIDELIZA · PROGRAMA · Líneas de la tarjeta (0017, 13-nov-2026, para Kallpa).
  *
  * Una tarjeta, varias líneas con sus propias reglas. Kallpa: la principal es
- * «Asistencia» (niveles del mes, se edita en los pasos de arriba) y «Compra» es
+ * «Asistencia» (niveles del mes, se edita en el paso 4: «Cambiar» lleva allí) y «Compra» es
  * una línea: 1 sello por compra, 12 → un kekito o un batido. En la caja y en
  * Clientes sale un botón por línea; el cliente sigue con un solo QR.
  *
@@ -15,6 +15,7 @@
 import { useState } from 'react';
 import { useAvisar } from '@/components/panel/Avisos';
 import { useCargar } from '@/components/panel/useCargar';
+import { textoEspera } from '@/modules/fideliza/ui/EsperaRegistros';
 import { accion, lecturas, mensaje, sincronizarEnSegundoPlano, type Programa, type Version } from '@/modules/fideliza/cliente/api';
 
 interface Forma {
@@ -28,7 +29,24 @@ interface Forma {
 
 const VACIA: Forma = { id: null, label: '', tipo: 'stamps', meta: '12', premio: '', dias: '' };
 
-export default function LineasDelClub({ companyId, principal, editable }: { companyId: string; principal: Programa; editable: boolean }) {
+/** «12, 16 y 20 al mes · 1 vez cada 12 horas» / «con 10: Un corte · sin espera». */
+function resumenPrincipal(v: Version, veces?: number): string {
+  const metas = v.period === 'month' ? (v.tiers ?? []).map((t) => t.at) : [];
+  const meta = metas.length ? `niveles: ${metas.length > 1 ? `${metas.slice(0, -1).join(', ')} y ${metas[metas.length - 1]}` : metas[0]} al mes` : `con ${v.reward_threshold}: ${v.reward_description}`;
+  return `${meta} · ${textoEspera(v.cooldown_hours, veces)}`;
+}
+
+export default function LineasDelClub({
+  companyId, principal, version, editable, cambiarPrincipal,
+}: {
+  companyId: string;
+  principal: Programa;
+  /** La versión publicada de la principal. */
+  version: Version | null;
+  editable: boolean;
+  /** Lleva al paso de las reglas de la principal. */
+  cambiarPrincipal: () => void;
+}) {
   const avisar = useAvisar();
   const [forma, setForma] = useState<Forma | null>(null);
   const [nombrePrincipal, setNombrePrincipal] = useState<string | null>(null);
@@ -141,12 +159,17 @@ export default function LineasDelClub({ companyId, principal, editable }: { comp
           ) : (
             <>
               <span>
-                <b>{etiquetaPrincipal}</b> <span className="muted">· principal (sus reglas, en los pasos de abajo)</span>
+                <b>{etiquetaPrincipal}</b> <span className="muted">· {version ? resumenPrincipal(version, principal.cooldown_max) : 'principal'}</span>
               </span>
               {editable && (
-                <button className="btn btn-ghost btn-sm" onClick={() => setNombrePrincipal(etiqueta ?? '')}>
-                  Renombrar
-                </button>
+                <span className="fz-fila" style={{ gap: 6 }}>
+                  <button className="btn btn-ghost btn-sm" onClick={cambiarPrincipal}>
+                    Cambiar
+                  </button>
+                  <button className="btn btn-ghost btn-sm" onClick={() => setNombrePrincipal(etiqueta ?? '')}>
+                    Renombrar
+                  </button>
+                </span>
               )}
             </>
           )}

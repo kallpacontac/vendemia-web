@@ -130,9 +130,8 @@ function EditorClub({ contexto }: { contexto: ReturnType<typeof useFideliza> }) 
       sello: selloValido(estilo?.sello),
       sellos: regla.reward_threshold && regla.reward_threshold > 0 ? Math.min(20, regla.reward_threshold) : 8,
       premio: regla.reward_description ?? '',
-      // En visitas y puntos se cambia al instante (sin publicar): vale lo vigente, no el borrador.
-      espera: (regla.rule_type !== 'stamps' && datos.version ? datos.version.cooldown_hours : regla.cooldown_hours) ?? null,
-      veces: (regla.rule_type === 'stamps' ? p?.draft?.cooldown_max : undefined) ?? p?.cooldown_max ?? 1,
+      espera: regla.cooldown_hours ?? null,
+      veces: p?.draft?.cooldown_max ?? p?.cooldown_max ?? 1,
       visitas: nombreVisita(estilo?.visitas, negocio, SELLOS.find((x) => x.id === estilo?.sello)?.rubro, estilo, modo).id,
       visitaUna: estilo?.visita_una ?? '',
       visitaVarias: estilo?.visita_varias ?? '',
@@ -183,11 +182,10 @@ function EditorClub({ contexto }: { contexto: ReturnType<typeof useFideliza> }) 
   if (error) return <Fallo texto={error} />;
   const editable = puede('program.edit');
   const registroCambio = JSON.stringify(c.registro) !== JSON.stringify(base?.registro ?? REGISTRO_ACTUAL);
-  const esperaCambio = Boolean(base) && (c.espera !== base!.espera || c.veces !== base!.veces);
   const opcionesEspera = (
     <section className="card fz-club__sec">
       <small className="fz-club__paso">Club · Cada cuánto suma la misma persona</small>
-      <EsperaRegistros horas={c.espera} veces={conVeces ? c.veces : undefined} cosa={reglaActual === 'visits' ? 'visita' : reglaActual === 'points' ? 'compra' : 'sello'}
+      <EsperaRegistros horas={c.espera} veces={conVeces ? c.veces : undefined} cosa="sello"
         editable={editable && !ocupado} alCambiar={(espera, veces) => setC((actual) => ({ ...actual, espera, veces }))} />
     </section>
   );
@@ -205,17 +203,16 @@ function EditorClub({ contexto }: { contexto: ReturnType<typeof useFideliza> }) 
             <b>{c.nombre || 'Tu club'}</b> · programa de {reglaActual === 'points' ? 'puntos por gasto' : 'visitas'}
             <small className="muted" style={{ display: 'block' }}>Cuántas {reglaActual === 'points' ? 'compras' : 'visitas'} y qué premio, en sus reglas.</small>
           </span>
-          <Link className="btn btn-ghost btn-sm" href="/panel/fideliza/programa">Cambiar reglas</Link>
+          <Link className="btn btn-ghost btn-sm" href="/panel/fideliza/programa?paso=3">Cambiar reglas</Link>
         </div>
-        {conVeces && programa?.current_version_id && opcionesEspera}
         {opcionesRegistro}
         {datos?.alta && <VistaRegistro registro={c.registro} negocio={c.negocio} logo={c.logo} color={c.color} club={c.nombre} />}
-        {editable && (registroCambio || esperaCambio) && (
+        {editable && registroCambio && (
           <div className="guardar-barra">
             <div className="guardar-barra__in">
               <span className="guardar-barra__txt">Tienes cambios sin publicar</span>
               <button type="button" className="btn btn-ghost btn-sm" disabled={ocupado} onClick={descartar}>Descartar</button>
-              <button type="button" className="btn btn-primary" disabled={ocupado} onClick={() => void publicarSinReglas()}>
+              <button type="button" className="btn btn-primary" disabled={ocupado} onClick={() => void publicarSoloRegistro()}>
                 {ocupado ? 'Publicando…' : 'Guardar y publicar'}
               </button>
             </div>
@@ -269,18 +266,13 @@ function EditorClub({ contexto }: { contexto: ReturnType<typeof useFideliza> }) 
     return accion('registro.guardar', { companyId, registro: c.registro });
   }
 
-  /** Clubes de visitas o puntos: la espera y el registro se guardan al instante, sin otra versión de la regla. */
-  async function publicarSinReglas() {
+  async function publicarSoloRegistro() {
     setOcupado(true);
     try {
-      if (esperaCambio && programa) {
-        await accion('programa.espera', { companyId, programId: programa.id, horas: c.espera, veces: c.espera ? c.veces : 1 });
-      }
-      if (registroCambio) await guardarRegistro();
+      await guardarRegistro();
       setBase(c);
       recargarCtx();
-      recargar();
-      avisar(esperaCambio ? 'Guardado. La Caja ya lo usa.' : 'Registro actualizado.', 'ok');
+      avisar('Registro actualizado.', 'ok');
     } catch (e) {
       avisar(mensaje(e), 'error');
     } finally {
@@ -291,7 +283,7 @@ function EditorClub({ contexto }: { contexto: ReturnType<typeof useFideliza> }) 
   async function publicar() {
     if (yaPublicado && base && registroCambio &&
         JSON.stringify({ ...c, registro: base.registro }) === JSON.stringify(base)) {
-      return publicarSinReglas();
+      return publicarSoloRegistro();
     }
     if (!v.comprobar()) return avisar('Faltan datos: revisa lo marcado en rojo.', 'error');
     // 26-nov-2026 (Alvaro: «al guardar mi club parece como que se borró todo»): la pantalla
