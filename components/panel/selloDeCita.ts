@@ -77,7 +77,7 @@ export async function sumarSelloDeCita(
     return {
       tono: 'ok',
       texto: r.rewards_issued
-        ? `¡${quien} ganó su premio! Se lo das en «Escanear tarjeta».`
+        ? `¡${quien} ganó su premio! Queda en su tarjeta: en su próxima visita sale «Usar» al cobrar.`
         : r.units
           ? `Tarjeta de ${quien}: +${unidades(r.units, tipo)} (lleva ${saldo}).`
           : `Tarjeta de ${quien}: registrada, sin sumar (por debajo del mínimo).`,
