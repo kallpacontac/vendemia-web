@@ -30,9 +30,10 @@
  */
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { AlertTriangle, Check, ChevronLeft, MessageSquarePlus, Pencil, Search, Send } from 'lucide-react';
+import { AlertTriangle, Check, ChevronLeft, MessageSquarePlus, Pencil, Search, Send, Sparkles } from 'lucide-react';
 import { useSesion } from '@/components/panel/Sesion';
-import { useComando } from '@/components/panel/Avisos';
+import { useAvisar, useComando } from '@/components/panel/Avisos';
+import { supabase } from '@/lib/supabase/client';
 import { useCargar } from '@/components/panel/useCargar';
 import { NuevoMensaje } from '@/components/panel/NuevoMensaje';
 import { EditarLead } from '@/components/panel/EditarLead';
@@ -59,7 +60,10 @@ import {
 } from '@/lib/supabase/queries';
 import { coincideContacto, colorDe, cuando, diaMes, hora, iniciales, intent, nombreEnLista, soles, telefono } from '@/lib/panel/format';
 import { selloCumplido } from '@/lib/panel/confirmacion';
-import { escalacionesPorLead, motivoParaAtender } from '@/lib/panel/atender';
+import {
+  CONTACTO, contactosPorLead, escalacionesPorLead, leerContacto, motivoContacto, motivoParaAtender, saludoAlContacto,
+  type ContactoPasado,
+} from '@/lib/panel/atender';
 import { esIngreso, suma } from '@/lib/panel/dinero';
 import { haceCuanto, paraQuien, personasDe, separar } from '@/lib/panel/ficha';
 import type { VentaLead } from '@/lib/panel/saldo';
@@ -115,6 +119,8 @@ function etiquetaEscalacion(kind: string, detalle: Record<string, unknown>, v: V
   if (kind === 'parece_bot') return 'Parece que te contesta un bot: Mia dejó de responder';
   /* Modo «Lo contestas tú» (services/modo-atencion): Mia no contesta y deja una por conversación. */
   if (kind === 'por_contestar') return 'Te escribió y espera tu respuesta';
+  /* Nos pasaron el contacto de otra persona, casi siempre el dueño (bot, services/contacto-referido). */
+  if (kind === CONTACTO) return 'Te pasaron un contacto para escribirle';
   return kind;
 }
 
@@ -180,6 +186,10 @@ function Mensajes() {
   const [cargandoChat, setCargandoChat] = useState(false);
   const [borrador, setBorrador] = useState('');
   const { enviar: enviarMensaje, enviando } = useEnviarMensaje();
+  const avisar = useAvisar();
+  /** El lead para el que se está pidiendo una sugerencia (si cambias de chat, la respuesta no se pega en otro). */
+  const [sugiriendo, setSugiriendo] = useState<string | null>(null);
+  const campoRef = useRef<HTMLInputElement>(null);
   const {
     adjunto,
     subiendo: subiendoAdjunto,
@@ -197,6 +207,8 @@ function Mensajes() {
    * abre en cuanto aparece un lead con ese teléfono.
    */
   const [telPendiente, setTelPendiente] = useState<string | null>(null);
+  /** El contacto que nos pasaron en un chat y al que se le va a escribir (lib/panel/atender). */
+  const [escribirA, setEscribirA] = useState<{ c: ContactoPasado; leadId: string } | null>(null);
 
   const cajaMsgs = useRef<HTMLDivElement>(null);
 
@@ -247,6 +259,20 @@ function Mensajes() {
 
   const leads = useMemo(() => bandeja ?? [], [bandeja]);
 
+  // «Escribirle» desde el panel principal: `?contacto=<id de la escalación>` abre ese chat y el mensaje nuevo
+  // ya rellenado. Una sola vez por id, para que al cerrarlo no vuelva a abrirse.
+  const contactoUrl = params.get('contacto');
+  const contactoAbierto = useRef<string | null>(null);
+  useEffect(() => {
+    if (!contactoUrl || contactoAbierto.current === contactoUrl) return;
+    const e = (datos?.escalaciones ?? []).find((x) => x.id === contactoUrl && x.status === 'pending');
+    const c = e && e.lead_id ? leerContacto(e.id, e.detalle) : null;
+    if (!e?.lead_id || !c) return;
+    contactoAbierto.current = contactoUrl;
+    setActivoId(e.lead_id);
+    setEscribirA({ c, leadId: e.lead_id });
+  }, [contactoUrl, datos]);
+
   // La campana lleva a «?filtro=atender» también estando ya en Mensajes: el filtro sigue a la URL.
   const filtroUrl = params.get('filtro');
   useEffect(() => {
@@ -256,10 +282,14 @@ function Mensajes() {
   /** Por qué hay que contestarle a cada chat (lib/panel/atender): el filtro «Por atender» y su etiqueta. */
   const motivoDe = useMemo(() => {
     const esc = escalacionesPorLead(datos?.escalaciones, resueltas);
+    const pasados = contactosPorLead(datos?.escalaciones, resueltas);
     const ahora = Date.now();
     const m = new Map<string, string>();
     for (const l of leads) {
-      const r = motivoParaAtender(l, esc.get(l.id) ?? [], ahora, botPendiente[l.id] ?? l.botActivo);
+      const c = pasados.get(l.id)?.[0];
+      const r = c
+        ? motivoContacto(c, telefono)
+        : motivoParaAtender(l, esc.get(l.id) ?? [], ahora, botPendiente[l.id] ?? l.botActivo);
       if (r) m.set(l.id, r);
     }
     return m;
@@ -495,6 +525,45 @@ function Mensajes() {
       // Contestado: el «espera tu respuesta» de este chat se cierra solo. El bot abre uno por
       // conversación pendiente, así que dejarlo abierto taparía el siguiente mensaje del cliente.
       void cerrarPorContestar(activo.id);
+    }
+  }
+
+  /**
+   * ✨ Sugerir respuesta: la IA lee el chat y los datos del negocio y deja un texto en el cuadro.
+   * No se envía: lo revisas y lo mandas tú. Si ya habías escrito algo, se toma como la idea a
+   * pulir. Ver lib/panel/sugerirRespuesta.ts.
+   */
+  async function sugerirRespuesta() {
+    if (!activo || !companyId || sugiriendo || miaContesta) return;
+    const leadId = activo.id;
+    setSugiriendo(leadId);
+    try {
+      const { data } = await supabase().auth.getSession();
+      const res = await fetch('/api/mensajes/sugerir', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${data.session?.access_token ?? ''}` },
+        body: JSON.stringify({ company_id: companyId, lead_id: leadId, idea: borrador.trim() }),
+      });
+      const j = (await res.json().catch(() => ({}))) as { status?: string; texto?: string };
+      if (j.status === 'ok' && j.texto) {
+        // Si mientras tanto cambiaste de chat, no se pega en la conversación equivocada.
+        if (activoIdRef.current !== leadId) return;
+        setBorrador(j.texto);
+        requestAnimationFrame(() => campoRef.current?.focus());
+      } else {
+        avisar(
+          j.status === 'sin_mensajes'
+            ? 'Todavía no hay mensajes en este chat para sugerir una respuesta.'
+            : j.status === 'demasiados'
+              ? 'Pediste muchas sugerencias seguidas. Espera un rato.'
+              : 'No se pudo sugerir una respuesta. Prueba otra vez.',
+          'error',
+        );
+      }
+    } catch {
+      avisar('No se pudo sugerir una respuesta. Revisa la conexión.', 'error');
+    } finally {
+      setSugiriendo(null);
     }
   }
 
@@ -740,9 +809,20 @@ function Mensajes() {
               deshabilitado={miaContesta || enviando}
               subiendo={subiendoAdjunto}
             />
+            <button
+              type="button"
+              className="clip"
+              title={borrador.trim() ? 'Pulir lo que escribiste con IA' : 'Sugerir una respuesta con IA'}
+              aria-label="Sugerir respuesta"
+              onClick={() => void sugerirRespuesta()}
+              disabled={miaContesta || enviando || !!sugiriendo || !activo}
+            >
+              {sugiriendo ? <div className="spin spin--sm" /> : <Sparkles size={17} />}
+            </button>
             <input
+              ref={campoRef}
               value={borrador}
-              disabled={miaContesta || enviando}
+              disabled={miaContesta || enviando || !!sugiriendo}
               placeholder={
                 miaContesta
                   ? 'Pausa a Mia para escribir tú'
@@ -974,6 +1054,14 @@ function Mensajes() {
                 <b>⚠️ {etiquetaEscalacion(e.kind, e.detalle, v)}</b>
                 <p>{resumenEscalacion(e.kind, e.detalle)}</p>
                 {/* Mia sigue en pausa hasta que alguien diga que es una persona: sin esto no vuelve nunca. */}
+                {e.kind === CONTACTO && e.lead_id && (() => {
+                  const c = leerContacto(e.id, e.detalle);
+                  return c ? (
+                    <button onClick={() => setEscribirA({ c, leadId: e.lead_id! })} style={{ marginRight: 6 }}>
+                      Escribirle
+                    </button>
+                  ) : null;
+                })()}
                 {e.kind === 'parece_bot' && !botActivo && (
                   <button onClick={() => void esUnaPersona(e.id)} style={{ marginRight: 6 }}>
                     Es una persona: reactivar a Mia
@@ -1006,6 +1094,27 @@ function Mensajes() {
       {nuevoAbierto && (
         <NuevoMensaje leads={leads} alEnviar={trasNuevoMensaje} alCerrar={() => setNuevoAbierto(false)} />
       )}
+      {escribirA && (
+        <NuevoMensaje
+          key={escribirA.c.escalacionId}
+          leads={leads}
+          inicial={{
+            telefono: escribirA.c.telefono,
+            texto: saludoAlContacto(escribirA.c, nombreEnLista(leads.find((l) => l.id === escribirA.leadId) ?? {})),
+            titulo: `Escribirle a ${escribirA.c.nombre || 'ese contacto'}`,
+          }}
+          alEnviar={(phone, leadId) => {
+            // Escrito: el aviso del contacto se cierra solo, como el «espera tu respuesta» al contestar.
+            const id = escribirA.c.escalacionId;
+            setEscribirA(null);
+            void comando('resolve_escalation', { escalation_id: id }).then((ok) => {
+              if (ok) setResueltas((s) => new Set(s).add(id));
+            });
+            trasNuevoMensaje(phone, leadId);
+          }}
+          alCerrar={() => setEscribirA(null)}
+        />
+      )}
       {editando && activo && (
         <EditarLead
           key={activo.id}
@@ -1029,6 +1138,10 @@ function resumenEscalacion(kind: string, detalle: Record<string, unknown>): stri
     const porque = typeof detalle.porque === 'string' ? detalle.porque.trim().replace(/\.+$/, '') : '';
     const base = 'Mia queda en pausa en este chat hasta que la reactives.';
     return porque ? `Por qué: ${porque}. ${base}` : base;
+  }
+  if (kind === CONTACTO) {
+    const c = leerContacto('', detalle);
+    if (c) return `${c.nombre ? `${c.nombre} · ` : ''}${telefono(c.telefono)}${c.porque ? ` — ${c.porque}` : ''}. Al escribirle, esto se cierra solo.`;
   }
   // Sin `detail`: el mensaje está en el chat.
   if (kind === 'por_contestar') return 'Mia no le respondió (modo «Lo contestas tú»). Contéstale desde el chat: al enviar, esto se cierra solo.';
