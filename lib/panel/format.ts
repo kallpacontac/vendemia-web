@@ -60,6 +60,27 @@ export function colorDe(id: string): string {
   return PALETA[h % PALETA.length];
 }
 
+/** El nombre de la persona y, si es un prospecto sin nombre, el de su negocio («Negocio: Lizzi spa (campaña…)»). */
+export function nombreEnLista(l: { name?: string | null; notas_salon?: string | null }): string {
+  return l.name || (/^Negocio:\s*([^(\r\n]+)/i.exec(l.notas_salon ?? '')?.[1].trim() ?? '');
+}
+
+/**
+ * Buscador de contactos: por número (con o sin espacios ni «+») o por texto en el nombre, las notas
+ * (ahí va el negocio de los prospectos) y lo que se le pase de más (el último mensaje).
+ */
+export function coincideContacto(
+  l: { name?: string | null; notas_salon?: string | null; phone: string },
+  busqueda: string,
+  ...mas: (string | null | undefined)[]
+): boolean {
+  const q = busqueda.trim().toLowerCase();
+  if (!q) return true;
+  const digitos = q.replace(/[\s+()-]/g, '');
+  if (/^\d{3,}$/.test(digitos) && l.phone.includes(digitos)) return true;
+  return [l.name, l.notas_salon, ...mas].some((t) => (t ?? '').toLowerCase().includes(q));
+}
+
 export function iniciales(nombre: string | null | undefined, telefono = ''): string {
   const n = (nombre || '').trim();
   if (!n) return telefono.slice(-2) || '··';

@@ -27,7 +27,7 @@ import ComboPanel from '@/components/panel/ComboPanel';
 import { useSesion } from '@/components/panel/Sesion';
 import { useCargar } from '@/components/panel/useCargar';
 import { getConversaciones } from '@/lib/supabase/queries';
-import { colorDe, cuando, iniciales, intent, status, STATUS, telefono } from '@/lib/panel/format';
+import { coincideContacto, colorDe, cuando, iniciales, intent, nombreEnLista, status, STATUS, telefono } from '@/lib/panel/format';
 import { ESTADOS } from '@/lib/panel/retargeting';
 import type { LeadIntent, LeadStatus } from '@/lib/supabase/types';
 
@@ -59,11 +59,12 @@ export default function Leads() {
   const leads = useMemo(() => datos ?? [], [datos]);
 
   const filtrados = useMemo(() => {
-    const q = busqueda.trim().toLowerCase();
     return leads.filter((l) => {
       if (fIntent && l.intent !== fIntent) return false;
       if (fStatus && l.status !== fStatus) return false;
-      if (q && !(l.name ?? '').toLowerCase().includes(q) && !l.phone.includes(q)) return false;
+      // Un prospecto de campaña no tiene nombre: se le encuentra por su negocio (va en las notas) o por
+      // el número, escrito como sea («990 194 268», «+51990194268»).
+      if (!coincideContacto(l, busqueda)) return false;
       return true;
     });
   }, [leads, busqueda, fIntent, fStatus]);
@@ -129,7 +130,7 @@ export default function Leads() {
               <Search size={16} />
               <input
                 aria-label="Buscar contacto"
-                placeholder="Buscar por nombre o teléfono…"
+                placeholder="Buscar por nombre, negocio o teléfono…"
                 value={busqueda}
                 onChange={(e) => {
                   setBusqueda(e.target.value);
@@ -201,10 +202,10 @@ export default function Leads() {
                     <td data-label="Lead" className="c-quien">
                       <div className="cell-user">
                         <div className="ava-ini" style={{ background: colorDe(l.id) }}>
-                          {iniciales(l.name, l.phone)}
+                          {iniciales(nombreEnLista(l), l.phone)}
                         </div>
                         <div>
-                          <b>{l.name || 'Sin nombre'}</b>
+                          <b>{nombreEnLista(l) || 'Sin nombre'}</b>
                           <small>{l.enManual ? '🙋 modo manual' : '🤖 automático'}</small>
                         </div>
                       </div>
@@ -243,7 +244,11 @@ export default function Leads() {
                           {Object.entries(l.datos).map(([k, v]) => (
                             <span className="dato-pill" key={k} title={`${k}: ${v}`}>
                               <b>{k}</b>
-                              {v}
+                              {/^https?:\/\//.test(v) ? (
+                                <a href={v} target="_blank" rel="noreferrer">
+                                  {k === 'maps' ? 'Ver en Maps' : 'Abrir'}
+                                </a>
+                              ) : v}
                             </span>
                           ))}
                         </div>

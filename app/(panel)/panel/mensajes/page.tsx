@@ -57,7 +57,7 @@ import {
   type Conversacion,
   type Mensaje,
 } from '@/lib/supabase/queries';
-import { colorDe, cuando, diaMes, hora, iniciales, intent, soles, telefono } from '@/lib/panel/format';
+import { coincideContacto, colorDe, cuando, diaMes, hora, iniciales, intent, nombreEnLista, soles, telefono } from '@/lib/panel/format';
 import { selloCumplido } from '@/lib/panel/confirmacion';
 import { esIngreso, suma } from '@/lib/panel/dinero';
 import { haceCuanto, paraQuien, personasDe, separar } from '@/lib/panel/ficha';
@@ -381,14 +381,13 @@ function Mensajes() {
 
   /* ── Lista ──────────────────────────────────────────────────────────── */
   const lista = useMemo(() => {
-    const q = busqueda.trim().toLowerCase();
     return leads.filter((l) => {
       if (filtro === 'hot' && l.intent !== 'purchase_ready') return false;
       if (filtro === 'new' && l.status !== 'new') return false;
       if (filtro === 'manual' && (botPendiente[l.id] ?? l.botActivo)) return false;
       if (filtro === 'por_aprobar' && borradorDe.get(l.id)?.estado !== 'por_aprobar') return false;
-      if (q && !(l.name ?? '').toLowerCase().includes(q) && !l.ultimoMensaje.toLowerCase().includes(q))
-        return false;
+      // Un prospecto no tiene nombre: se le busca por el negocio (va en las notas) o por el número.
+      if (!coincideContacto(l, busqueda, l.ultimoMensaje)) return false;
       return true;
     });
   }, [leads, filtro, busqueda, botPendiente, borradorDe]);
@@ -601,12 +600,12 @@ function Mensajes() {
                   }}
                 >
                   <div className="ava-ini" style={{ background: colorDe(l.id) }}>
-                    {iniciales(l.name, l.phone)}
+                    {iniciales(nombreEnLista(l), l.phone)}
                   </div>
                   <span className="botdot" style={{ background: on ? 'var(--bot-on)' : 'var(--bot-off)' }} />
                   <div className="info">
                     <div className="top">
-                      <b>{l.name || telefono(l.phone)}</b>
+                      <b>{nombreEnLista(l) || telefono(l.phone)}</b>
                       <span className="time">{cuando(l.ultimoAt)}</span>
                     </div>
                     <div className="prev">{l.ultimoMensaje}</div>
@@ -634,10 +633,10 @@ function Mensajes() {
                 <ChevronLeft size={20} />
               </button>
               <div className="ava-ini" style={{ background: activo ? colorDe(activo.id) : '#ccc' }}>
-                {activo ? iniciales(activo.name, activo.phone) : '··'}
+                {activo ? iniciales(nombreEnLista(activo), activo.phone) : '··'}
               </div>
               <div>
-                <b>{activo ? activo.name || telefono(activo.phone) : '—'}</b>{' '}
+                <b>{activo ? nombreEnLista(activo) || telefono(activo.phone) : '—'}</b>{' '}
                 {it && <span className={`badge-pill ${it.cls}`}>{it.short}</span>}
                 {activo?.handoff_at ? (
                   <span className="hoff">
@@ -776,7 +775,7 @@ function Mensajes() {
             Object.entries(activo.datos).map(([k, v]) => (
               <div className="kv" key={k}>
                 <b>{k}</b>
-                <span>{v || '—'}</span>
+                <span>{/^https?:\/\//.test(v) ? <a href={v} target="_blank" rel="noreferrer">{k === 'maps' ? 'Ver en Maps' : 'Abrir'}</a> : v || '—'}</span>
               </div>
             ))}
           <div className="kv">
