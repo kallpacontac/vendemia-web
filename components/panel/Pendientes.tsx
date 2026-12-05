@@ -36,6 +36,7 @@ import { useSondeo } from '@/components/panel/useSondeo';
 import { calcularPorPagar, leerCierres, solesExactos } from '@/lib/panel/cierres';
 import { isoLocal } from '@/lib/panel/format';
 import { supabase } from '@/lib/supabase/client';
+import { getPorAtender, type ChatPorAtender } from '@/lib/supabase/queries';
 import './pendientes.css';
 
 export interface Pendiente {
@@ -89,6 +90,22 @@ function porPagarAlEquipo(companyId: string) {
   return v;
 }
 
+/**
+ * Los chats por atender (lib/panel/atender), una consulta cada ~25 s por negocio aunque los pidan la
+ * campana, el aviso y la tarjeta del inicio a la vez.
+ */
+const atenderCache = new Map<string, { at: number; v: Promise<ChatPorAtender[]> }>();
+export function porAtender(companyId: string): Promise<ChatPorAtender[]> {
+  const c = atenderCache.get(companyId);
+  if (c && Date.now() - c.at < 25_000) return c.v;
+  const v = getPorAtender(companyId).catch(() => {
+    atenderCache.delete(companyId);
+    return [] as ChatPorAtender[];
+  });
+  atenderCache.set(companyId, { at: Date.now(), v });
+  return v;
+}
+
 async function leer(companyId: string): Promise<Pendiente[]> {
   const sb = supabase();
   const hoy = isoLocal(new Date());
@@ -121,8 +138,9 @@ async function leer(companyId: string): Promise<Pendiente[]> {
       sb.from('appointments').select('id', { count: 'exact', head: true })
         .eq('company_id', companyId).eq('status', 'confirmed').like('slot_start', `${hoy}%`).lt('slot_start', yaPaso),
     ),
-    // Mia pasó la conversación a una persona y nadie la tomó.
-    cuenta(sb.from('escalations').select('id', { count: 'exact', head: true }).eq('company_id', companyId).eq('status', 'pending')),
+    // Te escribieron y nadie les contestó (5-dic: antes contaba escalaciones, y la mayoría eran
+    // «parece un bot» donde lo último lo había escrito el negocio: nada que contestar).
+    porAtender(companyId).then((l) => l.length),
   ]);
 
   // En orden de urgencia: el cliente esperando en el mostrador, primero.
@@ -143,9 +161,9 @@ async function leer(companyId: string): Promise<Pendiente[]> {
       detalle: 'Di si vino: sin eso no se cobra ni cuenta la comisión.',
     },
     {
-      clave: 'conversaciones', n: conversaciones, tono: 'ya', Icono: MessageCircle, href: '/panel/mensajes', accion: 'Responder',
+      clave: 'conversaciones', n: conversaciones, tono: 'ya', Icono: MessageCircle, href: '/panel/mensajes?filtro=atender', accion: 'Responder',
       titulo: `${plural(conversaciones, 'cliente espera', 'clientes esperan')} respuesta`,
-      detalle: 'Mia te pasó la conversación.',
+      detalle: 'Te escribieron y nadie les ha contestado.',
     },
     {
       clave: 'cierres', n: equipo.n, tono: 'luego', Icono: HandCoins, href: '/panel/comisiones', accion: 'Pagar',

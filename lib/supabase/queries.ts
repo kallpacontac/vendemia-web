@@ -91,6 +91,8 @@ import type { Consumo } from '@/lib/panel/consumo';
 import { esInscripcionViva, ventasPorLead, type Saldo, type VentaLead } from '@/lib/panel/saldo';
 import { esPuntual, pagosDeCitas } from '@/lib/panel/adelantos';
 import { leerModoAtencion, type ModoAtencion } from '@/lib/panel/modoAtencion';
+import { escalacionesPorLead, motivoParaAtender, ultimoDe } from '@/lib/panel/atender';
+import { nombreEnLista, telefono as telefonoLegible } from '@/lib/panel/format';
 
 /* ── Compañías del usuario ──────────────────────────────────────────────── */
 
@@ -429,6 +431,8 @@ export interface Conversacion extends Lead {
   ultimoMensaje: string;
   /** Cuándo. Sin mensajes, cuándo se creó el lead. Es lo que ordena la bandeja. */
   ultimoAt: Date | null;
+  /** Quién escribió ese último mensaje: 'user' (el cliente), 'assistant' (Mia) u 'owner' (el negocio). */
+  ultimoRol: string | null;
 }
 
 const RESUMEN_ADJUNTO: Record<string, string> = {
@@ -458,7 +462,7 @@ export async function getConversaciones(companyId: string, limite = 500): Promis
   if (demoActivo()) {
     return leadsDemo(companyId)
       .slice(0, limite)
-      .map((l) => ({ ...l, ultimoMensaje: l.last_message ?? '', ultimoAt: l.creado }));
+      .map((l) => ({ ...l, ultimoMensaje: l.last_message ?? '', ultimoAt: l.creado, ultimoRol: null }));
   }
   const { data, error } = await supabase()
     .from('leads')
@@ -466,23 +470,79 @@ export async function getConversaciones(companyId: string, limite = 500): Promis
     .eq('company_id', companyId)
     .order('created_at', { ascending: false })
     .order('created_at', { referencedTable: 'messages', ascending: false })
-    .limit(1, { referencedTable: 'messages' })
+    // Dos y no uno: el mensaje del cliente y la respuesta de Mia llevan el mismo segundo (ultimoDe).
+    .limit(2, { referencedTable: 'messages' })
     .limit(limite);
   if (error) throw error;
 
   return ((data ?? []) as (LeadRow & { messages?: MessageRow[] })[])
     .map(({ messages, ...fila }) => {
       const lead = aLead(fila);
-      const ultimo = messages?.[0];
+      const ultimo = ultimoDe(messages);
       const texto =
         ultimo?.content?.trim() || (ultimo?.media_type ? RESUMEN_ADJUNTO[ultimo.media_type] ?? '' : '');
       return {
         ...lead,
         ultimoMensaje: texto,
         ultimoAt: ultimo ? fecha(ultimo.created_ts) : lead.creado,
+        ultimoRol: ultimo?.role ?? null,
       };
     })
     .sort((a, b) => (b.ultimoAt?.getTime() ?? 0) - (a.ultimoAt?.getTime() ?? 0));
+}
+
+export interface ChatPorAtender {
+  id: string;
+  nombre: string;
+  phone: string;
+  motivo: string;
+  ultimoMensaje: string;
+  ultimoAt: Date | null;
+}
+
+/**
+ * Los chats que esperan respuesta de una persona (lib/panel/atender), el que más lleva esperando
+ * primero. Para el aviso de «Lo que necesita atención» y la tarjeta del inicio: solo las columnas
+ * que hacen falta y el último mensaje de cada lead, en una ida y vuelta más la de escalaciones.
+ */
+export async function getPorAtender(companyId: string): Promise<ChatPorAtender[]> {
+  if (demoActivo()) return [];
+  const sb = supabase();
+  const [leads, esc] = await Promise.all([
+    sb.from('leads')
+      .select('id, name, phone, notas_salon, bot_active, messages(role, content, media_type, created_at, created_ts)')
+      .eq('company_id', companyId)
+      .order('created_at', { referencedTable: 'messages', ascending: false })
+      .limit(2, { referencedTable: 'messages' })
+      .limit(1000),
+    sb.from('escalations').select('id, lead_id, kind, status').eq('company_id', companyId).eq('status', 'pending'),
+  ]);
+  if (leads.error) throw leads.error;
+  const porLead = escalacionesPorLead((esc.data ?? []) as { id: string; lead_id: string | null; kind: string; status: string }[]);
+  const ahora = Date.now();
+  type Fila = Pick<LeadRow, 'id' | 'name' | 'phone' | 'notas_salon' | 'bot_active'> & {
+    messages?: Pick<MessageRow, 'role' | 'content' | 'media_type' | 'created_at' | 'created_ts'>[];
+  };
+  const salida: ChatPorAtender[] = [];
+  for (const l of (leads.data ?? []) as unknown as Fila[]) {
+    const ultimo = ultimoDe(l.messages);
+    const ultimoAt = ultimo ? fecha(ultimo.created_ts) : null;
+    const motivo = motivoParaAtender(
+      { ultimoRol: ultimo?.role ?? null, ultimoAt, botActivo: bool(l.bot_active, true) },
+      porLead.get(l.id) ?? [],
+      ahora,
+    );
+    if (!motivo) continue;
+    salida.push({
+      id: l.id,
+      nombre: nombreEnLista(l) || telefonoLegible(l.phone),
+      phone: l.phone,
+      motivo,
+      ultimoMensaje: ultimo?.content?.trim() || (ultimo?.media_type ? RESUMEN_ADJUNTO[ultimo.media_type] ?? '' : ''),
+      ultimoAt,
+    });
+  }
+  return salida.sort((a, b) => (a.ultimoAt?.getTime() ?? 0) - (b.ultimoAt?.getTime() ?? 0));
 }
 
 /* ── Mensajes ───────────────────────────────────────────────────────────── */

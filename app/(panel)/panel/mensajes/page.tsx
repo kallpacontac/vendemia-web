@@ -59,6 +59,7 @@ import {
 } from '@/lib/supabase/queries';
 import { coincideContacto, colorDe, cuando, diaMes, hora, iniciales, intent, nombreEnLista, soles, telefono } from '@/lib/panel/format';
 import { selloCumplido } from '@/lib/panel/confirmacion';
+import { escalacionesPorLead, motivoParaAtender } from '@/lib/panel/atender';
 import { esIngreso, suma } from '@/lib/panel/dinero';
 import { haceCuanto, paraQuien, personasDe, separar } from '@/lib/panel/ficha';
 import type { VentaLead } from '@/lib/panel/saldo';
@@ -67,7 +68,7 @@ import { esAppointmentFamily } from '@/lib/panel/modo';
 import { cap, vocabulario, type Vocabulario } from '@/lib/panel/vocabulario';
 import type { MovimientoRow } from '@/lib/supabase/types';
 
-type Filtro = 'all' | 'hot' | 'new' | 'manual' | 'por_aprobar';
+type Filtro = 'atender' | 'all' | 'hot' | 'new' | 'manual' | 'por_aprobar';
 
 /**
  * Cada cuánto se mira si hay algo nuevo, con la pestaña a la vista (ver
@@ -144,7 +145,9 @@ function Mensajes() {
   const leadDeLaUrl = params.get('lead');
 
   // «?filtro=por_aprobar»: el aviso al celular de «Mia preparó 3 mensajes».
-  const [filtro, setFiltro] = useState<Filtro>(params.get('filtro') === 'por_aprobar' ? 'por_aprobar' : 'all');
+  const [filtro, setFiltro] = useState<Filtro>(
+    params.get('filtro') === 'por_aprobar' ? 'por_aprobar' : params.get('filtro') === 'atender' ? 'atender' : 'all',
+  );
   const [busqueda, setBusqueda] = useState('');
   const [activoId, setActivoId] = useState<string | null>(null);
   /**
@@ -243,6 +246,24 @@ function Mensajes() {
   );
 
   const leads = useMemo(() => bandeja ?? [], [bandeja]);
+
+  // La campana lleva a «?filtro=atender» también estando ya en Mensajes: el filtro sigue a la URL.
+  const filtroUrl = params.get('filtro');
+  useEffect(() => {
+    if (filtroUrl === 'atender' || filtroUrl === 'por_aprobar') setFiltro(filtroUrl);
+  }, [filtroUrl]);
+
+  /** Por qué hay que contestarle a cada chat (lib/panel/atender): el filtro «Por atender» y su etiqueta. */
+  const motivoDe = useMemo(() => {
+    const esc = escalacionesPorLead(datos?.escalaciones, resueltas);
+    const ahora = Date.now();
+    const m = new Map<string, string>();
+    for (const l of leads) {
+      const r = motivoParaAtender(l, esc.get(l.id) ?? [], ahora, botPendiente[l.id] ?? l.botActivo);
+      if (r) m.set(l.id, r);
+    }
+    return m;
+  }, [leads, datos, resueltas, botPendiente]);
 
   // Primera conversación: la de la URL si vino de Leads, si no la más reciente.
   useEffect(() => {
@@ -382,6 +403,7 @@ function Mensajes() {
   /* ── Lista ──────────────────────────────────────────────────────────── */
   const lista = useMemo(() => {
     return leads.filter((l) => {
+      if (filtro === 'atender' && !motivoDe.has(l.id)) return false;
       if (filtro === 'hot' && l.intent !== 'purchase_ready') return false;
       if (filtro === 'new' && l.status !== 'new') return false;
       if (filtro === 'manual' && (botPendiente[l.id] ?? l.botActivo)) return false;
@@ -390,7 +412,7 @@ function Mensajes() {
       if (!coincideContacto(l, busqueda, l.ultimoMensaje)) return false;
       return true;
     });
-  }, [leads, filtro, busqueda, botPendiente, borradorDe]);
+  }, [leads, filtro, busqueda, botPendiente, borradorDe, motivoDe]);
 
   const citasDelLead = useMemo(
     () => (datos?.citas ?? []).filter((c) => c.lead_id === activoId),
@@ -529,10 +551,11 @@ function Mensajes() {
             <div className="t">
               <h2>Mensajes</h2>
               <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                {escalacionesPendientes(datos?.escalaciones, resueltas) > 0 && (
-                  <span className="badge-pill b-hot">
-                    {escalacionesPendientes(datos?.escalaciones, resueltas)} por revisar
-                  </span>
+                {motivoDe.size > 0 && (
+                  <button type="button" className="badge-pill b-hot" style={{ border: 0, cursor: 'pointer' }}
+                    title="Te escribieron y nadie les ha contestado" onClick={() => setFiltro('atender')}>
+                    {motivoDe.size} por atender
+                  </button>
                 )}
                 <button
                   type="button"
@@ -556,6 +579,7 @@ function Mensajes() {
           <div className="filters">
             {(
               [
+                ['atender', `Por atender${motivoDe.size ? ` (${motivoDe.size})` : ''}`],
                 ['all', 'Todos'],
                 ['hot', 'Listos'],
                 ['new', 'Nuevos'],
@@ -584,7 +608,9 @@ function Mensajes() {
                   ? 'Todavía no hay conversaciones.'
                   : filtro === 'por_aprobar'
                     ? 'No hay mensajes de Mia por aprobar.'
-                    : 'Sin resultados.'}
+                    : filtro === 'atender'
+                      ? 'Nadie espera respuesta: todos los chats están contestados.'
+                      : 'Sin resultados.'}
               </p>
             )}
             {lista.map((l) => {
@@ -609,6 +635,11 @@ function Mensajes() {
                       <span className="time">{cuando(l.ultimoAt)}</span>
                     </div>
                     <div className="prev">{l.ultimoMensaje}</div>
+                    {motivoDe.has(l.id) && (
+                      <div className="por-atender" style={{ marginTop: 5, fontSize: 12, fontWeight: 600, color: '#D8430B' }}>
+                        ● {motivoDe.get(l.id)}
+                      </div>
+                    )}
                     <span className={`badge-pill ${li.cls}`} style={{ marginTop: 5 }}>
                       {li.short}
                     </span>
@@ -990,12 +1021,6 @@ function Mensajes() {
   );
 }
 
-function escalacionesPendientes(
-  escalaciones: { id: string; status: string }[] | undefined,
-  resueltas: Set<string>,
-): number {
-  return (escalaciones ?? []).filter((e) => e.status === 'pending' && !resueltas.has(e.id)).length;
-}
 
 /** Lo que va debajo de la etiqueta. Los dos del 24-nov dicen qué hacer, no su JSON. */
 function resumenEscalacion(kind: string, detalle: Record<string, unknown>): string {

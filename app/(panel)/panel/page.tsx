@@ -10,11 +10,11 @@ import {
 } from 'lucide-react';
 import Topbar from '@/components/panel/Topbar';
 import ResumenNegocio from '@/components/panel/ResumenNegocio';
-import Pendientes from '@/components/panel/Pendientes';
+import Pendientes, { porAtender } from '@/components/panel/Pendientes';
 import { useSesion } from '@/components/panel/Sesion';
 import { useCargar } from '@/components/panel/useCargar';
 import { useSondeo } from '@/components/panel/useSondeo';
-import { cuando, hora, intent, isoLocal, soles } from '@/lib/panel/format';
+import { cuando, hora, iniciales, intent, isoLocal, nombreEnLista, soles } from '@/lib/panel/format';
 import { esAppointmentFamily } from '@/lib/panel/modo';
 import { quienDeCita, quienEnUnaLinea } from '@/lib/panel/ficha';
 import { anterior, rangoDe } from '@/lib/panel/serie';
@@ -111,6 +111,13 @@ export default function Dashboard() {
   };
 
   useSondeo(releer, SONDEO_DASHBOARD_MS, !!companyId);
+
+  // Quién espera respuesta (lib/panel/atender): la misma lista que el aviso de arriba, cada 30 s.
+  const { datos: esperan, releer: releerEsperan } = useCargar(
+    async () => (companyId ? porAtender(companyId) : []),
+    [companyId],
+  );
+  useSondeo(releerEsperan, 30_000, !!companyId);
 
   const hoy = isoLocal(new Date());
   const modo = compania?.business_mode ?? datos?.empresa?.business_mode;
@@ -264,11 +271,25 @@ export default function Dashboard() {
             <div className="dash-section-head">
               <div>
                 <span className="dash-eyebrow">Clientes</span>
-                <h3>Conversaciones recientes</h3>
+                <h3>{esperan?.length ? 'Te toca contestar' : 'Conversaciones recientes'}</h3>
               </div>
-              <Link className="dash-text-link" href="/panel/mensajes">Ver todas</Link>
+              <Link className="dash-text-link" href={esperan?.length ? '/panel/mensajes?filtro=atender' : '/panel/mensajes'}>
+                {esperan?.length ? `Ver los ${esperan.length}` : 'Ver todas'}
+              </Link>
             </div>
-            {recientes.length === 0 ? (
+            {/* Primero quien espera respuesta, el que más lleva esperando arriba, con el porqué.
+                Si nadie espera, las últimas conversaciones, como antes. */}
+            {esperan?.length ? (
+              <div className="conversation-grid">
+                {esperan.slice(0, 6).map((c) => (
+                  <Link key={c.id} href={`/panel/mensajes?lead=${c.id}`} className="conversation-row">
+                    <span className="conversation-avatar" style={{ background: '#FF5A1F' }}>{iniciales(c.nombre, c.phone)}</span>
+                    <span className="conversation-info"><b>{c.nombre}</b><small>{c.motivo}</small></span>
+                    <span className="conversation-meta"><small>{cuando(c.ultimoAt)}</small></span>
+                  </Link>
+                ))}
+              </div>
+            ) : recientes.length === 0 ? (
               <div className="dash-empty dash-empty--small"><p>Todavía no hay conversaciones.</p></div>
             ) : (
               <div className="conversation-grid">
@@ -276,8 +297,8 @@ export default function Dashboard() {
                   const it = intent(l.intent);
                   return (
                     <Link key={l.id} href={`/panel/mensajes?lead=${l.id}`} className="conversation-row">
-                      <span className="conversation-avatar" style={{ background: it.color }}>{(l.name || l.phone).slice(0, 2).toUpperCase()}</span>
-                      <span className="conversation-info"><b>{l.name || l.phone}</b><small>{l.ultimoMensaje}</small></span>
+                      <span className="conversation-avatar" style={{ background: it.color }}>{iniciales(nombreEnLista(l), l.phone)}</span>
+                      <span className="conversation-info"><b>{nombreEnLista(l) || l.phone}</b><small>{l.ultimoMensaje}</small></span>
                       <span className="conversation-meta"><em className={`badge-pill ${it.cls}`}>{it.short}</em><small>{cuando(l.ultimoAt)}</small></span>
                     </Link>
                   );
