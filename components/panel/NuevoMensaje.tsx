@@ -57,8 +57,11 @@ export function NuevoMensaje({
   leads,
   alEnviar,
   alCerrar,
+  inicial,
 }: {
   leads: Lead[];
+  /** Ya rellenado: el contacto que nos pasaron en otro chat (lib/panel/atender, `contacto_referido`). */
+  inicial?: { telefono: string; texto: string; titulo?: string };
   /** Se llama con el teléfono normalizado y el lead_id si el bot lo devolvió. */
   alEnviar: (phone: string, leadId: string | null) => void;
   alCerrar: () => void;
@@ -69,8 +72,8 @@ export function NuevoMensaje({
   const sinMia = !salud.cargando && (salud.desconocido || necesitaEmparejar(salud.salud));
   const { enviar: enviarMensaje, enviando } = useEnviarMensaje();
   const { adjunto, subiendo, elegir, quitar } = useAdjunto(companyId);
-  const [tel, setTel] = useState('');
-  const [texto, setTexto] = useState('');
+  const [tel, setTel] = useState(inicial?.telefono ?? '');
+  const [texto, setTexto] = useState(inicial?.texto ?? '');
 
   const phone = normalizarTelefono(tel);
   const existente = useMemo(
@@ -97,7 +100,7 @@ export function NuevoMensaje({
       <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
         <div className="modal__cab">
           <MessageSquarePlus size={18} />
-          <b>Escribirle a un cliente</b>
+          <b>{inicial?.titulo ?? 'Escribirle a un cliente'}</b>
         </div>
         <div className="modal__cuerpo">
           <label className="field-label" htmlFor="nm-tel">

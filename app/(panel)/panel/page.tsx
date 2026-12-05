@@ -282,10 +282,18 @@ export default function Dashboard() {
             {esperan?.length ? (
               <div className="conversation-grid">
                 {esperan.slice(0, 6).map((c) => (
-                  <Link key={c.id} href={`/panel/mensajes?lead=${c.id}`} className="conversation-row">
+                  // Si nos pasaron un contacto, el clic abre ya el mensaje para escribirle (lib/panel/atender).
+                  <Link
+                    key={c.id}
+                    href={`/panel/mensajes?lead=${c.id}${c.contacto ? `&contacto=${c.contacto.escalacionId}` : ''}`}
+                    className="conversation-row"
+                  >
                     <span className="conversation-avatar" style={{ background: '#FF5A1F' }}>{iniciales(c.nombre, c.phone)}</span>
                     <span className="conversation-info"><b>{c.nombre}</b><small>{c.motivo}</small></span>
-                    <span className="conversation-meta"><small>{cuando(c.ultimoAt)}</small></span>
+                    <span className="conversation-meta">
+                      {c.contacto && <em className="badge-pill">Escribirle</em>}
+                      <small>{cuando(c.ultimoAt)}</small>
+                    </span>
                   </Link>
                 ))}
               </div>

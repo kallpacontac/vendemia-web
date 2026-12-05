@@ -38,6 +38,7 @@ import { useSearchParams } from 'next/navigation';
 import AvisosCelular from '@/components/panel/AvisosCelular';
 import AvisosWhatsapp from '@/components/panel/AvisosWhatsapp';
 import GoogleCalendar from '@/components/panel/GoogleCalendar';
+import OrdenarRegla from '@/components/panel/OrdenarRegla';
 import LectorDePagos from '@/components/panel/LectorDePagos';
 import FotoDelTicket from '@/components/panel/FotoDelTicket';
 import ComoAtiendeMia from '@/components/panel/ComoAtiendeMia';
@@ -955,6 +956,11 @@ function Configuracion() {
                   onChange={(e) => set('custom_rules', e.target.value)}
                 />
               </div>
+              <OrdenarRegla
+                reglas={form.custom_rules}
+                alAplicar={(nuevas) => set('custom_rules', nuevas)}
+                asistente={form.bot_name || 'Mia'}
+              />
               <div className="full">
                 <label className="field-label">Política de cambios, cancelaciones y devoluciones</label>
                 <textarea

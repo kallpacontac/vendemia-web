@@ -128,7 +128,20 @@ export type TipoComando =
    * `memberships`. Y es el único comando cuyo `result` es dinero del negocio:
    * con la migración 0037 del bot, la fila solo la lee quien la creó.
    */
-  | 'preguntar_asistente';
+  | 'preguntar_asistente'
+  /**
+   * «Ordenar para Mia» (components/panel/OrdenarRegla): `{ indicacion, reglas }`
+   * → ReglaOrdenada. No guarda nada: devuelve la regla para que el dueño la aplique.
+   */
+  | 'ordenar_reglas';
+
+/** Lo que devuelve `ordenar_reglas` (bot services/ordenar-reglas). */
+export interface ReglaOrdenada {
+  regla: string;
+  /** Número de la regla actual que sustituye; null si es nueva. */
+  reemplaza: number | null;
+  avisos: string[];
+}
 
 /**
  * ⚠️ `ignored` NO significa "rechazado". Significa "esto no cambió".

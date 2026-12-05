@@ -34,6 +34,8 @@ export function motivoParaAtender(
   botEncendido = c.botActivo,
 ): string | null {
   if (c.ultimoRol !== 'user') return null;
+  // El contacto que nos pasaron va con su propio motivo (motivoContacto), pase lo que pase en el chat.
+  escalaciones = escalaciones.filter((k) => k !== CONTACTO);
   if (escalaciones.includes('parece_bot')) return 'Mia se pausó: mira si es una persona y contéstale';
   if (escalaciones.includes('por_contestar')) return 'Te escribió y espera tu respuesta';
   if (escalaciones.length) return 'Mia te pasó la conversación';
@@ -69,4 +71,60 @@ export function escalacionesPorLead(
     m.set(e.lead_id, [...(m.get(e.lead_id) ?? []), e.kind]);
   }
   return m;
+}
+
+/**
+ * «Te pasaron el contacto del dueño» (5-dic-2026). Vanidozza contestó «comunícate al 990134661 con el
+ * Sr. Ibañez» y el número se quedó escrito en el chat diez días. El bot lo deja ahora como escalación
+ * `contacto_referido` con `{ nombre, telefono, porque }` (bot, services/contacto-referido). Va a «Por
+ * atender» aunque lo último lo haya escrito Mia: lo que falta no es contestar ese chat, es escribirle a
+ * otra persona.
+ */
+export const CONTACTO = 'contacto_referido';
+
+export interface ContactoPasado {
+  escalacionId: string;
+  nombre: string;
+  telefono: string;
+  porque: string;
+}
+
+export function leerContacto(id: string, detalle: unknown): ContactoPasado | null {
+  let d: unknown = detalle;
+  if (typeof d === 'string') {
+    try { d = JSON.parse(d); } catch { return null; }
+  }
+  if (!d || typeof d !== 'object') return null;
+  const o = d as Record<string, unknown>;
+  if (typeof o.telefono !== 'string' || !o.telefono) return null;
+  return {
+    escalacionId: id,
+    nombre: typeof o.nombre === 'string' && o.nombre && o.nombre !== 'sin nombre' ? o.nombre : '',
+    telefono: o.telefono,
+    porque: typeof o.porque === 'string' ? o.porque : '',
+  };
+}
+
+/** Los contactos pendientes de escribir, por lead. */
+export function contactosPorLead(
+  escalaciones: { id: string; lead_id: string | null; kind: string; status: string; detalle?: unknown; detail?: unknown }[] | undefined,
+  resueltas: Set<string> = new Set(),
+): Map<string, ContactoPasado[]> {
+  const m = new Map<string, ContactoPasado[]>();
+  for (const e of escalaciones ?? []) {
+    if (e.kind !== CONTACTO || e.status !== 'pending' || !e.lead_id || resueltas.has(e.id)) continue;
+    const c = leerContacto(e.id, e.detalle ?? e.detail);
+    if (c) m.set(e.lead_id, [...(m.get(e.lead_id) ?? []), c]);
+  }
+  return m;
+}
+
+export function motivoContacto(c: ContactoPasado, legible: (tel: string) => string): string {
+  return `Te pasaron un contacto para escribirle: ${c.nombre ? `${c.nombre}, ` : ''}${legible(c.telefono)}`;
+}
+
+/** El primer mensaje que se le propone, para que solo haya que completarlo. */
+export function saludoAlContacto(c: ContactoPasado, negocio: string): string {
+  const hola = c.nombre ? `Hola, ¿hablo con ${c.nombre}?` : 'Hola, ¿qué tal?';
+  return `${hola} ${negocio ? `En ${negocio} me pasaron tu número` : 'Me pasaron tu número'} para contarte algo directamente. `;
 }

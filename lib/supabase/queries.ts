@@ -91,7 +91,7 @@ import type { Consumo } from '@/lib/panel/consumo';
 import { esInscripcionViva, ventasPorLead, type Saldo, type VentaLead } from '@/lib/panel/saldo';
 import { esPuntual, pagosDeCitas } from '@/lib/panel/adelantos';
 import { leerModoAtencion, type ModoAtencion } from '@/lib/panel/modoAtencion';
-import { escalacionesPorLead, motivoParaAtender, ultimoDe } from '@/lib/panel/atender';
+import { contactosPorLead, escalacionesPorLead, motivoContacto, motivoParaAtender, ultimoDe, type ContactoPasado } from '@/lib/panel/atender';
 import { nombreEnLista, telefono as telefonoLegible } from '@/lib/panel/format';
 
 /* ── Compañías del usuario ──────────────────────────────────────────────── */
@@ -498,6 +498,8 @@ export interface ChatPorAtender {
   motivo: string;
   ultimoMensaje: string;
   ultimoAt: Date | null;
+  /** Nos pasaron el contacto de otra persona (el dueño) y falta escribirle (lib/panel/atender). */
+  contacto?: ContactoPasado;
 }
 
 /**
@@ -515,10 +517,12 @@ export async function getPorAtender(companyId: string): Promise<ChatPorAtender[]
       .order('created_at', { referencedTable: 'messages', ascending: false })
       .limit(2, { referencedTable: 'messages' })
       .limit(1000),
-    sb.from('escalations').select('id, lead_id, kind, status').eq('company_id', companyId).eq('status', 'pending'),
+    sb.from('escalations').select('id, lead_id, kind, status, detail').eq('company_id', companyId).eq('status', 'pending'),
   ]);
   if (leads.error) throw leads.error;
-  const porLead = escalacionesPorLead((esc.data ?? []) as { id: string; lead_id: string | null; kind: string; status: string }[]);
+  const pendientes = (esc.data ?? []) as { id: string; lead_id: string | null; kind: string; status: string; detail: string }[];
+  const porLead = escalacionesPorLead(pendientes);
+  const contactos = contactosPorLead(pendientes);
   const ahora = Date.now();
   type Fila = Pick<LeadRow, 'id' | 'name' | 'phone' | 'notas_salon' | 'bot_active'> & {
     messages?: Pick<MessageRow, 'role' | 'content' | 'media_type' | 'created_at' | 'created_ts'>[];
@@ -527,11 +531,14 @@ export async function getPorAtender(companyId: string): Promise<ChatPorAtender[]
   for (const l of (leads.data ?? []) as unknown as Fila[]) {
     const ultimo = ultimoDe(l.messages);
     const ultimoAt = ultimo ? fecha(ultimo.created_ts) : null;
-    const motivo = motivoParaAtender(
-      { ultimoRol: ultimo?.role ?? null, ultimoAt, botActivo: bool(l.bot_active, true) },
-      porLead.get(l.id) ?? [],
-      ahora,
-    );
+    const contacto = contactos.get(l.id)?.[0];
+    const motivo = contacto
+      ? motivoContacto(contacto, telefonoLegible)
+      : motivoParaAtender(
+          { ultimoRol: ultimo?.role ?? null, ultimoAt, botActivo: bool(l.bot_active, true) },
+          porLead.get(l.id) ?? [],
+          ahora,
+        );
     if (!motivo) continue;
     salida.push({
       id: l.id,
@@ -540,6 +547,7 @@ export async function getPorAtender(companyId: string): Promise<ChatPorAtender[]
       motivo,
       ultimoMensaje: ultimo?.content?.trim() || (ultimo?.media_type ? RESUMEN_ADJUNTO[ultimo.media_type] ?? '' : ''),
       ultimoAt,
+      contacto,
     });
   }
   return salida.sort((a, b) => (a.ultimoAt?.getTime() ?? 0) - (b.ultimoAt?.getTime() ?? 0));
