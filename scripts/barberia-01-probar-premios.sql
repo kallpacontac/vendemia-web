@@ -9,6 +9,9 @@
 --     Elena  900102005 · la invitó Diego, sin venir    → usar su regalo
 --   Y deja libre el 900102006 para que registres tú a un amigo desde el enlace de Diego.
 --
+--   CON TU CELULAR (v_mi_cel, abajo): tu tarjeta hace de Diego. Si ya la tienes en barberia-01 se queda
+--   la misma (mismo enlace, mismo Wallet): solo se deja a 1 sello del premio. Si no, se crea.
+--
 --   CORRERLO OTRA VEZ = EMPEZAR DE CERO: borra SOLO las tarjetas de esos celulares y las crea de nuevo.
 --   Los enlaces de las tarjetas cambian en cada vuelta: usa los de la última.
 --
@@ -25,6 +28,10 @@ begin;
 do $$
 declare
     co      constant text := 'barberia-01';
+    v_mi_cel text := '947144701';   -- ← tu celular ('' = sin tu tarjeta: Diego es de mentira)
+    mia     public.loyalty_members;
+    v_tuya  boolean := false;
+    v_ya    integer := 0;
     base    constant text := 'https://fideliza.vendemias.com/m/';
     v_user  text;
     v_prog  uuid;
@@ -86,7 +93,37 @@ begin
     ana   := public.loyalty_member_create(co, 'Ana Prueba',   '900102001', null, false, 'probar-' || gen_random_uuid(), 'panel');
     beto  := public.loyalty_member_create(co, 'Beto Prueba',  '900102002', null, false, 'probar-' || gen_random_uuid(), 'panel');
     carla := public.loyalty_member_create(co, 'Carla Prueba', '900102003', null, false, 'probar-' || gen_random_uuid(), 'panel');
-    diego := public.loyalty_member_create(co, 'Diego Prueba', '900102004', null, false, 'probar-' || gen_random_uuid(), 'panel');
+    if btrim(coalesce(v_mi_cel, '')) <> '' then
+        select m.* into mia from public.loyalty_contacts c join public.loyalty_members m on m.id = c.member_id
+         where c.company_id = co and c.kind = 'phone' and c.value = public.loyalty_norm_phone(v_mi_cel)
+           and m.parent_member_id is null and m.status <> 'deleted' limit 1;
+        if mia.id is not null and mia.status <> 'active' then
+            raise exception 'Tu tarjeta (%) está suspendida en %: reactívala en Fideliza › Clientes.', mia.public_code, co;
+        end if;
+        if mia.id is null then
+            diego := public.loyalty_member_create(co, 'Alvaro', v_mi_cel, null, true, 'probar-' || gen_random_uuid(), 'panel');
+        else
+            v_tuya := true;
+            diego := jsonb_build_object('member_id', mia.id, 'card_token', null);
+            -- Los premios por recomendar que quedaron de otras vueltas, fuera (cuentan para el tope de 2 al mes).
+            update public.loyalty_rewards set status = 'revoked', revoked_at = now()
+             where member_id = mia.id and origen = 'amigos' and status = 'available';
+            get diagnostics k = row_count;
+            if k > 0 then
+                update public.loyalty_members set rewards_available = greatest(rewards_available - k, 0), updated_at = now() where id = mia.id;
+            end if;
+        end if;
+        -- A 1 del premio: el próximo cobro suma el último y lo gana.
+        select balance into k from public.loyalty_members where id = (diego ->> 'member_id')::uuid;
+        if v_meta - 1 - k <> 0 then
+            perform public.loyalty_adjust(co, (diego ->> 'member_id')::uuid, v_meta - 1 - k, 'Datos de prueba', 'probar-' || gen_random_uuid());
+        end if;
+        select count(*) into v_ya from public.loyalty_rewards x
+         where x.member_id = (diego ->> 'member_id')::uuid and x.origen = 'amigos' and x.status <> 'revoked'
+           and x.issued_at >= (date_trunc('month', now() at time zone 'America/Lima') at time zone 'America/Lima');
+    else
+        diego := public.loyalty_member_create(co, 'Diego Prueba', '900102004', null, false, 'probar-' || gen_random_uuid(), 'panel');
+    end if;
     elena := public.loyalty_member_create(co, 'Elena Prueba', '900102005', null, false, 'probar-' || gen_random_uuid(), 'panel');
     -- Como corrección, no como visita: así la espera entre visitas no frena la prueba.
     if v_meta > 2 then perform public.loyalty_adjust(co, (ana ->> 'member_id')::uuid, 1, 'Datos de prueba', 'probar-' || gen_random_uuid()); end if;
@@ -106,6 +143,33 @@ begin
     select description into v_regalo from public.loyalty_rewards where member_id = (elena ->> 'member_id')::uuid and status = 'available' limit 1;
 
     -- ── La hoja de pruebas, para el resultado ──────────────────────────────────────
+    if btrim(coalesce(v_mi_cel, '')) <> '' then
+        perform set_config('probar.hoja', jsonb_build_array(
+            jsonb_build_object('n', 1, 'cliente', 'Tú', 'celular', v_mi_cel,
+                'como_esta', format('Te falta 1 de %s %s', v_meta, v_cosa),
+                'que_haces', 'Cóbrate un corte', 'que_debe_salir', format('Ganas «%s». Te llega el aviso al celular', v.reward_description), 'tarjeta', coalesce(base || (diego ->> 'card_token'), 'la que ya tienes en tu celular')),
+            jsonb_build_object('n', 2, 'cliente', 'Tú', 'celular', v_mi_cel,
+                'como_esta', 'Con tu premio de la prueba 1',
+                'que_haces', 'Cóbrate otro corte, toca «Usar» y «Entregar gratis»', 'que_debe_salir', 'Total S/ 0, el premio sale de tu tarjeta y no suma sello', 'tarjeta', ''),
+            jsonb_build_object('n', 3, 'cliente', 'Elena Prueba', 'celular', '900102005',
+                'como_esta', case when v_regalo is not null then format('La invitaste tú. Tiene «%s»', v_regalo)
+                                  when v_cfg ->> 'regalo_tipo' = 'sello' then 'La invitaste tú. Su regalo fue 1 sello, ya puesto'
+                                  else 'La invitaste tú. Tu «Regala una visita» no le da nada al amigo' end,
+                'que_haces', 'Cóbrale un corte' || case when v_regalo is not null then ' y toca «Usar»' else '' end,
+                'que_debe_salir', case when v_ya >= 2 then 'Ya ganaste 2 premios por recomendar este mes: el tope. Este no sale hasta el 1.º'
+                                       else format('Tú ganas «%s». Te llega el aviso', v_cfg ->> 'premio') end, 'tarjeta', base || (elena ->> 'card_token')),
+            jsonb_build_object('n', 4, 'cliente', 'Tú', 'celular', v_mi_cel,
+                'como_esta', 'Con tu premio por recomendar (prueba 3)',
+                'que_haces', 'Cóbrate otro corte y toca «Usar»', 'que_debe_salir', format('Baja «%s»', v_cfg ->> 'premio')
+                    || case when v.cooldown_hours is not null then format('. No suma sello: la espera entre visitas es de %s h', v.cooldown_hours) else '' end, 'tarjeta', ''),
+            jsonb_build_object('n', 5, 'cliente', 'Un amigo (lo creas tú)', 'celular', '900102006',
+                'como_esta', 'No existe todavía',
+                'que_haces', 'En tu tarjeta: «Regálale a un amigo» › Copiar enlace. Ábrelo en incógnito y regístrate', 'que_debe_salir', 'Su tarjeta sale con tu regalo', 'tarjeta', ''),
+            jsonb_build_object('n', 6, 'cliente', 'Ana / Beto / Carla', 'celular', '900102001 / 002 / 003',
+                'como_esta', 'Sumar, ganar y canjear con clientes de mentira', 'que_haces', 'Igual que contigo', 'que_debe_salir', '', 'tarjeta', 'Ana: ' || base || (ana ->> 'card_token'))
+        )::text, false);
+        return;
+    end if;
     perform set_config('probar.hoja', jsonb_build_array(
         jsonb_build_object('n', 1, 'cliente', 'Ana Prueba', 'celular', '900102001',
             'como_esta', format('Lleva %s de %s %s', case when v_meta > 2 then 1 else 0 end, v_meta, v_cosa),
