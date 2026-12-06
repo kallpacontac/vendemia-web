@@ -5,7 +5,7 @@
  *
  * Controlada: el valor vive en el formulario de Configuración y viaja en el
  * mismo `update_company` que el resto (`modo_atencion`, `servicio_cierre`,
- * `canal_cierre`), con el mismo botón de guardar. Las reglas y los textos, en
+ * `canal_cierre`), y se guarda solo como el resto. Las reglas y los textos, en
  * lib/panel/modoAtencion.ts.
  */
 import { Headphones } from 'lucide-react';

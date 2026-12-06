@@ -56,7 +56,6 @@ import {
   CalendarCheck,
   CalendarClock,
   Camera,
-  Check,
   ChevronDown,
   ChevronUp,
   Clock,
@@ -87,7 +86,7 @@ import AdjuntosNota, {
 import { useSesion } from '@/components/panel/Sesion';
 import SeccionFacturacion from '@/modules/facturacion/ui/SeccionFacturacion';
 import { necesitaEmparejar, useSalud } from '@/components/panel/Salud';
-import { useAvisar, useComando } from '@/components/panel/Avisos';
+import { useAvisar } from '@/components/panel/Avisos';
 import { useCargar } from '@/components/panel/useCargar';
 import { supabase } from '@/lib/supabase/client';
 import { esAppointmentFamily, esEcommerce } from '@/lib/panel/modo';
@@ -97,9 +96,10 @@ import { PAGO_CADUCA_HORAS } from '@/lib/panel/adelantos';
 import { demoActivo } from '@/lib/panel/demo';
 import { MODOS_FOTO_PAGO, TEXTO_MODO, type EquipoVeApartadas, type ModoFotoPago } from '@/lib/panel/fotoPago';
 import '@/components/panel/foto-del-pago.css';
+import './configuracion.css';
 import { getCatalogo, getCompania } from '@/lib/supabase/queries';
 import { b01 } from '@/lib/supabase/parse';
-import type { ResultadoUpdateCompany } from '@/lib/supabase/commands';
+import { BotNoResponde, encolar, type ResultadoUpdateCompany } from '@/lib/supabase/commands';
 import type {
   BusinessMode,
   ClaveDia,
@@ -142,6 +142,23 @@ const TONOS: { etiqueta: string; texto: string }[] = [
 
 /** Las pestañas de «Tu panel». */
 type PestanaPanel = 'negocio' | 'oferta' | 'cobros' | 'equipo';
+
+/** Lo que espera Ajustes tras el último cambio antes de guardarlo: escribir seguido es un solo guardado. */
+const ESPERA_AUTOGUARDADO_MS = 1200;
+
+/** Algo que todavía no se puede guardar, por qué, y dónde está. Ver «SE GUARDA SOLO». */
+interface Falta {
+  claves: string[];
+  motivo: string;
+  vista: 'mia' | 'panel';
+  pestana?: PestanaPanel;
+  paso?: number;
+}
+
+/** El aviso pequeño de abajo. `en_cola`: guardado, y el bot lo aplica cuando lo recoja. */
+type EstadoGuardado =
+  | { tipo: 'quieto' | 'guardando' | 'guardado' | 'en_cola' | 'demo' }
+  | { tipo: 'error'; texto: string };
 
 /** Lo que el formulario edita de `companies`. Todos están en la lista blanca del bot. */
 interface Formulario {
@@ -317,8 +334,9 @@ function Configuracion() {
   const { companyId, rol, esAdminPlataforma, canchas, cobroFoto, recargarCobroFoto } = useSesion();
   // Pagos y teléfonos: tras el corte, solo los cambia el dueño (el bot no los aplica a nadie más).
   const delDueno = soloLeeLoDelDueno(rol);
-  const { salud } = useSalud();
-  const comando = useComando();
+  const { salud, desconocido } = useSalud();
+  /** Sabemos que el bot está apagado: el cambio se guarda igual (queda en la cola) y se aplica al encenderlo. */
+  const botApagado = !desconocido && salud?.vivo === false;
   const avisar = useAvisar();
   const parametros = useSearchParams();
 
@@ -494,18 +512,20 @@ function Configuracion() {
   /**
    * «Comprobante al cobrar» (datos 0010). NO va en el patch de `update_company`:
    * vive en `cobro_ajustes`, que el bot no conoce, y se guarda con su propia
-   * función (solo el dueño). Pero cuenta como un cambio más de la barra, para
-   * que guardar siga siendo un solo botón.
+   * función (solo el dueño), al elegir la opción.
    */
   const [fotoPago, setFotoPago] = useState<ModoFotoPago | null>(null);
   const fotoOriginal = cobroFoto && !cobroFoto.sinMigrar ? cobroFoto.modo : null;
   useEffect(() => {
     if (fotoPago === null && fotoOriginal !== null) setFotoPago(fotoOriginal);
   }, [fotoOriginal, fotoPago]);
-  const fotoCambio = fotoPago !== null && fotoOriginal !== null && fotoPago !== fotoOriginal;
-  const nCambios = Object.keys(patch).length + (fotoCambio ? 1 : 0);
 
-  const hayCambios = nCambios > 0;
+  /** Elige y guarda «Comprobante al cobrar»; si no se guarda, vuelve a la que había. */
+  async function elegirFotoPago(modo: ModoFotoPago) {
+    const antes = fotoPago;
+    setFotoPago(modo);
+    if (!(await guardarFotoPago(modo, true))) setFotoPago(antes);
+  }
 
   /** Guarda «Comprobante al cobrar». true si quedó guardado. */
   async function guardarFotoPago(modo: ModoFotoPago, solo: boolean): Promise<boolean> {
@@ -587,174 +607,205 @@ function Configuracion() {
       (datos?.catalogo ?? []).some((c) => c.activo && c.tipo === 'producto'));
 
   /**
-   * Aviso del navegador al cerrar la pestaña con cambios sin guardar.
+   * ══════════════════════════════════════════════════════════════════════════
+   * SE GUARDA SOLO (5-dic-2026)
+   * ══════════════════════════════════════════════════════════════════════════
    *
-   * No cubre la navegación interna del panel —Next no dispara beforeunload al
-   * cambiar de ruta— pero sí el caso que más duele: cerrar la pestaña o
-   * recargar después de veinte minutos rellenando el horario.
-   */
-  useEffect(() => {
-    if (!hayCambios) return;
-    const avisarSalida = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener('beforeunload', avisarSalida);
-    return () => window.removeEventListener('beforeunload', avisarSalida);
-  }, [hayCambios]);
-
-  /**
-   * Volver a como estaba al abrir la pantalla.
+   * Alvaro: «si cada botón se guarda automáticamente, no sería necesario» el
+   * Guardar. Ajustes tenía dos maneras de guardar mezcladas: avisos, Google,
+   * menú, foto del ticket y lo que ve el equipo se guardaban al tocarlos; lo de
+   * esta página esperaba a una barra que salía abajo. El dueño no tenía forma de
+   * saber cuál era cuál, y lo que cambiaba en una pestaña y dejaba sin guardar
+   * se perdía al irse a otra pantalla.
    *
-   * Se pide confirmación porque es destructivo y no tiene deshacer: puede tirar
-   * media hora de horarios. La confirmación dice CUÁNTOS campos se pierden, que
-   * es la única forma de que quien la lea sepa lo que está aceptando.
+   * Ahora todo se guarda solo, ESPERA_AUTOGUARDADO_MS después del último
+   * cambio, y solo lo que cambió (nota 2 de la cabecera). Un aviso pequeño
+   * abajo dice «Guardando…» / «Guardado».
+   *
+   * Lo que todavía no se puede guardar (un Yape sin número, un almuerzo fuera
+   * del día, una pregunta sin texto, el híbrido sin servicio, un adjunto a
+   * medio subir) NO viaja: se queda en pantalla, el aviso dice qué falta y lleva
+   * allí, y el resto de cambios sí se guarda.
+   *
+   * Boletas (facturación) se queda con su botón: lleva el token de SUNAT y se
+   * guarda todo junto o nada.
    */
-  function descartar() {
-    const e = datos?.empresa;
-    if (!e) return;
-    const n = nCambios;
-    if (!window.confirm(`Se van a descartar ${n} ${n === 1 ? 'cambio' : 'cambios'} sin guardar. ¿Seguro?`)) return;
-    setFotoPago(fotoOriginal);
-    // Vaciar `form` basta: el efecto de carga se dispara solo al verlo en null
-    // y vuelve a rellenar horario, pagos, preguntas y la foto original desde
-    // `datos.empresa`. Resetear cada uno a mano aquí sería otra lista que
-    // mantener sincronizada con la de arriba.
-    setForm(null);
-  }
-
-  async function guardar() {
-    if (!form) return;
-
-    if (subiendoNotas) {
-      avisar('Espera a que terminen de subirse los adjuntos del saludo o el cierre.', 'error');
-      return;
+  const faltas = useMemo(() => {
+    const out: Falta[] = [];
+    if (!form) return out;
+    /*
+     * Lo que se guarda solo no puede guardarse A MEDIAS: quien se para a mitad
+     * de escribir un teléfono, o borra la duración para poner otra, no quiere
+     * que Mia trabaje un segundo con «5198» o con turnos de 0 minutos.
+     */
+    if (!form.name.trim()) out.push({ claves: ['name'], motivo: 'Escribe el nombre del negocio.', vista: 'panel', pestana: 'negocio' });
+    if (!form.bot_name.trim()) out.push({ claves: ['bot_name'], motivo: 'Escribe el nombre de tu asistente.', vista: 'mia', paso: 3 });
+    for (const [clave, quien] of [
+      ['whatsapp_phone', 'El WhatsApp de tu asistente'],
+      ['owner_phone', 'El teléfono del dueño'],
+      ['admin_phone', 'El teléfono del administrador'],
+    ] as const) {
+      const v = form[clave].trim();
+      if (v && v.replace(/\D/g, '').length < 9) {
+        out.push({ claves: [clave], motivo: `${quien} parece incompleto: se guarda cuando tenga todos los números.`, vista: 'panel', pestana: 'negocio' });
+      }
     }
-
-    // Yape y Plin sin número se imprimen vacíos en el prompt ("• Yape:  a
-    // nombre de"). Mejor no dejar salir el formulario así.
-    const sinNumero = pagos.find(
-      (p) => PAGOS.find((x) => x.valor === p.type)?.pideNumero && !p.number?.trim(),
-    );
+    if (esAppointmentFamily(form.business_mode) && !(form.slot_minutes >= 5)) {
+      out.push({ claves: ['slot_minutes'], motivo: 'La duración por turno tiene que ser de 5 minutos o más.', vista: 'panel', pestana: 'oferta' });
+    }
+    const sinNumero = pagos.find((p) => PAGOS.find((x) => x.valor === p.type)?.pideNumero && !p.number?.trim());
     if (sinNumero) {
-      avisar(`Falta el número del método de pago "${sinNumero.type}".`, 'error');
-      setVista('panel');
-      setPestana('cobros');
-      return;
+      const nombre = PAGOS.find((x) => x.valor === sinNumero.type)?.etiqueta ?? sinNumero.type;
+      out.push({
+        claves: ['payment_methods'],
+        motivo: `Falta el número de ${nombre}. Los métodos de pago se guardan cuando lo escribas.`,
+        vista: 'panel',
+        pestana: 'cobros',
+      });
     }
-
-    // El almuerzo, dentro del día y con principio y fin (AlmuerzoDia, datos 0027).
     for (const { clave, nombre } of DIAS) {
       const e = errorDeDescanso(nombre, horario[clave]);
       if (e) {
-        avisar(e, 'error');
-        setVista('panel');
-        setPestana('oferta');
-        return;
+        out.push({ claves: ['schedule'], motivo: `${e}. El horario se guarda cuando lo corrijas.`, vista: 'panel', pestana: 'oferta' });
+        break;
       }
-    }
-
-    // Una pregunta sin texto no se puede hacer. Y `required` sin `field_key` no
-    // tiene dónde guardar la respuesta: limpiar() lo tira, así que mejor
-    // decirlo aquí que dejar que desaparezca en silencio.
-    if (preguntas.some((p) => !p.question.trim())) {
-      avisar('Hay una pregunta obligatoria sin texto. Escríbela o bórrala.', 'error');
-      setVista('mia');
-      setPaso(4);
-      return;
     }
     const huerfana = preguntas.find((p) => p.required && !p.field_key?.trim());
-    if (huerfana) {
-      avisar(
-        `"${huerfana.question.trim()}" está marcada como dato obligatorio pero no tiene clave donde guardarse.`,
-        'error',
-      );
-      setVista('mia');
-      setPaso(4);
+    if (preguntas.some((p) => !p.question.trim())) {
+      out.push({ claves: ['qualifying_questions'], motivo: 'Hay una pregunta sin texto: escríbela o bórrala y se guarda.', vista: 'mia', paso: 4 });
+    } else if (huerfana) {
+      out.push({
+        claves: ['qualifying_questions'],
+        motivo: `«${huerfana.question.trim()}» es imprescindible pero no tiene nombre en la ficha: pónselo o apaga «imprescindible».`,
+        vista: 'mia',
+        paso: 4,
+      });
+    }
+    const rota = hibridoRoto(form.modo_atencion, form.business_mode, form.servicio_cierre, serviciosDeCierre(datos?.catalogo ?? []));
+    if (rota) {
+      out.push({
+        claves: ['modo_atencion', 'servicio_cierre', 'canal_cierre'],
+        motivo: `Cómo atiende ${form.bot_name || 'Mia'}: ${rota}`,
+        vista: 'mia',
+        paso: 3,
+      });
+    }
+    return out;
+  }, [form, pagos, horario, preguntas, datos?.catalogo]);
+
+  /**
+   * Lo que sale en el próximo guardado (`listo`) y lo que se queda esperando
+   * (`faltasVivas`). Una falta solo cuenta si toca algo que cambió: un
+   * servicio de cierre borrado después no frena guardar el tono (la tarjeta
+   * ya lo avisa, y el bot atiende como «cierra» mientras tanto).
+   */
+  const { listo, faltasVivas } = useMemo(() => {
+    const vivas = faltas.filter((f) => f.claves.some((k) => k in patch));
+    const fuera = new Set(vivas.flatMap((f) => f.claves));
+    if (subiendo.welcome_media) fuera.add('welcome_media');
+    if (subiendo.closing_media) fuera.add('closing_media');
+    return {
+      listo: Object.fromEntries(Object.entries(patch).filter(([k]) => !fuera.has(k))) as Record<string, string | number>,
+      faltasVivas: vivas,
+    };
+  }, [patch, faltas, subiendo]);
+  /** Como cadena para el efecto: el objeto es nuevo en cada render. */
+  const firmaListo = JSON.stringify(listo);
+  const [estado, setEstado] = useState<EstadoGuardado>({ tipo: 'quieto' });
+
+  async function guardar(enviar: Record<string, string | number>) {
+    if (!companyId || Object.keys(enviar).length === 0) return;
+    if (demoActivo()) {
+      setEstado({ tipo: 'demo' });
       return;
     }
-
-    // El híbrido sin servicio que agendar no se guarda. Solo si lo acaban de tocar: un servicio de
-    // cierre que se borró después no bloquea guardar el tono (la tarjeta ya lo avisa, y el bot
-    // atiende como «cierra» mientras tanto).
-    const tocoAtencion = ['modo_atencion', 'servicio_cierre', 'canal_cierre'].some((k) => k in patch);
-    const atencionRota = hibridoRoto(
-      form.modo_atencion,
-      form.business_mode,
-      form.servicio_cierre,
-      serviciosDeCierre(datos?.catalogo ?? []),
-    );
-    if (tocoAtencion && atencionRota) {
-      avisar(`Cómo atiende ${form.bot_name || 'Mia'}: ${atencionRota}`, 'error');
-      setVista('mia');
-      setPaso(3);
-      return;
-    }
-
-    /**
-     * SOLO lo que cambió. Ver la nota 2 de la cabecera: mandarlo todo hace que
-     * el bot devuelva el formulario entero en `ignored` y que esta pantalla
-     * denuncie un fallo que no ha ocurrido.
-     *
-     * `patch` viene del useMemo de arriba, el mismo que decide si se enseña la
-     * barra de guardar. Deliberadamente no se recalcula aquí.
-     */
-    const completo = construirPatch(form, horario, pagos, preguntas, pideEmpleado, saludoEnLaVieja);
-
-    if (!hayCambios) {
-      avisar('No hay nada que guardar: no cambiaste ningún campo.');
-      return;
-    }
-
     setGuardando(true);
-    // «Comprobante al cobrar» va aparte (no es de `companies`). Si falla, no se sigue.
-    if (fotoCambio && fotoPago) {
-      const soloFoto = Object.keys(patch).length === 0;
-      const ok = await guardarFotoPago(fotoPago, soloFoto);
-      if (!ok || soloFoto) {
-        setGuardando(false);
-        return;
+    setEstado({ tipo: 'guardando' });
+    /**
+     * La foto se rehace SOLO con lo que se mandó (no con todo el formulario): lo
+     * que se quedó esperando —un Yape sin número— tiene que seguir contando como
+     * cambio para que se guarde cuando se complete.
+     */
+    const marcarEnviado = () => setOriginal((o) => ({ ...(o ?? {}), ...enviar }));
+    try {
+      const r = await encolar<ResultadoUpdateCompany>(companyId, 'update_company', { patch: enviar }, botApagado ? 3000 : 15000);
+      marcarEnviado();
+      setEstado({ tipo: 'guardado' });
+      recargar();
+      /*
+       * Una alarma de verdad: todo lo que iba llevaba un valor distinto del que
+       * había, así que si vuelve en `ignored` es que el bot no lo acepta —
+       * normalmente un campo fuera de EDITABLE_COMPANY_FIELDS.
+       */
+      if (r?.ignored?.length) avisar(`El bot no aceptó estos campos: ${r.ignored.join(', ')}`, 'error');
+      // Campos que sí cambiaban y no se aplicaron por el rol de quien guarda. El resto se guardó.
+      const vetados = r?.sin_permiso ?? [];
+      if (vetados.length) {
+        avisar(`Esto solo lo cambia el dueño: ${vetados.map((c) => CAMPO_DEL_DUENO[c] ?? c).join(', ')}.`, 'error');
       }
-    }
-    /**
-     * La foto se rehace con lo que se acaba de mandar para que un segundo
-     * Guardar seguido no vuelva a mandar lo mismo. `recargar()` trae el espejo,
-     * pero tarda 1-2 s y el usuario puede pulsar antes.
-     *
-     * ⚠️ Va en el callback y NO en un `if (r)`: cuando el bot tarda más de la
-     * cuenta, `comando()` devuelve undefined pero el patch SIGUE ENCOLADO y se
-     * aplicará. Con el `if`, la barra de guardar se quedaba puesta con los
-     * mismos cambios y la pantalla con los valores viejos — o sea, «no se
-     * guardó nada», cuando sí se había guardado. Ver useComando().
-     */
-    const r = await comando<ResultadoUpdateCompany>(
-      'update_company',
-      { patch },
-      'Configuración guardada',
-      () => {
-        setOriginal(completo);
+    } catch (e) {
+      if (e instanceof BotNoResponde) {
+        // ⚠️ Está en la cola y se aplicará: no es un fallo y no se vuelve a mandar. Ver useComando().
+        marcarEnviado();
+        setEstado({ tipo: 'en_cola' });
         recargar();
-      },
-    );
-    setGuardando(false);
-
-    /**
-     * Ahora sí es una alarma de verdad: todo lo que iba en el patch llevaba un
-     * valor distinto del que había, así que si vuelve en `ignored` es porque el
-     * bot no lo acepta — normalmente un campo fuera de EDITABLE_COMPANY_FIELDS.
-     *
-     * Sigue colgando de `r`: sin respuesta del bot no hay lista que mirar, y
-     * eso NO es lo mismo que una lista vacía.
-     */
-    if (r?.ignored?.length) {
-      avisar(`El bot no aceptó estos campos: ${r.ignored.join(', ')}`, 'error');
-    }
-    /**
-     * Otra cosa distinta de `ignored`: campos que SÍ cambiaban y no se
-     * aplicaron por el rol de quien guarda. El resto del patch se guardó.
-     */
-    const vetados = r?.sin_permiso ?? [];
-    if (vetados.length) {
-      avisar(`Esto solo lo cambia el dueño: ${vetados.map((c) => CAMPO_DEL_DUENO[c] ?? c).join(', ')}.`, 'error');
+      } else {
+        setEstado({ tipo: 'error', texto: e instanceof Error ? e.message : 'No se pudo guardar.' });
+      }
+    } finally {
+      setGuardando(false);
     }
   }
+
+  // El guardado en sí: un rato después del último cambio. Mientras se guarda, lo nuevo espera su turno.
+  useEffect(() => {
+    if (guardando || firmaListo === '{}') return;
+    const t = setTimeout(() => void guardar(JSON.parse(firmaListo)), ESPERA_AUTOGUARDADO_MS);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- guardar() es de este render, y basta
+  }, [firmaListo, guardando]);
+
+  // «Guardado» se va solo; un fallo o una falta, no.
+  useEffect(() => {
+    if (estado.tipo !== 'guardado' && estado.tipo !== 'en_cola') return;
+    const t = setTimeout(() => setEstado({ tipo: 'quieto' }), estado.tipo === 'en_cola' ? 6000 : 2500);
+    return () => clearTimeout(t);
+  }, [estado]);
+
+  /**
+   * Si se va a otra pantalla del panel en el segundo que falta para guardar, lo
+   * último no se pierde: se manda al desmontar, sin esperar respuesta.
+   */
+  const porGuardar = useRef(listo);
+  porGuardar.current = listo;
+  useEffect(
+    () => () => {
+      const p = porGuardar.current;
+      if (companyId && Object.keys(p).length > 0 && !demoActivo()) {
+        void encolar(companyId, 'update_company', { patch: p }).catch(() => undefined);
+      }
+    },
+    [companyId],
+  );
+
+  /** Cerrar la pestaña o recargar con algo sin guardar (o que no se puede guardar todavía): el navegador avisa. */
+  const sinGuardar = guardando || firmaListo !== '{}' || faltasVivas.length > 0;
+  useEffect(() => {
+    if (!sinGuardar) return;
+    const avisarSalida = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', avisarSalida);
+    return () => window.removeEventListener('beforeunload', avisarSalida);
+  }, [sinGuardar]);
+
+  /** Lleva a donde está lo que falta. */
+  function irA(f: Falta) {
+    setVista(f.vista);
+    if (f.pestana) setPestana(f.pestana);
+    if (f.paso) setPaso(f.paso);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  /** El motivo de lo que falta en estas claves, para decirlo también junto al campo. */
+  const faltaDe = (clave: string) => faltasVivas.find((f) => f.claves.includes(clave))?.motivo;
 
   if (!form) {
     return (
@@ -778,13 +829,13 @@ function Configuracion() {
     <main className="main main--configuracion">
       {/* El padding extra evita que la barra fija tape el último control de la
           pantalla, que en el paso 4 es un botón de borrar pregunta. */}
-      <div className={`cfg-wrap ${hayCambios ? 'cfg-wrap--barra' : ''}`}>
+      <div className="cfg-wrap">
         <Topbar
           titulo="Ajustes"
           sub={
             vista === 'mia'
-              ? `Cómo atiende tu asistente${form.bot_name ? `, ${form.bot_name},` : ''} por WhatsApp: cómo responde, qué pregunta antes de cerrar y qué hace con los comprobantes.`
-              : 'Lo general: tu negocio, lo que ofreces, horario, pagos, caja, equipo, menú, boletas y avisos.'
+              ? `Cómo atiende tu asistente${form.bot_name ? `, ${form.bot_name},` : ''} por WhatsApp: cómo responde, qué pregunta antes de cerrar y qué hace con los comprobantes. Todo se guarda solo.`
+              : 'Lo general: tu negocio, lo que ofreces, horario, pagos, caja, equipo, menú, boletas y avisos. Todo se guarda solo.'
           }
         />
 
@@ -1035,11 +1086,11 @@ function Configuracion() {
                 <div className="t">
                   <b>Preguntar por el profesional</b>
                   <small>
-                    Mia pide el nombre antes de cerrar la cita, lo valida contra tu equipo y ofrece
+                    {form.bot_name || 'Mia'} pide el nombre antes de cerrar la cita, lo valida contra tu equipo y ofrece
                     solo los huecos libres de esa persona
                   </small>
                 </div>
-                <div
+                <button type="button"
                   className={`toggle ${pideEmpleado ? 'on' : ''}`}
                   onClick={() => setPideEmpleado((v) => !v)}
                   role="switch"
@@ -1051,10 +1102,8 @@ function Configuracion() {
                 style={{ background: 'var(--brand-soft)', borderColor: '#FFD9C7', color: 'var(--brand-txt)', marginTop: 12 }}
               >
                 Si activas esto, <b>no añadas además una pregunta obligatoria del tipo «¿con qué
-                barbero?»</b>. Van por caminos distintos: la respuesta de aquí entra en el motor de
-                horarios, y la de una pregunta obligatoria acaba en la ficha del cliente, que el
-                motor de reservas no lee. Mia lo preguntaría dos veces y la segunda no serviría de
-                nada.
+                barbero?»</b>: lo preguntaría dos veces, y solo la respuesta de aquí sirve para buscar
+                los huecos libres de esa persona.
               </div>
             </div>
           )}
@@ -1064,11 +1113,11 @@ function Configuracion() {
               <ListChecks /> Preguntas obligatorias
             </h4>
             <p className="muted" style={{ fontSize: 13, marginTop: -4, marginBottom: 12 }}>
-              Mia las hace <b>siempre</b>, en este orden, antes de cerrar. No son un guion de
-              conversación: son un filtro. Cada una puede descalificar al cliente, guardar un dato
-              en su ficha, o las dos cosas.
+              {form.bot_name || 'Mia'} las hace <b>siempre</b>, en este orden, antes de cerrar. Cada una
+              puede descartar al cliente (por zona, edad…), guardar un dato en su ficha, o las dos cosas.
             </p>
-            <Preguntas lista={preguntas} alCambiar={setPreguntas} />
+            <Preguntas lista={preguntas} alCambiar={setPreguntas} asistente={form.bot_name || 'Mia'} />
+            {faltaDe('qualifying_questions') && <p className="cfg-falta">{faltaDe('qualifying_questions')}</p>}
           </div>
 
           {/*
@@ -1077,8 +1126,8 @@ function Configuracion() {
             tres pantallas más, o adivinar que los números del stepper se pueden
             pulsar. Y si te ibas antes, se perdía sin decir nada.
 
-            Ahora guarda la barra de abajo, que aparece en cuanto hay algo que
-            guardar y está en los cuatro pasos. Aquí solo queda navegación.
+            Ahora todo se guarda solo (ver «SE GUARDA SOLO»). Aquí solo queda
+            navegación.
           */}
           <div className="nav-btns">
             <button className="btn btn-ghost" onClick={() => setPaso(3)}>
@@ -1114,7 +1163,7 @@ function Configuracion() {
                 role="radio"
                 aria-checked={form.verify_vouchers}
               >
-                <b>Los revisa Mia</b>
+                <b>Los revisa {form.bot_name || 'Mia'}</b>
                 <small>
                   Analiza la captura, comprueba que el pago sea real y le confirma al cliente al
                   momento.
@@ -1130,8 +1179,8 @@ function Configuracion() {
               >
                 <b>Los revisas tú</b>
                 <small>
-                  Mia recibe la captura, la guarda y le dice al cliente que la confirmáis vosotros.
-                  No da ningún pago por bueno.
+                  {form.bot_name || 'Mia'} recibe la captura, la guarda y le dice al cliente que ustedes la
+                  confirman. No da ningún pago por bueno.
                 </small>
               </button>
             </div>
@@ -1198,12 +1247,12 @@ function Configuracion() {
             desmontadas, igual que las vistas: lo que esté sin guardar sigue ahí. La de Equipo
             solo existe para dueño, administrador y admin de la plataforma (este último ve la
             lista sin botones: `equipo_listar` se la da, pero los comandos no los puede encolar).
-            «Comprobante al cobrar» y «Asistencia» van con la barra de guardar; equipo, menú,
-            boletas, avisos y Google se guardan solos.
+            Todo se guarda solo, como el resto de Ajustes; solo boletas tiene su botón (lleva el
+            token de SUNAT).
           */}
           <div className="stepper-card">
-            <nav className="stepper" aria-label="Partes de Tu panel">
-              {pestanasPanel.map(([id, txt], i) => (
+            <nav className="stepper stepper--pestanas" aria-label="Partes de Tu panel">
+              {pestanasPanel.map(([id, txt]) => (
                 <button
                   key={id}
                   type="button"
@@ -1211,7 +1260,6 @@ function Configuracion() {
                   onClick={() => setPestana(id)}
                   aria-current={pestana === id ? 'page' : undefined}
                 >
-                  <div className="step__dot">{i + 1}</div>
                   <div className="step__lbl">{txt}</div>
                 </button>
               ))}
@@ -1256,7 +1304,7 @@ function Configuracion() {
                 </div>
               )}
               <Campo
-                etiqueta="WhatsApp del bot"
+                etiqueta="WhatsApp de tu asistente"
                 valor={form.whatsapp_phone}
                 alCambiar={(v) => set('whatsapp_phone', v)}
                 pista={delDueno ? 'Solo lo cambia el dueño.' : 'Sin +, así: 51987654321'}
@@ -1268,13 +1316,13 @@ function Configuracion() {
               <summary>Teléfonos del dueño y del administrador</summary>
               <div className="grid-form">
                 <Campo etiqueta="Teléfono del dueño" valor={form.owner_phone} alCambiar={(v) => set('owner_phone', v)} bloqueado={delDueno} />
-                <Campo etiqueta="Teléfono admin (comandos)" valor={form.admin_phone} alCambiar={(v) => set('admin_phone', v)} bloqueado={delDueno} />
+                <Campo etiqueta="Teléfono del administrador" valor={form.admin_phone} alCambiar={(v) => set('admin_phone', v)} bloqueado={delDueno} />
               </div>
             </details>
           </div>
 
-          {/* Pegado al «WhatsApp del bot»: es el estado de ESE número, no cómo habla el asistente. */}
-          <ConexionWhatsApp necesita={necesitaEmparejar(salud)} />
+          {/* Pegado al «WhatsApp de tu asistente»: es el estado de ESE número, no cómo habla el asistente. */}
+          <ConexionWhatsApp necesita={necesitaEmparejar(salud)} asistente={form.bot_name || 'Mia'} />
             </div>
             {/* No es configuración del negocio sino de ESTE celular, y se guarda sola. */}
             <AvisosCelular />
@@ -1362,7 +1410,7 @@ function Configuracion() {
                       : `${cap(vocabulario(form.business_mode).la)} ${vocabulario(form.business_mode).reserva} queda en «esperando pago» hasta que llegue el comprobante`}
                   </small>
                 </div>
-                <div
+                <button type="button"
                   className={`toggle ${form.require_payment_to_confirm ? 'on' : ''}`}
                   onClick={() => set('require_payment_to_confirm', !form.require_payment_to_confirm)}
                   role="switch"
@@ -1376,6 +1424,7 @@ function Configuracion() {
             <h4>
               <CalendarClock /> Horario de atención
             </h4>
+            {faltaDe('schedule') && <p className="cfg-falta">{faltaDe('schedule')}</p>}
             {DIAS.map(({ clave, nombre }) => {
               const d = horario[clave];
               const abierto = Boolean(d && !d.closed);
@@ -1385,6 +1434,8 @@ function Configuracion() {
                   <b>{nombre}</b>
                   <input
                     type="time"
+                    aria-label={`${nombre}: abre`}
+                    title="Abre"
                     value={d?.open ?? '09:00'}
                     onChange={(e) =>
                       setHorario((h) => ({ ...h, [clave]: { ...h[clave], open: e.target.value } }))
@@ -1392,15 +1443,18 @@ function Configuracion() {
                   />
                   <input
                     type="time"
+                    aria-label={`${nombre}: cierra`}
+                    title="Cierra"
                     value={d?.close ?? '19:00'}
                     onChange={(e) =>
                       setHorario((h) => ({ ...h, [clave]: { ...h[clave], close: e.target.value } }))
                     }
                   />
-                  <div
+                  <button type="button"
                     className={`toggle ${abierto ? 'on' : ''}`}
                     role="switch"
                     aria-checked={abierto}
+                    aria-label={`${nombre}: ${abierto ? 'abierto' : 'cerrado'}`}
                     onClick={() =>
                       setHorario((h) => ({
                         ...h,
@@ -1459,7 +1513,7 @@ function Configuracion() {
                       : 'Apagado: la cita espera a que marques «Vino» o «No vino» en la Agenda. Hasta entonces no genera comisión.'}
                   </small>
                 </div>
-                <div
+                <button type="button"
                   className={`toggle ${form.asumir_asistencia ? 'on' : ''}`}
                   onClick={() => set('asumir_asistencia', !form.asumir_asistencia)}
                   role="switch"
@@ -1480,6 +1534,7 @@ function Configuracion() {
             <h4>
               <Wallet /> Métodos de pago
             </h4>
+            {faltaDe('payment_methods') && <p className="cfg-falta">{faltaDe('payment_methods')}</p>}
             {delDueno && (
               <p className="muted" style={{ fontSize: 12.5, marginBottom: 8 }}>
                 Solo los cambia el dueño.
@@ -1514,12 +1569,17 @@ function Configuracion() {
                     value={p.name ?? ''}
                     onChange={(e) => setPagos((ps) => ps.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
                   />
-                  {!delDueno && <Trash2
-                    size={16}
-                    className="del"
-                    style={{ cursor: 'pointer', color: 'var(--ink-mute)' }}
-                    onClick={() => setPagos((ps) => ps.filter((_, j) => j !== i))}
-                  />}
+                  {!delDueno && (
+                    <button
+                      type="button"
+                      className="q-icon q-icon--del"
+                      aria-label="Quitar este método de pago"
+                      title="Quitar"
+                      onClick={() => setPagos((ps) => ps.filter((_, j) => j !== i))}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  )}
                 </div>
               );
             })}
@@ -1571,7 +1631,7 @@ function Configuracion() {
                   key={m}
                   type="button"
                   className={`opcion ${fotoPago === m ? 'on' : ''}`}
-                  onClick={() => setFotoPago(m)}
+                  onClick={() => void elegirFotoPago(m)}
                   role="radio"
                   aria-checked={fotoPago === m}
                   disabled={fotoPago === null || (rol !== 'dueno' && rol !== null)}
@@ -1681,29 +1741,80 @@ function Configuracion() {
       </div>
 
       {/*
-        ⚠️ Solo aparece si hay cambios. Una barra fija permanente roba 68px de
-        alto en todas las visitas, incluidas las que solo vienen a mirar, y
-        además enseña a ignorarla: si siempre está, deja de significar nada.
-        Apareciendo solo cuando toca, su presencia YA es el aviso de que hay
-        algo sin guardar.
+        El estado del guardado (ver «SE GUARDA SOLO»). No hay botón de guardar:
+        este aviso dice lo que está pasando y solo sale cuando algo pasa. Lo que
+        falta por completar va primero y no se va hasta arreglarlo.
       */}
-      {hayCambios && (
-        <div className="guardar-barra" role="status">
-          <div className="guardar-barra__in">
-            <span className="guardar-barra__txt">
-              <b>{nCambios}</b>{' '}
-              {nCambios === 1 ? 'cambio sin guardar' : 'cambios sin guardar'}
-            </span>
-            <button className="btn btn-ghost btn-sm" onClick={descartar} disabled={guardando}>
-              Descartar
-            </button>
-            <button className="btn btn-primary" onClick={() => void guardar()} disabled={guardando || subiendoNotas}>
-              <Check size={16} /> {guardando ? 'Guardando…' : subiendoNotas ? 'Subiendo adjuntos…' : 'Guardar cambios'}
-            </button>
-          </div>
-        </div>
-      )}
+      <EstadoDelGuardado
+        falta={faltasVivas[0]}
+        estado={estado}
+        pendiente={guardando || firmaListo !== '{}'}
+        subiendo={subiendoNotas}
+        botApagado={botApagado}
+        asistente={form.bot_name || 'Mia'}
+        alIr={irA}
+        alReintentar={() => void guardar(listo)}
+      />
     </main>
+  );
+}
+
+/** El aviso pequeño de abajo: qué falta, «Guardando…», «Guardado» o por qué no se pudo. */
+function EstadoDelGuardado({
+  falta,
+  estado,
+  pendiente,
+  subiendo,
+  botApagado,
+  asistente,
+  alIr,
+  alReintentar,
+}: {
+  falta?: Falta;
+  estado: EstadoGuardado;
+  pendiente: boolean;
+  subiendo: boolean;
+  botApagado: boolean;
+  asistente: string;
+  alIr: (f: Falta) => void;
+  alReintentar: () => void;
+}) {
+  if (falta) {
+    return (
+      <div className="cfg-estado cfg-estado--falta" role="status">
+        <span>{falta.motivo}</span>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => alIr(falta)}>
+          Ir ahí
+        </button>
+      </div>
+    );
+  }
+  if (estado.tipo === 'error' && !pendiente) {
+    return (
+      <div className="cfg-estado cfg-estado--error" role="alert">
+        <span>No se pudo guardar: {estado.texto}</span>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={alReintentar}>
+          Reintentar
+        </button>
+      </div>
+    );
+  }
+  const texto = subiendo
+    ? 'Subiendo adjuntos…'
+    : pendiente
+      ? 'Guardando…'
+      : estado.tipo === 'guardado'
+        ? '✓ Guardado'
+        : estado.tipo === 'en_cola'
+          ? `✓ Guardado. ${asistente} lo aplica ${botApagado ? 'cuando se encienda' : 'en un momento'}.`
+          : estado.tipo === 'demo'
+            ? 'Modo demo: los cambios no se guardan.'
+            : null;
+  if (!texto) return null;
+  return (
+    <div className={`cfg-estado ${pendiente || subiendo ? '' : 'cfg-estado--ok'}`} role="status">
+      <span>{texto}</span>
+    </div>
   );
 }
 
@@ -1722,9 +1833,11 @@ function Configuracion() {
 function Preguntas({
   lista,
   alCambiar,
+  asistente,
 }: {
   lista: PreguntaObligatoria[];
   alCambiar: (v: PreguntaObligatoria[]) => void;
+  asistente: string;
 }) {
   const editar = (i: number, patch: Partial<PreguntaObligatoria>) =>
     alCambiar(lista.map((p, j) => (j === i ? { ...p, ...patch } : p)));
@@ -1742,7 +1855,7 @@ function Preguntas({
       {lista.length === 0 && (
         <p className="vacio">
           <b>Sin preguntas obligatorias</b>
-          Mia atiende a todo el que escriba. Añade una si necesitas filtrar —por zona, por edad, por
+          {asistente} atiende a todo el que escriba. Añade una si necesitas filtrar —por zona, por edad, por
           lo que sea— o guardar un dato antes de cerrar.
         </p>
       )}
@@ -1787,7 +1900,7 @@ function Preguntas({
 
           <div className="grid-form">
             <div className="full">
-              <label className="field-label">Descalifica si…</label>
+              <label className="field-label">Descarta al cliente si… (opcional)</label>
               <input
                 className="input"
                 placeholder="El distrito NO está en: Jesús María, Lince, San Isidro, Magdalena"
@@ -1833,16 +1946,16 @@ function Preguntas({
 
           <div className="grid-form" style={{ marginTop: 12 }}>
             <div>
-              <label className="field-label">Guardar la respuesta en la ficha como</label>
+              <label className="field-label">Nombre del dato en la ficha del cliente (opcional)</label>
               <input
                 className="input"
-                placeholder="age"
+                placeholder="edad"
                 value={p.field_key ?? ''}
                 onChange={(e) => editar(i, { field_key: e.target.value })}
               />
               <small className="muted" style={{ fontSize: 11.5 }}>
-                Una clave corta y sin espacios. Aparece en los datos del cliente. Vacío = no se
-                guarda.
+                Una palabra sin espacios, como edad o distrito. Así aparece en los datos del cliente.
+                Vacío = no se guarda.
               </small>
             </div>
           </div>
@@ -1852,11 +1965,11 @@ function Preguntas({
               <div className="t">
                 <b>Es un dato imprescindible</b>
                 <small>
-                  Mia <b>no cierra</b> la venta ni la reserva hasta tenerlo. Úsalo con cuidado: es la
+                  {asistente} <b>no cierra</b> la venta ni la reserva hasta tenerlo. Úsalo con cuidado: es la
                   forma más rápida de que deje de vender
                 </small>
               </div>
-              <div
+              <button type="button"
                 className={`toggle ${p.required ? 'on' : ''}`}
                 onClick={() => editar(i, { required: !p.required })}
                 role="switch"
@@ -1876,7 +1989,7 @@ function Preguntas({
                   <b>no lo enciendas</b> en un teléfono o un correo
                 </small>
               </div>
-              <div
+              <button type="button"
                 className={`toggle ${p.visible_empleado ? 'on' : ''}`}
                 onClick={() => editar(i, { visible_empleado: !p.visible_empleado })}
                 role="switch"
@@ -1908,7 +2021,7 @@ function Preguntas({
  * cambia cómo responde Mia: es del número, así que va en el paso 1, debajo de
  * «WhatsApp del bot».
  */
-function ConexionWhatsApp({ necesita }: { necesita: boolean }) {
+function ConexionWhatsApp({ necesita, asistente }: { necesita: boolean; asistente: string }) {
   return (
     <div className="sec">
       <h4>
@@ -1929,7 +2042,7 @@ function ConexionWhatsApp({ necesita }: { necesita: boolean }) {
           <p className="muted" style={{ fontSize: 13, marginTop: 4, maxWidth: 420 }}>
             {necesita
               ? 'La sesión de WhatsApp se desvinculó. Escríbenos y quedamos para volver a conectarla: hace falta tu teléfono.'
-              : 'El número está vinculado y Mia responde por él.'}
+              : `El número está vinculado y ${asistente} responde por él.`}
           </p>
           {/*
             Deliberadamente no hay botón de re-emparejar ni QR: quien

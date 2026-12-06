@@ -11,8 +11,8 @@
  *
  * El dueño escribe la indicación, la IA del bot la devuelve como regla (comando
  * `ordenar_reglas`, bot services/ordenar-reglas) y aquí se ve antes de tocar
- * nada. «Aplicar» solo cambia el texto de las reglas en el formulario: se guarda
- * con el Guardar de siempre, así que nada llega a Mia sin que el dueño lo vea.
+ * nada. Solo «Aplicar» cambia las reglas (y Ajustes las guarda solo), así que nada
+ * llega a Mia sin que el dueño lo haya visto y aceptado.
  *
  * Si la indicación trata de lo mismo que una regla que ya está, la IA dice cuál
  * y «Aplicar» la sustituye en vez de duplicarla con otra que la contradiga.
@@ -105,7 +105,7 @@ export default function OrdenarRegla({
         <button type="button" className="btn btn-ghost" disabled={pensando || indicacion.trim().length < 3} onClick={() => void ordenar()}>
           {pensando ? 'Ordenando…' : `Ordenar para ${asistente}`}
         </button>
-        <small className="muted" style={{ fontSize: 11.5 }}>No cambia nada hasta que lo apliques y guardes.</small>
+        <small className="muted" style={{ fontSize: 11.5 }}>No cambia nada hasta que toques «Aplicar».</small>
       </div>
       {error && <p className="muted" style={{ color: 'var(--danger, #c0392b)', marginTop: 8 }}>{error}</p>}
       {propuesta && (

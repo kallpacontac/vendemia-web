@@ -1,0 +1,68 @@
+/*
+ * Ajustes (configuracion/page.tsx). Revisión de usabilidad del 5-dic-2026, Alvaro: «que sea claro para
+ * mis clientes, botones claros, que se expanda y sean visibles; si cada botón se guarda solo, no hace
+ * falta el Guardar».
+ */
+
+/* Hueco para que el aviso de abajo no tape el último control. */
+.main--configuracion .cfg-wrap { padding-bottom: 72px; }
+
+/* ── Pasos y pestañas ─────────────────────────────────────────────────────────────────────────────
+   El Asistente tiene 3 pasos y la rejilla era de 4 (un hueco vacío al final). Y en el celular las
+   etiquetas se escondían (panel.css, .step__lbl a ≤720px): se veía «1 2 3 4» sin decir qué era cada
+   uno. Aquí siempre se lee el nombre. */
+.main--configuracion .stepper-card .stepper { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.main--configuracion .step { min-height: 44px; }
+/* Tu panel son pestañas, no pasos: sin números, el nombre centrado y la elegida bien marcada. */
+.main--configuracion .stepper--pestanas .step { justify-content: center; text-align: center; }
+.main--configuracion .stepper--pestanas .step.active { background: var(--brand-soft, #fff4ee); }
+.main--configuracion .stepper--pestanas .step.active .step__lbl { color: var(--brand-txt, #b33a00); font-weight: 800; }
+@media (max-width: 720px) {
+  .main--configuracion .step__lbl { display: block; font-size: 11.5px; }
+  .main--configuracion .stepper:not(.stepper--pestanas) .step { flex-direction: column; gap: 4px; text-align: center; }
+}
+
+/* ── Interruptores ── ahora son <button>: sin el borde ni el relleno de un botón. */
+.main--configuracion button.toggle { border: 0; padding: 0; appearance: none; -webkit-appearance: none; }
+.main--configuracion button.toggle:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+/* ── Desplegables ── el triangulito gris no se veía: una flecha clara a la derecha que gira al abrir. */
+.main--configuracion details.cfg-advanced > summary {
+  list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 48px; color: var(--ink); font-weight: 700;
+}
+.main--configuracion details.cfg-advanced > summary::-webkit-details-marker { display: none; }
+.main--configuracion details.cfg-advanced > summary::after {
+  content: ''; flex: none; width: 8px; height: 8px; margin-right: 4px;
+  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+  transform: rotate(45deg) translate(-2px, -2px); transition: transform .15s;
+}
+.main--configuracion details.cfg-advanced[open] > summary::after { transform: rotate(-135deg) translate(-2px, -2px); }
+.main--configuracion details.cfg-advanced > summary:hover { background: #f3f3ef; border-radius: 13px; }
+.main--configuracion details.cfg-advanced[open] > summary:hover { border-radius: 13px 13px 0 0; }
+
+/* ── Lo que falta, junto al campo ── */
+.main--configuracion .cfg-falta {
+  margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; font-size: 12.5px;
+  background: #FFF4E5; border: 1px solid #FFD9A8; color: #8A4B00;
+}
+
+/* ── El aviso de guardado ── abajo a la derecha; en el celular, encima de la barra de navegación. */
+.cfg-estado {
+  position: fixed; right: 24px; bottom: 20px; z-index: 250;
+  display: flex; align-items: center; gap: 10px; max-width: min(560px, calc(100vw - var(--content-x, 0px) - 48px));
+  padding: 9px 14px; border-radius: 14px; background: #fff; border: 1px solid var(--line);
+  box-shadow: 0 8px 24px rgba(10, 10, 10, .1); font-size: 13px; font-weight: 600; color: var(--ink-soft);
+  animation: cfg-estado-sube .18s cubic-bezier(.16, 1, .3, 1);
+}
+.cfg-estado > span { min-width: 0; }
+.cfg-estado .btn { flex: none; white-space: nowrap; }
+.cfg-estado--ok { color: var(--bot-on, #1a7f37); }
+.cfg-estado--falta { background: #FFF4E5; border-color: #FFD9A8; color: #8A4B00; }
+.cfg-estado--error { background: #FDECEC; border-color: #F5C2C2; color: #A61B1B; }
+@keyframes cfg-estado-sube { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .cfg-estado { animation: none; } }
+@media (max-width: 820px) {
+  .cfg-estado { left: 12px; right: 12px; bottom: 86px; max-width: none; }
+  .main--configuracion .cfg-wrap { padding-bottom: 140px; }
+}
