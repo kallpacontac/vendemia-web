@@ -1,0 +1,50 @@
+/* El canal «Correo» de Mensajes (components/panel/BandejaCorreo.tsx). Usa las mismas piezas que el
+   de WhatsApp (.list, .chat, .citem, .msg); aquí solo lo propio. */
+
+/* Selector de canal, arriba de la lista. */
+.canal { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 10px; border-radius: 12px; background: var(--bg-soft, #F0F0EC); }
+.canal button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 6px 10px; border: 0; border-radius: 9px;
+  background: transparent; color: var(--ink-soft); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.canal button[aria-pressed='true'] { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .08); }
+.canal__n { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--hot, #E4573F); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
+
+.bco__cuenta { display: flex; align-items: center; gap: 5px; min-width: 0; margin: 0 0 10px; font-size: 12px; color: var(--ink-soft); }
+.bco__cuenta span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bco__cuenta--error { color: #A3271A; font-weight: 600; }
+.bco__gira { animation: bco-gira 1s linear infinite; }
+@keyframes bco-gira { to { transform: rotate(360deg); } }
+
+.bco__explica { display: grid; gap: 12px; padding: 18px; font-size: 13.5px; line-height: 1.5; color: var(--ink-soft); }
+.bco__explica b { color: var(--ink); }
+.bco__asunto { margin-top: 2px; font-size: 12.5px; font-weight: 700; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bco__espera { margin-top: 5px; font-size: 12px; font-weight: 600; color: #D8430B; }
+
+.bco .chat__who { min-width: 0; }
+.bco__nombre { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bco__dir { display: block; font-size: 12px; color: var(--ink-mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bco__msg { max-width: min(640px, 82%); }
+.bco__texto { white-space: pre-wrap; overflow-wrap: anywhere; }
+.bco__cuando { display: block; margin-top: 6px; font-size: 11px; opacity: .65; text-align: right; }
+
+.bco__responder { display: flex; align-items: flex-end; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--line); flex-shrink: 0; }
+.bco__responder .textarea { flex: 1; min-width: 0; min-height: 70px; max-height: 40vh; resize: vertical; }
+.bco__responder .send { width: 46px; height: 46px; flex: none; border-radius: 50%; border: none; background: var(--brand); color: var(--on-brand); cursor: pointer; display: grid; place-items: center; }
+.bco__responder .send:disabled { opacity: .6; cursor: not-allowed; }
+
+.bco__conectar { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+.bco__form { display: grid; align-content: start; gap: 12px; padding: 20px 24px; overflow-y: auto; max-width: 560px; }
+.bco__form .field-label { display: grid; gap: 6px; margin: 0; }
+.bco__provs { display: flex; flex-wrap: wrap; gap: 6px; }
+.bco__provs .fpill { flex: 1 1 auto; min-height: 40px; }
+.bco__ayuda { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--bg-soft, #F3F6F3); font-size: 12.5px; line-height: 1.5; color: var(--ink-soft); }
+.bco__servidores { display: grid; grid-template-columns: minmax(0, 1fr) 90px; gap: 10px; }
+.bco__error { margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: #FDE8E4; color: #A3271A; font-size: 13px; line-height: 1.45; }
+
+@media (max-width: 820px) {
+  .bco__form { padding: 16px; }
+  .bco__responder { padding: 10px 12px; }
+}
+
+/* Con el canal Correo puesto, las tres partes de WhatsApp se esconden (siguen montadas: al volver,
+   el chat abierto sigue ahí). */
+.inbox--correo > .wa { display: none !important; }

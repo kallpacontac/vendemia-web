@@ -36,6 +36,7 @@ import { useAvisar, useComando } from '@/components/panel/Avisos';
 import { supabase } from '@/lib/supabase/client';
 import { useCargar } from '@/components/panel/useCargar';
 import { NuevoMensaje } from '@/components/panel/NuevoMensaje';
+import BandejaCorreo, { usePendientesCorreo } from '@/components/panel/BandejaCorreo';
 import { EditarLead } from '@/components/panel/EditarLead';
 import { Burbuja } from '@/components/panel/Burbuja';
 import { BotonAdjunto, ChipAdjunto, useAdjunto } from '@/components/panel/SelectorAdjunto';
@@ -166,6 +167,9 @@ function Mensajes() {
    * `activoId` se sigue eligiendo solo, para que el escritorio no cambie.
    */
   const [enChat, setEnChat] = useState(false);
+  /** WhatsApp o Correo (datos 0041): el mismo buzón, dos canales. Ver components/panel/BandejaCorreo. */
+  const [canal, setCanal] = useState<'whatsapp' | 'correo'>('whatsapp');
+  const correo = usePendientesCorreo(companyId);
   const [mensajes, setMensajes] = useState<Mensaje[]>([]);
   /** El chat abierto AHORA, para que una respuesta que llega tarde no se pinte en otro. */
   const activoIdRef = useRef<string | null>(null);
@@ -611,11 +615,28 @@ function Mensajes() {
 
   const it = activo ? intent(activo.intent) : null;
 
+  /* WhatsApp | Correo: solo sale si el correo se puede usar aquí (dueño o administrador). */
+  const conmutador = correo.disponible ? (
+    <div className="canal" role="group" aria-label="Canal">
+      {(['whatsapp', 'correo'] as const).map((c) => (
+        <button key={c} type="button" aria-pressed={canal === c}
+          onClick={() => { setCanal(c); setEnChat(false); }}>
+          {c === 'whatsapp' ? 'WhatsApp' : 'Correo'}
+          {c === 'whatsapp' && canal === 'correo' && motivoDe.size > 0 && <span className="canal__n">{motivoDe.size}</span>}
+          {c === 'correo' && correo.pendientes > 0 && <span className="canal__n">{correo.pendientes}</span>}
+        </button>
+      ))}
+    </div>
+  ) : null;
+
   return (
     <main className="main main--inbox">
-      <div className={`inbox ${enChat ? 'inbox--chat' : ''}`}>
+      <div className={`inbox ${enChat ? 'inbox--chat' : ''} ${canal === 'correo' ? 'inbox--correo' : ''}`}>
+        {canal === 'correo' && companyId && (
+          <BandejaCorreo companyId={companyId} conmutador={conmutador} enChat={enChat} setEnChat={setEnChat} />
+        )}
         {/* ── LISTA ── */}
-        <div className="list">
+        <div className="list wa">
           <div className="list__head">
             <div className="t">
               <h2>Mensajes</h2>
@@ -636,6 +657,7 @@ function Mensajes() {
                 </button>
               </span>
             </div>
+            {conmutador}
             <div className="search">
               <Search size={16} />
               <input
@@ -728,7 +750,7 @@ function Mensajes() {
         </div>
 
         {/* ── CHAT ── */}
-        <div className="chat">
+        <div className="chat wa">
           <div className="chat__bar">
             <div className="chat__who">
               {/* Solo se ve en el teléfono (panel.css): vuelve a la lista. */}
@@ -850,7 +872,7 @@ function Mensajes() {
         </div>
 
         {/* ── INFO ── */}
-        <div className="info-pane">
+        <div className="info-pane wa">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <h4 style={{ margin: 0 }}>Información</h4>
             {activo && (

@@ -22,10 +22,13 @@
     "@react-pdf/renderer": "^4.9.0",
     "@supabase/supabase-js": "^2.112.3",
     "gsap": "^3.12.5",
+    "imapflow": "^2.12.2",
     "jsqr": "^1.4.0",
     "lenis": "^1.1.13",
     "lucide-react": "^0.427.0",
+    "mailparser": "^3.15.2",
     "next": "14.2.5",
+    "nodemailer": "^10.6.3",
     "qrcode": "^1.5.4",
     "react": "^18.3.1",
     "react-day-picker": "9.14.0",
@@ -38,7 +41,9 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@types/mailparser": "^3.9.0",
     "@types/node": "^20.14.14",
+    "@types/nodemailer": "^8.0.2",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
