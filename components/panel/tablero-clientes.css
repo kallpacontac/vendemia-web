@@ -1,5 +1,6 @@
 /* Tablero de clientes (components/panel/TableroClientes.tsx).
-   Celular: bloques uno debajo de otro. Desde 768 px: columnas de ancho fijo que se desplazan a lo ancho. */
+   Celular: bloques uno debajo de otro. Desde 768 px: columnas de ancho fijo que se desplazan a lo ancho.
+   5-dic-2026: arriba «qué hacer ahora»; tarjetas con la línea de lo que toca; nada se sale de su caja. */
 .tcl {
   --tcl-acento: var(--brand, #183D2B);
   --tcl-tinta: var(--ink, #14211A);
@@ -8,7 +9,9 @@
   --tcl-tarjeta: var(--bg-card, #FFFFFF);
   --tcl-fondo: var(--bg-soft, #F3F6F3);
   --tcl-toca: #FFF1DC; --tcl-toca-t: #8A4B00;
-  --tcl-ok: #E3F4E8; --tcl-ok-t: #14622F;
+  --tcl-urge: #FDE8E4; --tcl-urge-t: #A3271A; --tcl-urge-b: #E4573F;
+  --tcl-aviso: #FFF4DB; --tcl-aviso-t: #7A5200; --tcl-aviso-b: #E0A21B;
+  --tcl-ok: #E3F4E8; --tcl-ok-t: #14622F; --tcl-ok-b: #2E9E5B;
   display: grid;
   gap: 12px;
   min-width: 0;
@@ -16,36 +19,92 @@
 }
 .tcl *, .tcl *::before, .tcl *::after { box-sizing: border-box; }
 
-.tcl__barra { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
-.tcl__resumen { margin: 0; font-size: 14px; color: var(--tcl-suave); }
-.tcl__resumen b { color: var(--tcl-tinta); }
-.tcl__buscar { flex: 1 1 240px; max-width: 360px; }
+/* ── Qué hacer ahora ── */
+.tcl__hacer { display: grid; gap: 8px; grid-template-columns: 1fr; }
+.tcl__foco {
+  display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 64px; padding: 10px 14px;
+  border: 1.5px solid var(--tcl-linea); border-radius: 14px; background: var(--tcl-tarjeta);
+  color: var(--tcl-tinta); font: inherit; text-align: left; cursor: pointer; transition: border-color .15s, background .15s;
+}
+.tcl__foco:hover { border-color: var(--tcl-suave); }
+.tcl__foco:focus-visible { outline: 2px solid var(--tcl-acento); outline-offset: 2px; }
+.tcl__foco-icono { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; }
+.tcl__foco-texto { display: grid; gap: 2px; min-width: 0; }
+.tcl__foco-texto b { font-size: 15px; line-height: 1.25; }
+.tcl__foco-texto small { font-size: 12.5px; color: var(--tcl-suave); line-height: 1.3; overflow-wrap: anywhere; }
+.tcl__foco--urge .tcl__foco-icono { background: var(--tcl-urge); color: var(--tcl-urge-t); }
+.tcl__foco--aviso .tcl__foco-icono { background: var(--tcl-aviso); color: var(--tcl-aviso-t); }
+.tcl__foco--ok .tcl__foco-icono { background: var(--tcl-ok); color: var(--tcl-ok-t); }
+.tcl__foco--urge:not(.tcl__foco--cero) { border-color: var(--tcl-urge-b); }
+.tcl__foco--urge.tcl__foco--activo { background: var(--tcl-urge); }
+.tcl__foco--aviso.tcl__foco--activo { background: var(--tcl-aviso); border-color: var(--tcl-aviso-b); }
+.tcl__foco--ok.tcl__foco--activo { background: var(--tcl-ok); border-color: var(--tcl-ok-b); }
+.tcl__foco--cero:not(.tcl__foco--activo) { opacity: .72; }
 
+.tcl__barra { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.tcl__resumen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; margin: 0; font-size: 14px; color: var(--tcl-suave); }
+.tcl__resumen b { color: var(--tcl-tinta); }
+.tcl__quitar { padding: 6px 12px; border: 1px solid var(--tcl-linea); border-radius: 999px; background: var(--tcl-tarjeta);
+  color: var(--tcl-tinta); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.tcl__buscar { flex: 1 1 240px; max-width: 380px; min-width: 0; }
+.tcl__buscar input { min-width: 0; }
+
+/* ── Columnas ── */
 .tcl__columnas { display: grid; gap: 14px; min-width: 0; }
 .tcl__col { display: grid; align-content: start; gap: 6px; min-width: 0; padding: 10px; border-radius: 16px; background: var(--tcl-fondo); }
-.tcl__cabeza { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; font-size: 14px; font-weight: 700; }
-.tcl__cabeza b { min-width: 26px; padding: 1px 8px; border-radius: 999px; background: var(--tcl-tarjeta); text-align: center; font-size: 12.5px; }
-.tcl__col--te_toca { background: var(--tcl-toca); }
-.tcl__col--te_toca .tcl__cabeza { color: var(--tcl-toca-t); }
+.tcl__cabeza { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; font-weight: 700; min-width: 0; }
+.tcl__cabeza span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tcl__cabeza b { flex: none; min-width: 26px; padding: 1px 8px; border-radius: 999px; background: var(--tcl-tarjeta); text-align: center; font-size: 12.5px; }
+.tcl__plegar { flex: none; padding: 2px 8px; border: 0; border-radius: 999px; background: transparent; color: var(--tcl-suave);
+  font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.tcl__plegar:hover { background: var(--tcl-tarjeta); color: var(--tcl-tinta); }
+.tcl__col--te_toca { background: var(--tcl-urge); }
+.tcl__col--te_toca .tcl__cabeza { color: var(--tcl-urge-t); }
 .tcl__col--cliente .tcl__cabeza b, .tcl__col--demo .tcl__cabeza b { background: var(--tcl-ok); color: var(--tcl-ok-t); }
-.tcl__ayuda { margin: 0 0 4px; font-size: 12.5px; color: var(--tcl-suave); }
+.tcl__ayuda { margin: 0 0 4px; font-size: 12.5px; color: var(--tcl-suave); line-height: 1.35; }
 .tcl__lista { display: grid; gap: 8px; min-width: 0; }
-.tcl__vacia { margin: 0; padding: 12px; border: 1px dashed var(--tcl-linea); border-radius: 12px; color: var(--tcl-suave); font-size: 13px; text-align: center; }
+.tcl__vacia { margin: 0; padding: 10px; border: 1px dashed var(--tcl-linea); border-radius: 12px; color: var(--tcl-suave); font-size: 13px; text-align: center; }
 
-.tcl__tarjeta { display: grid; gap: 4px; min-width: 0; padding: 10px 12px; border: 1px solid var(--tcl-linea); border-radius: 12px;
+/* Las plegadas: chips junto al total, con su número; al tocar, la columna sale al final. */
+.tcl__abrir-col { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 10px 4px 12px; border: 1px dashed var(--tcl-linea);
+  border-radius: 999px; background: transparent; color: var(--tcl-suave); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.tcl__abrir-col b { padding: 0 7px; border-radius: 999px; background: var(--tcl-fondo); color: var(--tcl-tinta); font-size: 12px; }
+.tcl__abrir-col:hover { border-color: var(--tcl-acento); color: var(--tcl-tinta); }
+
+/* ── Tarjeta ── */
+.tcl__tarjeta { display: grid; gap: 5px; min-width: 0; padding: 10px 12px; border: 1px solid var(--tcl-linea); border-radius: 12px;
   background: var(--tcl-tarjeta); color: inherit; text-decoration: none; box-shadow: 0 1px 2px rgba(20, 33, 26, .05); }
 .tcl__tarjeta:hover { border-color: var(--tcl-acento); }
 .tcl__tarjeta:focus-visible { outline: 2px solid var(--tcl-acento); outline-offset: 2px; }
-.tcl__fila { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.tcl__nombre { flex: 1; min-width: 0; font-size: 14.5px; overflow-wrap: anywhere; }
-.tcl__cuando { flex: none; font-size: 12px; color: var(--tcl-suave); }
-.tcl__tel { font-size: 12.5px; color: var(--tcl-suave); }
-.tcl__ultimo { font-size: 13px; color: var(--tcl-tinta); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.tcl__pie { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
-.tcl__sello { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; background: var(--tcl-toca); color: var(--tcl-toca-t); font-size: 12px; font-weight: 600; }
-.tcl__abrir { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: 12px; color: var(--tcl-acento); font-weight: 600; }
+.tcl__tarjeta--urge { box-shadow: inset 3px 0 0 var(--tcl-urge-b), 0 1px 2px rgba(20, 33, 26, .05); }
+.tcl__tarjeta--aviso { box-shadow: inset 3px 0 0 var(--tcl-aviso-b), 0 1px 2px rgba(20, 33, 26, .05); }
+.tcl__fila { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+/* Nombres largos («Star Cosmetic's | Tienda de productos…»): dos líneas como mucho. */
+.tcl__nombre { flex: 1; min-width: 0; font-size: 14.5px; line-height: 1.3; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tcl__cuando { flex: none; padding-top: 2px; font-size: 12px; color: var(--tcl-suave); white-space: nowrap; }
+.tcl__toca { justify-self: start; max-width: 100%; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 700;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tcl__toca--urge { background: var(--tcl-urge); color: var(--tcl-urge-t); }
+.tcl__toca--aviso { background: var(--tcl-aviso); color: var(--tcl-aviso-t); }
+.tcl__toca--espera { padding: 0; color: var(--tcl-suave); font-weight: 600; }
+.tcl__ultimo { font-size: 13px; line-height: 1.35; color: var(--tcl-tinta); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.tcl__pie { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; min-width: 0; }
+.tcl__sello { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 1px 8px; border-radius: 999px;
+  background: var(--tcl-toca); color: var(--tcl-toca-t); font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tcl__sello svg { flex: none; }
+.tcl__sello--etiqueta { background: #EEF0FF; color: #3B3FA8; }
+.tcl__tel { margin-left: auto; font-size: 11.5px; color: var(--tcl-suave); white-space: nowrap; }
 
+/* Movible: el borde lo lleva la caja (crm-arrastre.css); el color de lo que toca, también. */
+.tcl__caja:has(.tcl__tarjeta--urge) { box-shadow: inset 3px 0 0 var(--tcl-urge-b); }
+.tcl__caja:has(.tcl__tarjeta--aviso) { box-shadow: inset 3px 0 0 var(--tcl-aviso-b); }
+.tcl__caja .tcl__tarjeta--urge, .tcl__caja .tcl__tarjeta--aviso { box-shadow: none; }
+
+@media (min-width: 640px) {
+  .tcl__hacer { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 @media (min-width: 768px) {
-  .tcl__columnas { grid-auto-flow: column; grid-auto-columns: 264px; overflow-x: auto; padding-bottom: 8px; scroll-snap-type: x proximity; }
-  .tcl__col { scroll-snap-align: start; max-height: calc(100vh - 220px); overflow-y: auto; }
+  .tcl__columnas { grid-auto-flow: column; grid-auto-columns: 272px; overflow-x: auto; padding-bottom: 8px; scroll-snap-type: x proximity; }
+  .tcl__col { scroll-snap-align: start; max-height: calc(100vh - 300px); min-height: 160px; overflow-y: auto; }
 }

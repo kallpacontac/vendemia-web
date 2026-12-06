@@ -20,15 +20,22 @@
  *  · Un toque en el asa (o Enter con teclado) abre «Mover a…»: en el teléfono,
  *    con las columnas una debajo de otra, es lo cómodo.
  * Se guarda al soltar; si la base lo rechaza, la tarjeta vuelve a su sitio.
+ *
+ * QUÉ HACER AHORA (Alvaro, 5-dic-2026: «debe darse cuenta rápido qué falta, qué tiene que hacer,
+ * a quién contactar… hay muchas columnas»). Arriba, tres botones que filtran el tablero a lo que
+ * pide una acción: contestar, escribir otra vez, lo agendado. Las columnas donde no hay nada que
+ * hacer (sin respuesta, bot, no le interesa) van plegadas al final y se abren con un toque.
+ * Cada tarjeta dice en una línea de color qué toca con ese contacto.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { GripVertical, Hand, MessageCircle, PauseCircle, Search } from 'lucide-react';
+import { CalendarCheck, ChevronDown, GripVertical, Hand, MessageCircle, PauseCircle, RotateCw, Search, Tag } from 'lucide-react';
 import { useCargar } from '@/components/panel/useCargar';
 import { useAvisar } from '@/components/panel/Avisos';
 import { cuando, telefono } from '@/lib/panel/format';
 import {
   ETAPAS,
+  HORAS_SEGUIMIENTO,
   getProspectos,
   ponerEtapa,
   sePuedePoner,
@@ -40,6 +47,14 @@ import './tablero-clientes.css';
 import './crm-arrastre.css';
 
 const TITULO = new Map(ETAPAS.map((e) => [e.id, e.titulo]));
+
+/** Los botones de arriba: cada uno deja en el tablero solo lo que pide esa acción. */
+type Foco = 'todo' | 'contestar' | 'seguimiento' | 'agendados';
+const EN_FOCO: Record<Exclude<Foco, 'todo'>, (p: Prospecto) => boolean> = {
+  contestar: (p) => p.etapa === 'te_toca',
+  seguimiento: (p) => p.seguimiento,
+  agendados: (p) => p.etapa === 'demo',
+};
 
 /** Lo que dice el tablero sobre arrastrar, según la regla. */
 const AYUDA_REGLA: Record<ReglaCrm, string> = {
@@ -77,17 +92,36 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
     [datos, movidos],
   );
 
+  const [foco, setFoco] = useState<Foco>('todo');
+  /** Las columnas plegadas que se abrieron (sin respuesta, bot, no le interesa). */
+  const [abiertas, setAbiertas] = useState<Set<Etapa>>(new Set());
+
   const porEtapa = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
     const m = new Map<Etapa, Prospecto[]>(ETAPAS.map((e) => [e.id, []]));
     for (const p of lista) {
-      if (q && !p.nombre.toLowerCase().includes(q) && !p.telefono.includes(q)) continue;
+      if (q && !p.nombre.toLowerCase().includes(q) && !p.etiqueta.toLowerCase().includes(q) && !p.telefono.includes(q)) continue;
+      if (foco !== 'todo' && !EN_FOCO[foco](p)) continue;
       m.get(p.etapa)?.push(p);
     }
     return m;
-  }, [lista, busqueda]);
+  }, [lista, busqueda, foco]);
 
+  const cuenta = useMemo(
+    () => ({
+      contestar: lista.filter(EN_FOCO.contestar).length,
+      seguimiento: lista.filter(EN_FOCO.seguimiento).length,
+      agendados: lista.filter(EN_FOCO.agendados).length,
+    }),
+    [lista],
+  );
   const total = lista.length;
+
+  // Con un foco puesto solo salen las columnas que tienen algo; sin foco, las principales y las abiertas.
+  const visibles = ETAPAS.filter((e) =>
+    foco !== 'todo' ? (porEtapa.get(e.id)?.length ?? 0) > 0 : e.principal || abiertas.has(e.id),
+  );
+  const plegadas = foco === 'todo' ? ETAPAS.filter((e) => !e.principal) : [];
 
   /** Mueve y guarda. `null` = que lo decida Mia. */
   async function moverA(p: Prospecto, etapa: Etapa | null) {
@@ -196,21 +230,76 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
 
   return (
     <section className="tcl" aria-label="Tablero de clientes">
+      {datos && (
+        <div className="tcl__hacer" role="group" aria-label="Qué hacer ahora">
+          <BotonFoco
+            activo={foco === 'contestar'}
+            tono="urge"
+            icono={<MessageCircle size={18} />}
+            numero={cuenta.contestar}
+            titulo="Contéstales"
+            detalle={cuenta.contestar ? 'Te escribieron y esperan tu respuesta' : 'Nadie espera respuesta'}
+            alTocar={() => setFoco((f) => (f === 'contestar' ? 'todo' : 'contestar'))}
+          />
+          <BotonFoco
+            activo={foco === 'seguimiento'}
+            tono="aviso"
+            icono={<RotateCw size={18} />}
+            numero={cuenta.seguimiento}
+            titulo="Escríbeles otra vez"
+            detalle={`Hablaron, y hace más de ${HORAS_SEGUIMIENTO / 24} días no contestan`}
+            alTocar={() => setFoco((f) => (f === 'seguimiento' ? 'todo' : 'seguimiento'))}
+          />
+          <BotonFoco
+            activo={foco === 'agendados'}
+            tono="ok"
+            icono={<CalendarCheck size={18} />}
+            numero={cuenta.agendados}
+            titulo="Agendados"
+            detalle="Tienen la llamada o la cita reservada"
+            alTocar={() => setFoco((f) => (f === 'agendados' ? 'todo' : 'agendados'))}
+          />
+        </div>
+      )}
+
       <div className="tcl__barra">
-        <p className="tcl__resumen"><b>{total}</b> contactos · <b>{porEtapa.get('te_toca')?.length ?? 0}</b> esperan tu respuesta</p>
+        <div className="tcl__resumen">
+          {foco === 'todo' ? (
+            <span><b>{total}</b> contactos</span>
+          ) : (
+            <button type="button" className="tcl__quitar" onClick={() => setFoco('todo')}>Ver todo el tablero</button>
+          )}
+          {/* Las columnas sin nada que hacer, plegadas aquí arriba para que se vean sin desplazar. */}
+          {plegadas.filter((e) => !abiertas.has(e.id)).map((e) => (
+            <button
+              key={e.id}
+              type="button"
+              className="tcl__abrir-col"
+              title={`${e.ayuda}. Toca para verlos.`}
+              onClick={() => setAbiertas((s) => new Set(s).add(e.id))}
+            >
+              {e.titulo} <b>{porEtapa.get(e.id)?.length ?? 0}</b>
+              <ChevronDown size={13} />
+            </button>
+          ))}
+        </div>
         <div className="search tcl__buscar">
           <Search size={16} />
-          <input aria-label="Buscar contacto" placeholder="Buscar por nombre o teléfono…"
+          <input aria-label="Buscar por nombre, campaña o teléfono" placeholder="Buscar contacto…"
             value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
         </div>
       </div>
-      {datos && <p className="tcl__regla">{AYUDA_REGLA[regla]}</p>}
+      {datos && regla !== 'auto' && <p className="tcl__regla">{AYUDA_REGLA[regla]}</p>}
 
       {cargando && !datos ? (
         <div className="vacio">Cargando…</div>
+      ) : foco !== 'todo' && visibles.length === 0 ? (
+        <div className="vacio">
+          {foco === 'contestar' ? 'Todo contestado. 👌' : foco === 'seguimiento' ? 'No hay nadie a quien escribirle otra vez.' : 'No hay nada agendado.'}
+        </div>
       ) : (
         <div ref={columnasRef} className={`tcl__columnas ${arrastre ? 'tcl__columnas--arrastrando' : ''}`}>
-          {ETAPAS.map((e) => {
+          {visibles.map((e) => {
             const enCol = porEtapa.get(e.id) ?? [];
             const admite = arrastre ? e.id !== arrastre.p.etapa && sePuedePoner(regla, e.id) : false;
             return (
@@ -219,7 +308,20 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
                 data-etapa={e.id}
                 className={`tcl__col tcl__col--${e.id} ${arrastre ? (admite ? 'tcl__col--admite' : 'tcl__col--no') : ''} ${admite && encima === e.id ? 'tcl__col--encima' : ''}`}
               >
-                <h3 className="tcl__cabeza"><span>{e.titulo}</span><b>{enCol.length}</b></h3>
+                <h3 className="tcl__cabeza">
+                  <span>{e.titulo}</span>
+                  <b>{enCol.length}</b>
+                  {!e.principal && foco === 'todo' && (
+                    <button
+                      type="button"
+                      className="tcl__plegar"
+                      aria-label={`Plegar «${e.titulo}»`}
+                      onClick={() => setAbiertas((s) => { const n = new Set(s); n.delete(e.id); return n; })}
+                    >
+                      Plegar
+                    </button>
+                  )}
+                </h3>
                 <p className="tcl__ayuda">{e.ayuda}</p>
                 <div className="tcl__lista">
                   {enCol.length === 0 ? (
@@ -262,30 +364,76 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
   );
 }
 
+function BotonFoco({
+  activo,
+  tono,
+  icono,
+  numero,
+  titulo,
+  detalle,
+  alTocar,
+}: {
+  activo: boolean;
+  tono: 'urge' | 'aviso' | 'ok';
+  icono: React.ReactNode;
+  numero: number;
+  titulo: string;
+  detalle: string;
+  alTocar: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={`tcl__foco tcl__foco--${tono} ${activo ? 'tcl__foco--activo' : ''} ${numero === 0 ? 'tcl__foco--cero' : ''}`}
+      aria-pressed={activo}
+      onClick={alTocar}
+    >
+      <span className="tcl__foco-icono" aria-hidden>{icono}</span>
+      <span className="tcl__foco-texto">
+        <b>{numero} · {titulo}</b>
+        <small>{activo ? 'Toca otra vez para ver todo' : detalle}</small>
+      </span>
+    </button>
+  );
+}
+
+/** Qué toca con este contacto, en una línea. Vacío = nada que hacer. */
+function queToca(p: Prospecto): { texto: string; tono: 'urge' | 'aviso' | 'espera' } | null {
+  if (p.etapa === 'te_toca') return { texto: `Espera tu respuesta · ${cuando(p.ultimoAt)}`, tono: 'urge' };
+  if (p.seguimiento) return { texto: `Escríbele otra vez · ${cuando(p.ultimoAt)}`, tono: 'aviso' };
+  if ((p.etapa === 'respondio' || p.etapa === 'interesado') && p.ultimoDeQuien === 'nosotros') {
+    return { texto: 'Esperando que conteste', tono: 'espera' };
+  }
+  return null;
+}
+
 function Tarjeta({ p, sinClic }: { p: Prospecto; sinClic?: React.MutableRefObject<boolean> }) {
+  const toca = queToca(p);
+  const nombreEsTelefono = p.nombre === `+${p.telefono}`;
   return (
     <Link
       href={`/panel/mensajes?lead=${p.id}`}
-      className="tcl__tarjeta"
+      className={`tcl__tarjeta ${toca ? `tcl__tarjeta--${toca.tono}` : ''}`}
       draggable={false}
       onClick={(e) => {
         if (sinClic?.current) e.preventDefault();
       }}
     >
       <span className="tcl__fila">
-        <b className="tcl__nombre">{p.nombre}</b>
+        <b className="tcl__nombre" title={p.nombre}>{nombreEsTelefono ? telefono(p.telefono) : p.nombre}</b>
         <span className="tcl__cuando">{cuando(p.ultimoAt)}</span>
       </span>
-      <span className="tcl__tel">{telefono(p.telefono)}</span>
+      {toca && <span className={`tcl__toca tcl__toca--${toca.tono}`}>{toca.texto}</span>}
       {p.ultimoMensaje && (
         <span className="tcl__ultimo">
           {p.ultimoDeQuien === 'nosotros' ? 'Tú: ' : ''}{p.ultimoMensaje}
         </span>
       )}
       <span className="tcl__pie">
-        {p.miaEnPausa && <span className="tcl__sello"><PauseCircle size={13} /> Mia en pausa</span>}
-        {p.aMano && <span className="tcl__sello tcl__sello--mano"><Hand size={13} /> Puesto a mano</span>}
-        <span className="tcl__abrir"><MessageCircle size={13} /> Ver chat</span>
+        {p.etiqueta && <span className="tcl__sello tcl__sello--etiqueta" title={p.etiqueta}><Tag size={12} /> {p.etiqueta}</span>}
+        {p.miaEnPausa && <span className="tcl__sello"><PauseCircle size={12} /> Mia en pausa</span>}
+        {p.aMano && <span className="tcl__sello tcl__sello--mano"><Hand size={12} /> A mano</span>}
+        {!nombreEsTelefono && <span className="tcl__tel">{telefono(p.telefono)}</span>}
       </span>
     </Link>
   );

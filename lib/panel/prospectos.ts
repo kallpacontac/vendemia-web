@@ -40,16 +40,26 @@ import type { LeadIntent, LeadStatus } from '@/lib/supabase/types';
 
 export type Etapa = 'te_toca' | 'contactado' | 'respondio' | 'interesado' | 'demo' | 'cliente' | 'bot' | 'no_interesa';
 
-export const ETAPAS: { id: Etapa; titulo: string; ayuda: string }[] = [
-  { id: 'te_toca', titulo: 'Te toca a ti', ayuda: 'Te escribió y nadie le ha contestado' },
-  { id: 'contactado', titulo: 'Contactado', ayuda: 'Le escribimos y aún no contesta' },
-  { id: 'respondio', titulo: 'Respondió', ayuda: 'Contestó; Mia sigue la conversación' },
-  { id: 'interesado', titulo: 'Interesado', ayuda: 'Mia lo ve con ganas de avanzar' },
-  { id: 'demo', titulo: 'Demo agendada', ayuda: 'Tiene la llamada o la cita reservada' },
-  { id: 'cliente', titulo: 'Cliente', ayuda: 'Ya compró o contrató' },
-  { id: 'bot', titulo: 'Atiende un bot', ayuda: 'Contesta un bot del negocio, no una persona' },
-  { id: 'no_interesa', titulo: 'No le interesa', ayuda: 'Dijo que no, o lleva mucho sin contestar. Mia no le insiste' },
+/**
+ * `principal`: se ve siempre, es el embudo de trabajo. Las otras (nadie contestó, contesta un
+ * bot, dijo que no) son donde NO hay nada que hacer, y van plegadas al final del tablero
+ * (Alvaro, 5-dic-2026: «hay muchas columnas… debe darse cuenta rápido qué tiene que hacer»).
+ */
+export const ETAPAS: { id: Etapa; titulo: string; ayuda: string; principal: boolean }[] = [
+  { id: 'te_toca', titulo: 'Te toca a ti', ayuda: 'Te escribió y nadie le ha contestado', principal: true },
+  { id: 'respondio', titulo: 'Respondió', ayuda: 'Contestó; Mia sigue la conversación', principal: true },
+  { id: 'interesado', titulo: 'Interesado', ayuda: 'Mia lo ve con ganas de avanzar', principal: true },
+  { id: 'demo', titulo: 'Demo agendada', ayuda: 'Tiene la llamada o la cita reservada', principal: true },
+  { id: 'cliente', titulo: 'Cliente', ayuda: 'Ya compró o contrató', principal: true },
+  { id: 'contactado', titulo: 'Sin respuesta', ayuda: 'Le escribimos y aún no contesta', principal: false },
+  { id: 'bot', titulo: 'Atiende un bot', ayuda: 'Contesta un bot del negocio, no una persona', principal: false },
+  { id: 'no_interesa', titulo: 'No le interesa', ayuda: 'Dijo que no, o lleva mucho sin contestar. Mia no le insiste', principal: false },
 ];
+
+/** Tras cuánto silencio, con el último mensaje nuestro, toca escribirle otra vez. */
+export const HORAS_SEGUIMIENTO = 48;
+/** Las columnas donde un silencio largo pide seguimiento: hubo conversación y no se cerró. */
+const CON_SEGUIMIENTO: Etapa[] = ['respondio', 'interesado'];
 
 export type ReglaCrm = 'auto' | 'hibrido' | 'manual';
 
@@ -75,6 +85,24 @@ export interface Prospecto {
   ultimoMensaje: string;
   ultimoDeQuien: 'cliente' | 'nosotros' | '';
   ultimoAt: Date | null;
+  /** Lo que iba entre paréntesis al final del nombre, «(campaña de diciembre)»: sale como etiqueta. */
+  etiqueta: string;
+  /** Le escribimos nosotros lo último, hace más de HORAS_SEGUIMIENTO, y la conversación no se cerró. */
+  seguimiento: boolean;
+}
+
+/** «Star Cosmetic's (campaña de diciembre)» → nombre «Star Cosmetic's» y etiqueta «Campaña de diciembre». */
+export function separarEtiqueta(nombre: string): { nombre: string; etiqueta: string } {
+  const m = /^(.+?)\s*\(([^()]{2,40})\)\s*$/.exec(nombre);
+  if (!m) return { nombre, etiqueta: '' };
+  const e = m[2].trim();
+  return { nombre: m[1].trim(), etiqueta: e.charAt(0).toUpperCase() + e.slice(1) };
+}
+
+/** ¿Toca escribirle otra vez? Solo donde hubo conversación, y si el último mensaje es nuestro y ya es viejo. */
+export function pideSeguimiento(etapa: Etapa, ultimoDeQuien: Prospecto['ultimoDeQuien'], ultimoAt: Date | null, ahora = Date.now()): boolean {
+  return CON_SEGUIMIENTO.includes(etapa) && ultimoDeQuien === 'nosotros' && !!ultimoAt
+    && ahora - ultimoAt.getTime() > HORAS_SEGUIMIENTO * 3600_000;
 }
 
 interface Hechos {
@@ -92,7 +120,10 @@ export function etapaDe(h: Hechos): Etapa {
   if (h.status === 'customer') return 'cliente';
   if (h.tieneCita) return 'demo';
   if (h.escalaciones.has('parece_bot')) return 'bot';
-  if (h.escalaciones.has('por_contestar')) return 'te_toca';
+  // Solo si lo último sigue siendo del cliente: si alguien ya le contestó (desde el teléfono, por
+  // ejemplo) la escalación puede seguir abierta, y sin esto la tarjeta decía «Te toca a ti» con un
+  // «Tú: …» debajo.
+  if (h.escalaciones.has('por_contestar') && h.ultimoDelCliente) return 'te_toca';
   // Antes que «Mia en pausa y habló el último»: su «no» es justo eso, y no espera respuesta.
   if (h.status === 'lost') return 'no_interesa';
   if (!h.botActivo && h.ultimoDelCliente) return 'te_toca';
@@ -197,17 +228,23 @@ export async function getProspectos(companyId: string): Promise<TableroCrm> {
       });
       const puesta = aMano.etapas.get(l.id);
       const vale = puesta !== undefined && sePuedePoner(aMano.regla, puesta);
+      const etapa = vale ? puesta : etapaAuto;
+      const { nombre, etiqueta } = separarEtiqueta(nombreDe(l.name, l.notas_salon, l.phone));
+      const ultimoDeQuien: Prospecto['ultimoDeQuien'] = ultimo ? (delCliente ? 'cliente' : 'nosotros') : '';
+      const ultimoAt = ultimo?.created_ts ? new Date(ultimo.created_ts) : null;
       return {
         id: l.id,
-        nombre: nombreDe(l.name, l.notas_salon, l.phone),
+        nombre,
         telefono: l.phone,
-        etapa: vale ? puesta : etapaAuto,
+        etapa,
         etapaAuto,
         aMano: vale,
         miaEnPausa: l.bot_active === 0,
         ultimoMensaje: ultimo?.content?.trim() || (ultimo?.media_type ? '[adjunto]' : ''),
-        ultimoDeQuien: ultimo ? (delCliente ? 'cliente' : 'nosotros') : '',
-        ultimoAt: ultimo?.created_ts ? new Date(ultimo.created_ts) : null,
+        ultimoDeQuien,
+        ultimoAt,
+        etiqueta,
+        seguimiento: pideSeguimiento(etapa, ultimoDeQuien, ultimoAt),
       } satisfies Prospecto;
     })
     .sort((a, b) => (b.ultimoAt?.getTime() ?? 0) - (a.ultimoAt?.getTime() ?? 0));

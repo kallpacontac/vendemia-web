@@ -648,25 +648,28 @@ function Mensajes() {
           <div className="filters">
             {(
               [
-                ['atender', `Por atender${motivoDe.size ? ` (${motivoDe.size})` : ''}`],
-                ['all', 'Todos'],
-                ['hot', 'Listos'],
-                ['new', 'Nuevos'],
-                ['manual', 'Manual'],
+                // El número va en su burbuja: dentro del texto, «Por atender (16)» se salía del botón.
+                ['atender', 'Por atender', motivoDe.size],
+                ['all', 'Todos', 0],
+                ['hot', 'Listos', 0],
+                ['new', 'Nuevos', 0],
+                ['manual', 'Manual', 0],
                 // Solo aparece si hay algo que aprobar (o si se llegó con el filtro puesto).
                 ...(porAprobar || filtro === 'por_aprobar'
-                  ? ([['por_aprobar', `Por aprobar${porAprobar ? ` (${porAprobar})` : ''}`]] as [Filtro, string][])
+                  ? ([['por_aprobar', 'Por aprobar', porAprobar]] as [Filtro, string, number][])
                   : []),
-              ] as [Filtro, string][]
-            ).map(([k, txt]) => (
+              ] as [Filtro, string, number][]
+            ).map(([k, txt, n]) => (
               <button
                 type="button"
                 key={k}
                 className={`fpill ${filtro === k ? 'active' : ''}`}
                 aria-pressed={filtro === k}
+                aria-label={n ? `${txt}: ${n}` : txt}
                 onClick={() => setFiltro(k)}
               >
                 {txt}
+                {n > 0 && <span className={`fpill__n ${k === 'atender' ? '' : 'fpill__n--suave'}`}>{n}</span>}
               </button>
             ))}
           </div>

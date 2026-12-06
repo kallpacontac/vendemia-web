@@ -115,8 +115,13 @@ body .main .panel-header .topbar__actions { display: flex; flex-wrap: nowrap; wi
 .main--inbox .list__head .t { gap: 8px; }
 .main--inbox .list .search { min-width: 0; }
 .main--inbox .list .search input { min-width: 0; }
-.main--inbox .filters { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 5px; padding: 0 16px 12px; overflow: visible; }
-.main--inbox .fpill { min-width: 0; min-height: 38px; padding: 6px 5px; font-size: 11.5px; text-align: center; }
+/* Filtros: cada uno con su ancho natural y en varias líneas si no caben (5-dic-2026: en 4 columnas
+   iguales «Por atender (16)» se salía de su botón, sobre todo en pantallas táctiles). */
+.main--inbox .filters { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 12px; overflow: visible; }
+.main.main--inbox .fpill { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 38px; padding: 6px 12px; font-size: 12.5px; white-space: nowrap; }
+.main--inbox .fpill__n { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--hot, #E4573F); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
+.main--inbox .fpill.active .fpill__n { background: #fff; color: var(--ink); }
+.main--inbox .fpill__n--suave { background: var(--bg-soft, #F0F0EC); color: var(--ink); }
 .main--inbox .citem { min-width: 0; padding: 13px 16px; }
 .main--inbox .citem .top { gap: 8px; min-width: 0; }
 .main--inbox .citem .top b { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -131,7 +136,7 @@ body .main .panel-header .topbar__actions { display: flex; flex-wrap: nowrap; wi
   .main--inbox .list { width: 100%; }
   .main--inbox .list__head { padding: 14px 14px 10px; }
   .main--inbox .filters { padding: 0 14px 10px; }
-  .main--inbox .fpill { min-height: 44px; font-size: 11px; }
+  .main.main--inbox .fpill { min-height: 44px; font-size: 12.5px; }
   .main--inbox .citem { padding: 12px 14px; }
   .main--inbox .chat__who { min-width: 0; }
   .main--inbox .chat__who > div:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
