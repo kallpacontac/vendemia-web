@@ -112,7 +112,7 @@ export default function ExtrasTarjeta({ token, negocio, activa, logo, marca, qui
       {a && enlace && <RegalaVisita a={a} enlace={enlace} negocio={negocio} logo={logo} marca={marca} quien={quien} />}
 
       {activa && x?.google_disponible && !x.google && (
-        <section className="fz-caja fz-caja--flujo" aria-label="Guardar con Google">
+        <section className="fz-caja fz-caja--flujo fz-google-caja" aria-label="Guardar con Google">
           <p className="fz-nota"><b>¿Y si cambias de celular?</b> Guarda tu tarjeta con Google y la recuperas en cualquier teléfono. Solo te reconocemos: no vemos tu correo ni tus datos.</p>
           {enApp ? (
             <p className="fz-mini">Para usar Google, abre tu tarjeta en Chrome o Safari (menú ··· › Abrir en el navegador).</p>

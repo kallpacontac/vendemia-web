@@ -65,7 +65,7 @@ const MOV: Record<string, string> = {
   reverse: 'Devolución',
   reward_issue: 'Premio conseguido',
   reward_revoke: 'Premio anulado',
-  adjust: 'Corrección',
+  adjust: 'Ajuste del local',
   period_reset: 'Empezó un mes nuevo',
 };
 
@@ -570,7 +570,10 @@ export default function Tarjeta(props: {
               <p className="fz-carnet__meta">
                 {d.program?.period === 'month'
                   ? `${progreso} de ${umbral} ${UNIDAD[tipo].varias} este mes para tu siguiente nivel`
-                  : `${progreso} de ${umbral} ${UNIDAD[tipo].varias} para tu ${d.rewards.length > 0 ? 'siguiente' : 'próximo'} premio`}
+                  // 7-dic-2026: a uno del premio se dice así; empuja a volver.
+                  : umbral - progreso === 1 && tipo !== 'points'
+                    ? `¡Solo te falta 1 ${UNIDAD[tipo].una} para tu ${d.rewards.length > 0 ? 'siguiente ' : ''}premio!`
+                    : `${progreso} de ${umbral} ${UNIDAD[tipo].varias} para tu ${d.rewards.length > 0 ? 'siguiente' : 'próximo'} premio`}
               </p>
             )}
             <div className="fz-carnet__qr">
@@ -645,7 +648,7 @@ export default function Tarjeta(props: {
       <ExtrasTarjeta token={token} negocio={d.brand.display_name} activa={d.member.status === 'active'} logo={d.brand.logo_url} marca={marca} quien={d.member.alias?.trim().split(' ')[0] || 'Un cliente'} alListo={setRegalar} />
 
       {pushPosible && d.member.status === 'active' && conAvisosEnTarjeta(d.brand.style) && (
-        <section className="fz-caja fz-caja--flujo" aria-label="Avisos">
+        <section className="fz-caja fz-caja--flujo fz-avisos-caja" aria-label="Avisos">
           {avisosActivos ? (
             <>
               <p className="fz-nota">Recibes avisos de {d.brand.display_name} en este teléfono.</p>
@@ -674,7 +677,7 @@ export default function Tarjeta(props: {
       )}
 
       {d.movements.length > 0 && (
-        // 26-nov-2026 (Alvaro: «¿dónde está el listado de cortes?»): justo debajo de la tarjeta (estilos/tarjeta.css).
+        // 26-nov-2026 (Alvaro: «¿dónde está el listado de cortes?»). 7-dic: al final, es consulta (estilos/tarjeta.css).
         <section className="fz-caja fz-movs-caja" aria-label={visitaDe.titulo}>
           <h2>{visitaDe.titulo}</h2>
           {d.movements.some((m) => m.visit) && <p className="fz-mini fz-movs__ayuda">Toca {visitaDe.art} {visitaDe.una.toLowerCase()} para ver la fecha, la hora y quién te atendió.</p>}
@@ -729,7 +732,7 @@ export default function Tarjeta(props: {
       {/* 25-nov-2026: sin «Guardar nombre» ni «Borrar mis datos» (pedido de The 24/7: un toque y se
           perdían sellos y premios). La ley pide una vía para borrar, no un botón: el local lo hace
           desde la ficha del cliente (Más opciones › Borrar datos personales). */}
-      <details className="fz-caja">
+      <details className="fz-caja fz-misdatos">
         <summary>Mis datos</summary>
         <p className="fz-nota">
           ¿Cambias de teléfono? Pide en el local que te den un enlace nuevo: comprobarán que eres tú en persona.

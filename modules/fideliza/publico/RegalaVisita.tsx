@@ -74,6 +74,11 @@ export default function RegalaVisita({ a, enlace, negocio, logo, marca, quien }:
   return (
     <section className="fz-caja fz-caja--flujo fz-amigos" aria-label="Regálale a un amigo">
       <p className="fz-amigos__titulo"><Gift size={19} aria-hidden="true" /> {regalo ? 'Regálale a un amigo' : 'Invita a un amigo'}</p>
+      {/* 7-dic-2026: los dos lados del trato de entrada, antes del vale: el regalo y lo que gana quien lo manda. */}
+      <p className="fz-amigos__trato">
+        {regalo ? <>Tu amigo recibe <b>{regalo}</b>. </> : null}
+        Tú ganas <b>{a.premio}</b> {a.cada === 1 ? 'cuando venga' : `por cada ${a.cada} amigos que vengan`}.
+      </p>
       <ValeWeb d={{ negocio, logo: logo ? fotoEnCirculo(logo) : null, quien, regalo, dias: a.regalo_dias, marca, color: colorValeValido(a.vale_color) }} className="fz-amigos__vale" />
       <a className="fz-btn fz-amigos__wa" href={wa(mensajeRegalo(a, negocio, enlace))} target="_blank" rel="noopener noreferrer">
         {regalo ? 'Regalar por WhatsApp' : 'Invitar por WhatsApp'}
@@ -93,12 +98,13 @@ export default function RegalaVisita({ a, enlace, negocio, logo, marca, quien }:
 
       <div className="fz-amigos__gana">
         <p>
-          <b>Tú ganas: {a.premio}</b>
+          <b>Tus amigos</b>
           <span>
             {a.avance === 0
               ? `Por cada ${a.cada === 1 ? 'amigo que venga' : `${a.cada} amigos que vengan`}.`
               : `Te ${plural(faltan, 'falta', 'faltan')} ${faltan} ${plural(faltan, 'amigo', 'amigos')}.`}
             {a.sello_amigo ? ' Y 1 sello por cada uno.' : ''}
+            {a.ganados > 0 ? ` Ya ganaste ${a.ganados} ${plural(a.ganados, 'premio', 'premios')} así.` : ''}
           </span>
         </p>
         <div className="fz-amigos__cupos" role="img" aria-label={`${a.avance} de ${a.cada} amigos`}>

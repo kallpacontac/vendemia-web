@@ -243,3 +243,15 @@
 .fz-amigos__lista .vino{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--suave)}
 .fz-fiesta__regalar{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:50px;margin-bottom:8px;border-radius:15px;background:#25D366;color:#06210F;font-size:16px;font-weight:750;text-decoration:none}
 .fz-ok__reservar{display:inline-flex;align-items:center;gap:7px;min-height:44px;margin-top:10px;padding:8px 14px;border-radius:12px;background:var(--marca);color:var(--sobre-marca,#fff);font-size:14.5px;font-weight:750;text-decoration:none}
+
+/* 7-dic-2026 (Alvaro): lo que mueve va arriba; lo de consulta, al final.
+   Tarjeta → reseña → guardarla (Wallet) → regalar a un amigo → Google y avisos → últimos cortes → página → mis datos.
+   Los avisos bajan: ya los pide la tarjeta flotante de abajo (AvisoActivar). */
+.fz>.fz-wallet-caja,.fz>.fz-wallet-lista{order:6}
+.fz>.fz-amigos{order:7}
+.fz>.fz-google-caja,.fz>.fz-google-lista,.fz>.fz-avisos-caja{order:8}
+.fz>.fz-movs-caja{order:9}
+.fz>.fz-volver{order:10;margin:0 0 16px}
+.fz>.fz-misdatos{order:11}
+.fz-amigos__trato{margin:0 0 4px;font-size:14px;line-height:1.45;color:var(--suave)}
+.fz-amigos__trato b{color:var(--tinta)}
