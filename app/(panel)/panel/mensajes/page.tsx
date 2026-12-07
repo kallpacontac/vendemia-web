@@ -37,6 +37,8 @@ import { supabase } from '@/lib/supabase/client';
 import { useCargar } from '@/components/panel/useCargar';
 import { NuevoMensaje } from '@/components/panel/NuevoMensaje';
 import BandejaCorreo, { usePendientesCorreo } from '@/components/panel/BandejaCorreo';
+import EtiquetasContacto from '@/components/panel/EtiquetasContacto';
+import { claveLead } from '@/lib/panel/bandeja';
 import { EditarLead } from '@/components/panel/EditarLead';
 import { Burbuja } from '@/components/panel/Burbuja';
 import { BotonAdjunto, ChipAdjunto, useAdjunto } from '@/components/panel/SelectorAdjunto';
@@ -168,7 +170,9 @@ function Mensajes() {
    */
   const [enChat, setEnChat] = useState(false);
   /** WhatsApp o Correo (datos 0041): el mismo buzón, dos canales. Ver components/panel/BandejaCorreo. */
-  const [canal, setCanal] = useState<'whatsapp' | 'correo'>('whatsapp');
+  // «?correo=<dirección>»: el CRM abre ese hilo de correo.
+  const correoDeLaUrl = params.get('correo');
+  const [canal, setCanal] = useState<'whatsapp' | 'correo'>(correoDeLaUrl ? 'correo' : 'whatsapp');
   const correo = usePendientesCorreo(companyId);
   const [mensajes, setMensajes] = useState<Mensaje[]>([]);
   /** El chat abierto AHORA, para que una respuesta que llega tarde no se pinte en otro. */
@@ -633,7 +637,7 @@ function Mensajes() {
     <main className="main main--inbox">
       <div className={`inbox ${enChat ? 'inbox--chat' : ''} ${canal === 'correo' ? 'inbox--correo' : ''}`}>
         {canal === 'correo' && companyId && (
-          <BandejaCorreo companyId={companyId} conmutador={conmutador} enChat={enChat} setEnChat={setEnChat} />
+          <BandejaCorreo companyId={companyId} conmutador={conmutador} enChat={enChat} setEnChat={setEnChat} abrir={correoDeLaUrl} />
         )}
         {/* ── LISTA ── */}
         <div className="list wa">
@@ -886,6 +890,12 @@ function Mensajes() {
               </button>
             )}
           </div>
+          {/* Las etiquetas del contacto: las mismas en el correo y en el CRM (datos 0043). */}
+          {activo && companyId && (
+            <div style={{ marginTop: 10 }}>
+              <EtiquetasContacto companyId={companyId} clave={claveLead(activo.id)} />
+            </div>
+          )}
           <div className="kv" style={{ marginTop: 10 }}>
             <b>Nombre</b>
             <span>{activo?.name || '—'}</span>

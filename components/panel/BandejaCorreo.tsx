@@ -13,13 +13,22 @@
  * Leer: RPC correo_estado / correo_hilos / correo_hilo (solo dueño y administrador).
  * Conectar, revisar y responder: /api/correo/<accion> (lib/bandeja-correo).
  * Sin conectar, el panel explica y ofrece los proveedores comunes + «Otro».
+ *
+ * ORDENADA (datos 0043, 7-dic: «un filtro de promociones, tenemos un montón… cómo la clasificamos
+ * de forma ordenada»). Como Gmail, tres pestañas: Personas (lo que se atiende) · Promociones ·
+ * Avisos. En Personas, como Front o Help Scout: Por responder · Abiertos · Hechos, y etiquetas.
+ * «Hecho» saca el hilo hasta que vuelva a escribir. «Es una persona» / «Es promoción» vale para
+ * ese remitente desde ya y para lo que venga. Las etiquetas son del CONTACTO: las mismas que en
+ * WhatsApp y en el CRM (lib/panel/bandeja.ts).
  */
-import { useCallback, useEffect, useState } from 'react';
-import { ChevronLeft, Link2, Mail, RefreshCw, Send, Unplug } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Check, ChevronLeft, Link2, Mail, Megaphone, RefreshCw, RotateCcw, Send, Unplug, User } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
 import { useAvisar } from '@/components/panel/Avisos';
 import { colorDe, cuando, iniciales } from '@/lib/panel/format';
 import { PROVEEDORES, esCorreo, proveedor, type Proveedor } from '@/lib/bandeja-correo/proveedores';
+import { marcarContacto, ponerTipoCorreo, type TipoCorreo } from '@/lib/panel/bandeja';
+import EtiquetasContacto from '@/components/panel/EtiquetasContacto';
 import './bandeja-correo.css';
 
 interface Estado {
@@ -38,7 +47,23 @@ interface Hilo {
   resumen: string;
   espera: boolean;
   fecha: string;
+  /** Desde la 0043. Sin ella no vienen: todo cuenta como persona, sin etiquetas. */
+  clave?: string;
+  tipo?: TipoCorreo;
+  etiquetas?: string[];
+  hecho?: boolean;
 }
+
+const tipoDe = (h: Hilo): TipoCorreo => h.tipo ?? 'persona';
+/** Lo que pide respuesta: de una persona, último mensaje suyo, y no marcado «Hecho». */
+const porResponder = (h: Hilo) => tipoDe(h) === 'persona' && h.espera && !h.hecho;
+
+type Estado3 = 'responder' | 'abiertos' | 'hechos';
+const PESTANAS: { id: TipoCorreo; titulo: string }[] = [
+  { id: 'persona', titulo: 'Personas' },
+  { id: 'promocion', titulo: 'Promociones' },
+  { id: 'aviso', titulo: 'Avisos' },
+];
 interface Correo {
   id: string;
   direccion: 'entrada' | 'salida';
@@ -83,7 +108,7 @@ export function usePendientesCorreo(companyId: string | null) {
         setR({ disponible: falta, pendientes: 0 });
         return;
       }
-      setR({ disponible: true, pendientes: ((data ?? []) as Hilo[]).filter((h) => h.espera).length });
+      setR({ disponible: true, pendientes: ((data ?? []) as Hilo[]).filter(porResponder).length });
     };
     void leer();
     const t = setInterval(() => document.visibilityState === 'visible' && void leer(), 60_000);
@@ -100,11 +125,14 @@ export default function BandejaCorreo({
   conmutador,
   enChat,
   setEnChat,
+  abrir,
 }: {
   companyId: string;
   conmutador: React.ReactNode;
   enChat: boolean;
   setEnChat: (v: boolean) => void;
+  /** ?correo=<dirección>: el CRM abre directo ese hilo. */
+  abrir?: string | null;
 }) {
   const avisar = useAvisar();
   const [carga, setCarga] = useState<Carga>('cargando');
@@ -116,6 +144,16 @@ export default function BandejaCorreo({
   const [enviando, setEnviando] = useState(false);
   const [revisando, setRevisando] = useState(false);
   const [busqueda, setBusqueda] = useState('');
+  const [pestana, setPestana] = useState<TipoCorreo>('persona');
+  const [estado3, setEstado3] = useState<Estado3>('abiertos');
+  const [conEtiqueta, setConEtiqueta] = useState<string | null>(null);
+
+  // Del CRM con ?correo=: ese hilo, en su pestaña.
+  useEffect(() => {
+    if (!abrir) return;
+    setActivo(abrir.trim().toLowerCase());
+    setEnChat(true);
+  }, [abrir, setEnChat]);
 
   const leer = useCallback(async () => {
     const sb = supabase();
@@ -195,8 +233,72 @@ export default function BandejaCorreo({
   const estado = typeof carga === 'object' ? carga : null;
   const conectado = !!estado?.conectado;
   const q = busqueda.trim().toLowerCase();
-  const visibles = q ? hilos.filter((h) => h.nombre.toLowerCase().includes(q) || h.contacto.includes(q) || h.asunto.toLowerCase().includes(q)) : hilos;
   const hilo = hilos.find((h) => h.contacto === activo) ?? null;
+
+  // Al abrir un hilo desde fuera (el CRM), su pestaña.
+  useEffect(() => {
+    if (hilo && abrir && hilo.contacto === abrir.trim().toLowerCase()) setPestana(tipoDe(hilo));
+  }, [hilo, abrir]);
+
+  const cuenta = useMemo(() => {
+    const deGente = hilos.filter((h) => tipoDe(h) === 'persona');
+    return {
+      persona: hilos.filter(porResponder).length,
+      promocion: hilos.filter((h) => tipoDe(h) === 'promocion').length,
+      aviso: hilos.filter((h) => tipoDe(h) === 'aviso').length,
+      responder: deGente.filter(porResponder).length,
+      abiertos: deGente.filter((h) => !h.hecho).length,
+      hechos: deGente.filter((h) => h.hecho).length,
+    };
+  }, [hilos]);
+  /** Las etiquetas que hay en Personas, para filtrar por ellas. */
+  const etiquetasEnUso = useMemo(
+    () => Array.from(new Set(hilos.filter((h) => tipoDe(h) === 'persona').flatMap((h) => h.etiquetas ?? []))).sort(),
+    [hilos],
+  );
+
+  const visibles = hilos
+    .filter((h) => tipoDe(h) === pestana)
+    .filter((h) => pestana !== 'persona' || (estado3 === 'responder' ? porResponder(h) : estado3 === 'hechos' ? h.hecho : !h.hecho))
+    .filter((h) => pestana !== 'persona' || !conEtiqueta || (h.etiquetas ?? []).includes(conEtiqueta))
+    .filter((h) => !q || h.nombre.toLowerCase().includes(q) || h.contacto.includes(q) || h.asunto.toLowerCase().includes(q)
+      || (h.etiquetas ?? []).some((e) => e.toLowerCase().includes(q)))
+    // En Abiertos, lo que espera respuesta arriba.
+    .sort((a, b) => (pestana === 'persona' && estado3 === 'abiertos' ? Number(porResponder(b)) - Number(porResponder(a)) : 0));
+
+  /** Cambia algo de un hilo en la lista ya, sin esperar a releer. */
+  const tocarHilo = (contacto: string, cambio: Partial<Hilo>) =>
+    setHilos((hs) => hs.map((h) => (h.contacto === contacto ? { ...h, ...cambio } : h)));
+
+  async function hecho(h: Hilo, valor: boolean) {
+    if (!h.clave) return avisar('Falta preparar la base para esto (datos 0043). Avísanos y lo activamos.', 'error');
+    tocarHilo(h.contacto, { hecho: valor });
+    const error = await marcarContacto(companyId, h.clave, { hecho: valor });
+    if (error) {
+      tocarHilo(h.contacto, { hecho: !valor });
+      return avisar(error, 'error');
+    }
+    avisar(valor ? `${h.nombre}: hecho. Vuelve si te escribe otra vez.` : `${h.nombre}: abierto otra vez`, 'ok');
+    if (valor) {
+      // Al siguiente que espera respuesta, como en una lista de tareas.
+      const siguiente = visibles.find((x) => x.contacto !== h.contacto && porResponder(x));
+      setActivo(siguiente?.contacto ?? null);
+      if (!siguiente) setEnChat(false);
+    }
+  }
+
+  async function cambiarTipo(h: Hilo, tipo: TipoCorreo) {
+    const antes = tipoDe(h);
+    tocarHilo(h.contacto, { tipo });
+    const error = await ponerTipoCorreo(companyId, h.contacto, tipo);
+    if (error) {
+      tocarHilo(h.contacto, { tipo: antes });
+      return avisar(error, 'error');
+    }
+    const a = PESTANAS.find((x) => x.id === tipo)?.titulo ?? '';
+    avisar(`Lo de ${h.contacto} irá siempre a ${a}`, 'ok');
+    setPestana(tipo);
+  }
 
   return (
     <>
@@ -219,8 +321,41 @@ export default function BandejaCorreo({
                 {estado?.estado === 'error' ? ' · no se pudo leer' : estado?.revisado_at ? ` · ${cuando(fecha(estado.revisado_at))}` : ''}
               </p>
               <div className="search">
-                <input placeholder="Buscar correo…" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+                <input placeholder="Buscar correo o etiqueta…" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
               </div>
+              <div className="bco__tipos" role="tablist" aria-label="Tipo de correo">
+                {PESTANAS.map((t) => (
+                  <button key={t.id} type="button" role="tab" aria-selected={pestana === t.id}
+                    title={t.id === 'persona' ? 'Lo que te escriben personas' : t.id === 'promocion' ? 'Boletines y ofertas' : 'Avisos de sistemas, bancos, redes'}
+                    onClick={() => { setPestana(t.id); setConEtiqueta(null); }}>
+                    <span>{t.titulo}</span>
+                    {t.id === 'persona'
+                      ? cuenta.persona > 0 && <b className="canal__n">{cuenta.persona}</b>
+                      : <small>{cuenta[t.id]}</small>}
+                  </button>
+                ))}
+              </div>
+              {pestana === 'persona' ? (
+                <div className="filters bco__estados">
+                  {([['responder', 'Por responder', cuenta.responder], ['abiertos', 'Abiertos', cuenta.abiertos], ['hechos', 'Hechos', cuenta.hechos]] as const).map(([id, txt, n]) => (
+                    <button key={id} type="button" className={`fpill ${estado3 === id ? 'active' : ''}`} onClick={() => setEstado3(id)}>
+                      {txt} <span className="fpill__n">{n}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="bco__nota">
+                  {pestana === 'promocion' ? 'Boletines y ofertas. No esperan respuesta.' : 'Avisos de bancos, redes y sistemas. No esperan respuesta.'}
+                  {' '}Si alguno es de una persona, ábrelo y toca «Es una persona».
+                </p>
+              )}
+              {pestana === 'persona' && etiquetasEnUso.length > 0 && (
+                <div className="bco__etqs" aria-label="Filtrar por etiqueta">
+                  {etiquetasEnUso.map((e) => (
+                    <button key={e} type="button" aria-pressed={conEtiqueta === e} onClick={() => setConEtiqueta((x) => (x === e ? null : e))}>{e}</button>
+                  ))}
+                </div>
+              )}
             </>
           )}
         </div>
@@ -235,13 +370,20 @@ export default function BandejaCorreo({
             </div>
           )}
           {conectado && visibles.length === 0 && (
-            <p className="vacio">{hilos.length ? 'Sin resultados.' : 'Todavía no hay correos. Los nuevos aparecen aquí en unos minutos.'}</p>
+            <p className="vacio">
+              {!hilos.length ? 'Todavía no hay correos. Los nuevos aparecen aquí en unos minutos.'
+                : q || conEtiqueta ? 'Sin resultados.'
+                : pestana !== 'persona' ? 'Nada por aquí.'
+                : estado3 === 'responder' ? 'Nadie espera respuesta. 👌'
+                : estado3 === 'hechos' ? 'Todavía no marcaste nada como hecho.'
+                : 'No hay conversaciones abiertas.'}
+            </p>
           )}
           {conectado &&
             visibles.map((h) => (
               <div
                 key={h.contacto}
-                className={`citem ${activo === h.contacto ? 'active' : ''}`}
+                className={`citem ${activo === h.contacto ? 'active' : ''} ${tipoDe(h) !== 'persona' || h.hecho ? 'bco__item--quieto' : ''}`}
                 onClick={() => {
                   setActivo(h.contacto);
                   setEnChat(true);
@@ -255,7 +397,10 @@ export default function BandejaCorreo({
                   </div>
                   {h.asunto && <div className="bco__asunto">{h.asunto}</div>}
                   <div className="prev">{h.resumen}</div>
-                  {h.espera && <div className="bco__espera">● Espera tu respuesta</div>}
+                  {porResponder(h) && <div className="bco__espera">● Espera tu respuesta</div>}
+                  {tipoDe(h) === 'persona' && !!h.etiquetas?.length && (
+                    <div className="bco__item-etqs">{h.etiquetas.map((e) => <span key={e}>{e}</span>)}</div>
+                  )}
                 </div>
               </div>
             ))}
@@ -281,24 +426,58 @@ export default function BandejaCorreo({
                   <small className="bco__dir">{hilo?.contacto ?? 'Elige un correo de la lista'}</small>
                 </div>
               </div>
-              {hilo?.lead_id && (
-                <a className="btn btn-ghost btn-sm" href={`/panel/mensajes?lead=${hilo.lead_id}`} title="Este correo es de un contacto de WhatsApp">
-                  <Link2 size={14} /> WhatsApp
-                </a>
-              )}
+              <div className="bco__acciones">
+                {hilo?.lead_id && (
+                  <a className="btn btn-ghost btn-sm bco__solo-icono" href={`/panel/mensajes?lead=${hilo.lead_id}`}
+                    title="Es un contacto de WhatsApp: ver su chat" aria-label="Ver su chat de WhatsApp">
+                    <Link2 size={14} /> <span>WhatsApp</span>
+                  </a>
+                )}
+                {hilo && tipoDe(hilo) !== 'persona' && (
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => void cambiarTipo(hilo, 'persona')} title="Lo de este remitente irá a Personas">
+                    <User size={14} /> <span>Es una persona</span>
+                  </button>
+                )}
+                {hilo && tipoDe(hilo) === 'persona' && (hilo.hecho ? (
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => void hecho(hilo, false)} title="Volver a ponerlo en Abiertos">
+                    <RotateCcw size={14} /> <span>Reabrir</span>
+                  </button>
+                ) : (
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => void hecho(hilo, true)} title="Ya está atendido: sale de la lista hasta que vuelva a escribir">
+                    <Check size={14} /> <span>Hecho</span>
+                  </button>
+                ))}
+              </div>
             </div>
+            {hilo && tipoDe(hilo) === 'persona' && (
+              <div className="bco__etq-barra">
+                {hilo.clave && (
+                  <EtiquetasContacto
+                    companyId={companyId}
+                    clave={hilo.clave}
+                    inicial={hilo.etiquetas}
+                    alCambiar={(etiquetas) => tocarHilo(hilo.contacto, { etiquetas })}
+                  />
+                )}
+                <button type="button" className="bco__a-promo" onClick={() => void cambiarTipo(hilo, 'promocion')} title="Lo de este remitente irá a Promociones, desde ya y lo que venga">
+                  <Megaphone size={13} /> Es promoción
+                </button>
+              </div>
+            )}
             <div className="msgs">
               {!activo && <p className="vacio">Elige un correo de la lista para leerlo y responder.</p>}
               {activo && cargandoHilo && <p className="vacio">Cargando…</p>}
               {activo && !cargandoHilo && correos.map((c, i) => (
                 <div key={c.id} className={`msg ${c.direccion === 'entrada' ? 'user' : 'agent'} bco__msg`}>
                   {(i === 0 || c.asunto !== correos[i - 1].asunto) && c.asunto && <span className="tag">{c.asunto}</span>}
-                  <div className="bco__texto">{c.texto || '(sin texto)'}</div>
+                  <div className="bco__texto">
+                    {c.texto || (hilo && tipoDe(hilo) !== 'persona' ? 'De las promociones y avisos guardamos solo el asunto. Si lo necesitas, ábrelo en tu correo.' : '(sin texto)')}
+                  </div>
                   <span className="bco__cuando">{c.direccion === 'salida' ? 'Tú · ' : ''}{cuando(fecha(c.fecha))}</span>
                 </div>
               ))}
             </div>
-            {activo && (
+            {activo && (!hilo || tipoDe(hilo) === 'persona') && (
               <div className="bco__responder">
                 <textarea
                   className="textarea"
@@ -332,7 +511,8 @@ export default function BandejaCorreo({
             </div>
             {estado?.estado === 'error' && <p className="bco__error">{estado.error}</p>}
             <p className="muted" style={{ fontSize: 12.5, lineHeight: 1.5 }}>
-              Llega lo que te escriben personas. Los boletines y los avisos automáticos («no-reply») no entran.
+              Lo que te escriben personas va a <b>Personas</b>. Los boletines van a <b>Promociones</b> y lo que manda un sistema
+              («no-reply», bancos, redes) a <b>Avisos</b>: en Gmail, igual que en tu Gmail. Si alguno cae donde no va, ábrelo y cámbialo.
             </p>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => void desconectar()}>
               <Unplug size={14} /> Desconectar

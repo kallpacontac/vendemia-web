@@ -40,7 +40,42 @@
 .bco__servidores { display: grid; grid-template-columns: minmax(0, 1fr) 90px; gap: 10px; }
 .bco__error { margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: #FDE8E4; color: #A3271A; font-size: 13px; line-height: 1.45; }
 
+/* Personas · Promociones · Avisos (datos 0043). */
+.bco__tipos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; margin: 10px 0 8px; border-bottom: 1px solid var(--line); }
+.bco__tipos button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; min-height: 40px; padding: 6px 4px;
+  border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: transparent; color: var(--ink-soft);
+  font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.bco__tipos button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bco__tipos button small { font-size: 11px; font-weight: 600; color: var(--ink-mute); }
+.bco__tipos button[aria-selected='true'] { color: var(--ink); border-bottom-color: var(--brand, #111); }
+.bco__estados { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.bco__estados .fpill { flex: 1 1 auto; }
+.bco__nota { margin: 0 0 8px; font-size: 12px; line-height: 1.45; color: var(--ink-mute); }
+.bco__etqs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: thin; }
+.bco__etqs button { flex: none; min-height: 30px; padding: 3px 11px; border: 1px solid #C7D2FE; border-radius: 999px; background: #fff;
+  color: #3730A3; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.bco__etqs button[aria-pressed='true'] { background: #3730A3; border-color: #3730A3; color: #fff; }
+.bco__item--quieto { opacity: .72; }
+.bco__item--quieto.active { opacity: 1; }
+.bco__item-etqs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.bco__item-etqs span { max-width: 100%; padding: 1px 8px; border-radius: 999px; background: #EEF2FF; color: #3730A3; font-size: 11px; font-weight: 600;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Las acciones del hilo: WhatsApp (solo icono) · Hecho / Es una persona. «Es promoción», abajo con las etiquetas. */
+.bco .chat__bar { gap: 10px; }
+.bco__acciones { display: flex; align-items: center; gap: 6px; flex: none; }
+.bco__acciones .btn { white-space: nowrap; }
+.bco__solo-icono span { display: none; }
+.bco__solo-icono { min-width: 36px; justify-content: center; }
+.bco__etq-barra { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 8px 20px; border-bottom: 1px solid var(--line); flex-shrink: 0; }
+.bco__etq-barra .etq { flex: 1; }
+.bco__a-promo { display: inline-flex; align-items: center; gap: 4px; flex: none; min-height: 28px; padding: 3px 8px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--ink-mute); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.bco__a-promo:hover { background: var(--bg-soft, #F3F3EF); color: var(--ink); }
+
 @media (max-width: 820px) {
+  .bco__acciones .btn { min-height: 40px; }
+  .bco__etq-barra { padding: 8px 12px; }
   .bco__form { padding: 16px; }
   .bco__responder { padding: 10px 12px; }
 }

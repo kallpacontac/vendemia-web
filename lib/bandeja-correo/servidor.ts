@@ -7,11 +7,17 @@
  *
  *   · probar(): entra por IMAP y por SMTP con los datos que dio el dueño. Si una falla, no se guarda.
  *   · revisar(): trae lo nuevo del INBOX desde el último UID. La primera vez, solo lo de los
- *     últimos 14 días (como mucho 30), para no llenar la bandeja de historia.
+ *     últimos 14 días, para no llenar la bandeja de historia: antes lo de personas (40), y de lo
+ *     automático solo lo último (20).
  *   · enviar(): responde desde la dirección del negocio, en el mismo hilo (In-Reply-To).
  *
- * Lo AUTOMÁTICO no entra (boletines, «no-reply», avisos de sistemas): la bandeja es para
- * personas. Se mira la cabecera List-Unsubscribe / Precedence / Auto-Submitted y el remitente.
+ * CADA CORREO LLEVA SU TIPO (datos 0043, 7-dic: «necesitamos un filtro de promociones»):
+ *   persona    lo que escribe alguien: es lo que se atiende
+ *   promocion  boletines y ofertas (Gmail: Promociones; o List-Unsubscribe, «darte de baja»…)
+ *   aviso      lo que manda un sistema (Gmail: Notificaciones/Social/Foros; o «no-reply»…)
+ * En Gmail manda su propia clasificación (X-GM-RAW «category:…»), que ya conoce al remitente; en
+ * los demás, las cabeceras y el remitente. De promociones y avisos de Gmail no se baja el correo
+ * entero (solo remitente y asunto): son muchos y pesan. El dueño corrige por remitente en el panel.
  *
  * ⚠️ Ni el contenido de un correo ni la contraseña van al log. Al log, solo el tipo de error.
  *
@@ -37,6 +43,7 @@ export interface Credenciales extends Servidores {
 export interface Cuenta extends Servidores {
   company_id: string;
   email: string;
+  proveedor?: string;
   usuario: string;
   clave_cifrada: string;
   uidvalidity: number | null;
@@ -44,7 +51,9 @@ export interface Cuenta extends Servidores {
 }
 
 const PRIMERA_VEZ_DIAS = 14;
-const PRIMERA_VEZ_MAX = 30;
+/** La primera vez: cuántos de personas y cuántos automáticos, como mucho. */
+const PRIMERA_VEZ_PERSONAS = 40;
+const PRIMERA_VEZ_AUTOMATICOS = 20;
 const POR_VUELTA_MAX = 40;
 const TEXTO_MAX = 20_000;
 const FUENTE_MAX = 1_500_000;
@@ -105,14 +114,44 @@ export async function probar(c: Credenciales): Promise<string | null> {
 
 const credenciales = (c: Cuenta): Credenciales => ({ ...c, clave: descifrar(c.clave_cifrada) });
 
-/** ¿Lo mandó una máquina? Boletines, avisos de sistemas y rebotes no son conversaciones. */
-export function esAutomatico(remitente: string, cabeceras: Map<string, unknown>): boolean {
-  if (/(^|[._-])(no-?reply|noreply|mailer-daemon|postmaster|notifications?|notificaciones|bounce)/i.test(remitente.split('@')[0] ?? '')) return true;
-  if (cabeceras.has('list-unsubscribe') || cabeceras.has('list-id')) return true;
-  const precedencia = String(cabeceras.get('precedence') ?? '').toLowerCase();
-  if (['bulk', 'list', 'junk'].includes(precedencia)) return true;
+export type Tipo = 'persona' | 'promocion' | 'aviso';
+
+/** Cabeceras que solo ponen los programas de envío masivo (Mailchimp, SendGrid, Brevo…). */
+const DE_ENVIO_MASIVO = ['list-unsubscribe', 'list-id', 'x-campaign', 'x-campaignid', 'x-mailchimp-id', 'x-mc-user', 'x-sg-eid',
+  'x-mailgun-tag', 'x-sib-id', 'x-mailer-recptid', 'x-marketoid', 'x-hubspot-message-id', 'x-rpcampaign', 'x-ems-mailid'];
+
+/** El texto de casi todo boletín: «si no quieres recibir más…». */
+const DARSE_DE_BAJA = /(unsubscribe|darte de baja|darse de baja|date de baja|desuscrib|cancelar (tu |la )?suscripci|anular (tu |la )?suscripci|dejar de recibir|no deseas recibir|preferencias de (correo|email)|email preferences|ver (este correo )?en (el |tu )?navegador|view (it |this email )?in (your )?browser)/i;
+
+/**
+ * ¿Lo escribió una persona, es una promoción o es un aviso de un sistema? Sin Gmail, o cuando Gmail
+ * lo deja en Principal. Ante la duda, persona: es peor esconder a un cliente que ver un boletín.
+ */
+export function clasificar(remitente: string, cabeceras: Map<string, unknown>, texto = ''): Tipo {
+  const usuario = remitente.split('@')[0] ?? '';
   const auto = String(cabeceras.get('auto-submitted') ?? 'no').toLowerCase();
-  return auto !== 'no' && auto !== '';
+  if (/(^|[._-])(no-?reply|do-?not-?reply|mailer-daemon|postmaster|notifications?|notificaciones|alertas?|bounce)/i.test(usuario)
+    || (auto !== 'no' && auto !== '')) return 'aviso';
+  const precedencia = String(cabeceras.get('precedence') ?? '').toLowerCase();
+  if (['bulk', 'list', 'junk'].includes(precedencia) || DE_ENVIO_MASIVO.some((c) => cabeceras.has(c))) return 'promocion';
+  if (/(^|[._-])(newsletters?|marketing|promo(ciones)?|ofertas|boletin(es)?|mailing)($|[._-])/i.test(usuario)) return 'promocion';
+  if (DARSE_DE_BAJA.test(texto)) return 'promocion';
+  return 'persona';
+}
+
+/** Gmail: qué UIDs de `rango` (o desde `desde`) pone él en Promociones y cuáles en avisos. */
+async function categoriasGmail(cli: ImapFlow, filtro: { uid?: string; since?: Date }): Promise<Map<number, Tipo>> {
+  const tipos = new Map<number, Tipo>();
+  if (!cli.capabilities.has('X-GM-EXT-1')) return tipos;
+  try {
+    for (const [tipo, q] of [['aviso', 'category:social OR category:updates OR category:forums'], ['promocion', 'category:promotions']] as const) {
+      for (const u of (await cli.search({ ...filtro, gmraw: q }, { uid: true })) || []) tipos.set(u, tipo);
+    }
+  } catch (e) {
+    // Sin categorías se sigue con las cabeceras: no es para dejar de leer.
+    log('correo_gmail_categorias_error', { codigo: String((e as { code?: string })?.code ?? 'x') });
+  }
+  return tipos;
 }
 
 /** Solo el texto: sin el hilo citado de abajo («El lun, … escribió:» / «> …»). */
@@ -148,22 +187,54 @@ export async function revisar(sb: SupabaseClient, cuenta: Cuenta): Promise<numbe
       const validez = buzon ? Number(buzon.uidValidity) : null;
       const desdeCero = !cuenta.ultimo_uid || (cuenta.uidvalidity !== null && validez !== cuenta.uidvalidity);
 
+      const desde = new Date(Date.now() - PRIMERA_VEZ_DIAS * 86400_000);
       let uids: number[];
+      let gmail: Map<number, Tipo>;
       if (desdeCero) {
-        const encontrados = await cli.search({ since: new Date(Date.now() - PRIMERA_VEZ_DIAS * 86400_000) }, { uid: true });
-        uids = (encontrados || []).slice(-PRIMERA_VEZ_MAX);
+        const encontrados = (await cli.search({ since: desde }, { uid: true })) || [];
+        gmail = await categoriasGmail(cli, { since: desde });
+        // Lo de personas primero: si el buzón está lleno de ofertas, que no empujen fuera a un cliente.
+        const deGente = encontrados.filter((u) => !gmail.has(u)).slice(-PRIMERA_VEZ_PERSONAS);
+        const automaticos = encontrados.filter((u) => gmail.has(u)).slice(-PRIMERA_VEZ_AUTOMATICOS);
+        uids = [...deGente, ...automaticos].sort((a, b) => a - b);
       } else {
-        const encontrados = await cli.search({ uid: `${cuenta.ultimo_uid + 1}:*` }, { uid: true });
+        const rango = `${cuenta.ultimo_uid + 1}:*`;
+        const encontrados = await cli.search({ uid: rango }, { uid: true });
         // `N:*` devuelve siempre el último aunque sea viejo: se filtra.
         uids = (encontrados || []).filter((u) => u > cuenta.ultimo_uid).slice(0, POR_VUELTA_MAX);
+        gmail = uids.length ? await categoriasGmail(cli, { uid: rango }) : new Map();
       }
 
       let maximo = desdeCero ? 0 : cuenta.ultimo_uid;
       if (desdeCero && buzon?.uidNext) maximo = Math.max(0, Number(buzon.uidNext) - 1);
 
-      if (uids.length) {
-        const filas: Record<string, unknown>[] = [];
-        for await (const m of cli.fetch(uids.join(','), { uid: true, source: { maxLength: FUENTE_MAX } }, { uid: true })) {
+      const filas: Record<string, unknown>[] = [];
+      const enteros = uids.filter((u) => !gmail.has(u));
+      const soloSobre = uids.filter((u) => gmail.has(u));
+
+      // Promociones y avisos de Gmail: remitente y asunto bastan (y son la mayoría del buzón).
+      if (soloSobre.length) {
+        for await (const m of cli.fetch(soloSobre.join(','), { uid: true, envelope: true }, { uid: true })) {
+          maximo = Math.max(maximo, m.uid);
+          const de = m.envelope?.from?.[0];
+          const direccion = (de?.address ?? '').toLowerCase().trim();
+          if (!direccion || direccion === propio) continue;
+          filas.push({
+            direccion: 'entrada',
+            contacto: direccion,
+            contacto_nombre: (de?.name ?? '').trim().slice(0, 120),
+            asunto: (m.envelope?.subject ?? '').trim().slice(0, 300),
+            texto: '',
+            message_id: (m.envelope?.messageId ?? `uid-${validez}-${m.uid}@${propio}`).slice(0, 500),
+            en_respuesta_a: (m.envelope?.inReplyTo ?? '').slice(0, 500),
+            fecha: new Date(m.envelope?.date ?? Date.now()).toISOString(),
+            tipo: gmail.get(m.uid),
+          });
+        }
+      }
+
+      if (enteros.length) {
+        for await (const m of cli.fetch(enteros.join(','), { uid: true, source: { maxLength: FUENTE_MAX } }, { uid: true })) {
           maximo = Math.max(maximo, m.uid);
           if (!m.source) continue;
           let p: ParsedMail;
@@ -175,21 +246,22 @@ export async function revisar(sb: SupabaseClient, cuenta: Cuenta): Promise<numbe
           const de = p.from?.value?.[0];
           const direccion = (de?.address ?? '').toLowerCase().trim();
           if (!direccion || direccion === propio) continue;
-          if (esAutomatico(direccion, p.headers as Map<string, unknown>)) continue;
+          const texto = textoLimpio(p);
           filas.push({
-            company_id: cuenta.company_id,
             direccion: 'entrada',
             contacto: direccion,
             contacto_nombre: (de?.name ?? '').trim().slice(0, 120),
             asunto: (p.subject ?? '').trim().slice(0, 300),
-            texto: textoLimpio(p),
+            texto,
             message_id: (p.messageId ?? `uid-${validez}-${m.uid}@${propio}`).slice(0, 500),
             en_respuesta_a: (p.inReplyTo ?? '').slice(0, 500),
             fecha: (p.date ?? new Date()).toISOString(),
+            // El «darte de baja» suele ir al pie, que textoLimpio no corta: se mira el texto entero.
+            tipo: clasificar(direccion, p.headers as Map<string, unknown>, `${p.text ?? ''}\n${typeof p.html === 'string' ? p.html.slice(-20_000) : ''}`),
           });
         }
-        if (filas.length) guardados = await rpc<number>(sb, 'correo_srv_guardar', { p_company: cuenta.company_id, p_filas: filas });
       }
+      if (filas.length) guardados = await rpc<number>(sb, 'correo_srv_guardar', { p_company: cuenta.company_id, p_filas: filas });
       await marcar(sb, cuenta.company_id, { ultimo_uid: maximo, uidvalidity: validez, estado: 'ok', error: '' });
     } finally {
       candado.release();

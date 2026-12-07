@@ -1,0 +1,20 @@
+/* Etiquetas de un contacto (components/panel/EtiquetasContacto.tsx). */
+.etq { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.etq__icono { color: var(--ink-mute); flex: none; }
+.etq__chip { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; padding: 3px 4px 3px 9px; border-radius: 999px;
+  background: #EEF2FF; color: #3730A3; font-size: 12px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.etq__chip button { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: inherit; cursor: pointer; opacity: .7; }
+.etq__chip button:hover { opacity: 1; background: rgba(55, 48, 163, .1); }
+.etq__mas { display: inline-flex; align-items: center; gap: 3px; min-height: 28px; padding: 3px 10px; border: 1px dashed var(--line, #D9D9D4);
+  border-radius: 999px; background: transparent; color: var(--ink-soft); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.etq__mas:hover { border-color: var(--ink-mute); color: var(--ink); }
+.etq__menu { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; display: grid; gap: 2px; width: min(240px, 80vw);
+  max-height: 300px; overflow-y: auto; padding: 6px; border: 1px solid var(--line, #E5E5E0); border-radius: 12px; background: #fff;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .12); }
+.etq__menu > button { min-height: 36px; padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--ink);
+  font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+.etq__menu > button:hover { background: var(--bg-soft, #F3F3EF); }
+.etq__otro { color: var(--ink-soft) !important; font-style: italic; }
+.etq__otra { display: flex; gap: 6px; padding: 4px; }
+.etq__otra .input { flex: 1; min-width: 0; min-height: 36px; }

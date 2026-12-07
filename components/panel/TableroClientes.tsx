@@ -26,16 +26,25 @@
  * pide una acción: contestar, escribir otra vez, lo agendado. Las columnas donde no hay nada que
  * hacer (sin respuesta, bot, no le interesa) van plegadas al final y se abren con un toque.
  * Cada tarjeta dice en una línea de color qué toca con ese contacto.
+ *
+ * OMNICANAL Y «QUÉ HAGO» (7-dic-2026: «debe ser orientado a omnicanal… la tabla tipo kanban debe
+ * mostrar claro lo que hay que hacer»). Cada tarjeta empieza por la acción, con verbo y canal:
+ * «Responde su WhatsApp», «Responde su correo», «Escríbele otra vez», «Demo hoy 6:00 pm». Dentro de
+ * cada columna, primero lo que pide algo (lo urgente arriba); lo que solo espera va más apagado.
+ * La cabecera de cada columna dice cuántos piden algo. Las tarjetas de correo salen aquí también
+ * (lib/panel/prospectos.ts) y abren el correo; las etiquetas son las del contacto.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { CalendarCheck, ChevronDown, GripVertical, Hand, MessageCircle, PauseCircle, RotateCw, Search, Tag } from 'lucide-react';
+import { CalendarCheck, ChevronDown, GripVertical, Hand, Mail, MessageCircle, PauseCircle, RotateCw, Search, Tag } from 'lucide-react';
 import { useCargar } from '@/components/panel/useCargar';
 import { useAvisar } from '@/components/panel/Avisos';
-import { cuando, telefono } from '@/lib/panel/format';
+import { cuando, diaMes, hora12, isoLocal, telefono } from '@/lib/panel/format';
 import {
   ETAPAS,
   HORAS_SEGUIMIENTO,
+  enlaceDe,
+  esMovible,
   getProspectos,
   ponerEtapa,
   sePuedePoner,
@@ -51,7 +60,7 @@ const TITULO = new Map(ETAPAS.map((e) => [e.id, e.titulo]));
 /** Los botones de arriba: cada uno deja en el tablero solo lo que pide esa acción. */
 type Foco = 'todo' | 'contestar' | 'seguimiento' | 'agendados';
 const EN_FOCO: Record<Exclude<Foco, 'todo'>, (p: Prospecto) => boolean> = {
-  contestar: (p) => p.etapa === 'te_toca',
+  contestar: (p) => p.etapa === 'te_toca' || p.correoEspera,
   seguimiento: (p) => p.seguimiento,
   agendados: (p) => p.etapa === 'demo',
 };
@@ -100,10 +109,13 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
     const q = busqueda.trim().toLowerCase();
     const m = new Map<Etapa, Prospecto[]>(ETAPAS.map((e) => [e.id, []]));
     for (const p of lista) {
-      if (q && !p.nombre.toLowerCase().includes(q) && !p.etiqueta.toLowerCase().includes(q) && !p.telefono.includes(q)) continue;
+      if (q && !p.nombre.toLowerCase().includes(q) && !p.etiqueta.toLowerCase().includes(q) && !p.telefono.includes(q)
+        && !(p.correo ?? '').includes(q) && !p.etiquetas.some((e) => e.toLowerCase().includes(q))) continue;
       if (foco !== 'todo' && !EN_FOCO[foco](p)) continue;
       m.get(p.etapa)?.push(p);
     }
+    // En cada columna, primero lo que pide algo; lo urgente arriba. Dentro, lo más reciente.
+    for (const l of m.values()) l.sort((a, b) => rango(a) - rango(b));
     return m;
   }, [lista, busqueda, foco]);
 
@@ -310,6 +322,10 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
               >
                 <h3 className="tcl__cabeza">
                   <span>{e.titulo}</span>
+                  {(() => {
+                    const n = enCol.filter((p) => { const t = queToca(p); return t && t.tono !== 'espera'; }).length;
+                    return n > 0 && e.id !== 'te_toca' ? <em className="tcl__por-hacer" title="Piden algo de ti">{n} por hacer</em> : null;
+                  })()}
                   <b>{enCol.length}</b>
                   {!e.principal && foco === 'todo' && (
                     <button
@@ -328,7 +344,7 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
                     <p className="tcl__vacia">{admite ? 'Suéltalo aquí.' : 'Nadie por ahora.'}</p>
                   ) : (
                     enCol.map((p) =>
-                      regla === 'auto' ? (
+                      regla === 'auto' || !esMovible(p) ? (
                         <Tarjeta key={p.id} p={p} />
                       ) : (
                         <TarjetaMovible
@@ -397,43 +413,89 @@ function BotonFoco({
   );
 }
 
-/** Qué toca con este contacto, en una línea. Vacío = nada que hacer. */
-function queToca(p: Prospecto): { texto: string; tono: 'urge' | 'aviso' | 'espera' } | null {
-  if (p.etapa === 'te_toca') return { texto: `Espera tu respuesta · ${cuando(p.ultimoAt)}`, tono: 'urge' };
-  if (p.seguimiento) return { texto: `Escríbele otra vez · ${cuando(p.ultimoAt)}`, tono: 'aviso' };
+type Tono = 'urge' | 'aviso' | 'ok' | 'espera';
+interface QueToca {
+  texto: string;
+  tono: Tono;
+}
+
+/** «2026-12-07 18:00» → «hoy 6:00 pm», «mañana 10:00 am», «lun 14 dic · 6:00 pm». */
+function cuandoCita(s: string): { texto: string; hoy: boolean; pasada: boolean } {
+  const [dia, hhmm = ''] = s.split(' ');
+  const hoy = isoLocal(new Date());
+  const man = new Date();
+  man.setDate(man.getDate() + 1);
+  const d = new Date(`${dia}T12:00:00`);
+  const nombreDia = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][d.getDay()];
+  const h = hora12(hhmm);
+  const ahora = `${hoy} ${new Date().toTimeString().slice(0, 5)}`;
+  const texto = dia === hoy ? `hoy ${h}` : dia === isoLocal(man) ? `mañana ${h}` : `${nombreDia} ${diaMes(d)} · ${h}`;
+  return { texto, hoy: dia === hoy, pasada: s < ahora };
+}
+
+/** Qué toca con este contacto, en una línea que empieza por el verbo. null = nada que hacer. */
+function queToca(p: Prospecto): QueToca | null {
+  const deWhatsapp = p.canal === 'whatsapp' && p.etapa === 'te_toca' && p.ultimoDeQuien === 'cliente' && !p.ultimoMensaje.startsWith('✉');
+  if (p.etapa === 'te_toca' || p.correoEspera) {
+    const donde = deWhatsapp ? 'su WhatsApp' : p.correoEspera || p.canal === 'correo' ? 'su correo' : 'su mensaje';
+    return { texto: `Responde ${donde} · ${cuando(p.ultimoAt)}`, tono: 'urge' };
+  }
+  if (p.etapa === 'demo' && p.demoEn) {
+    const c = cuandoCita(p.demoEn);
+    if (c.pasada) return { texto: `La cita ya fue (${c.texto}): haz el seguimiento`, tono: 'aviso' };
+    return { texto: `Cita ${c.texto}${c.hoy ? ' · prepárate' : ''}`, tono: c.hoy ? 'urge' : 'ok' };
+  }
+  if (p.seguimiento) return { texto: `Escríbele otra vez · sin respuesta desde ${cuando(p.ultimoAt)}`, tono: 'aviso' };
   if ((p.etapa === 'respondio' || p.etapa === 'interesado') && p.ultimoDeQuien === 'nosotros') {
     return { texto: 'Esperando que conteste', tono: 'espera' };
   }
   return null;
 }
 
+/** Para ordenar dentro de la columna: lo que pide algo arriba, y lo urgente primero. */
+function rango(p: Prospecto): number {
+  const t = queToca(p);
+  // Dentro del mismo grupo queda lo más reciente primero: la lista ya viene así y el orden es estable.
+  return !t ? 4 : t.tono === 'urge' ? 0 : t.tono === 'aviso' ? 1 : t.tono === 'ok' ? 2 : 3;
+}
+
 function Tarjeta({ p, sinClic }: { p: Prospecto; sinClic?: React.MutableRefObject<boolean> }) {
   const toca = queToca(p);
-  const nombreEsTelefono = p.nombre === `+${p.telefono}`;
+  const nombreEsTelefono = !!p.telefono && p.nombre === `+${p.telefono}`;
+  const quieta = !toca || toca.tono === 'espera';
   return (
     <Link
-      href={`/panel/mensajes?lead=${p.id}`}
-      className={`tcl__tarjeta ${toca ? `tcl__tarjeta--${toca.tono}` : ''}`}
+      href={enlaceDe(p)}
+      className={`tcl__tarjeta ${toca ? `tcl__tarjeta--${toca.tono}` : ''} ${quieta ? 'tcl__tarjeta--quieta' : ''}`}
       draggable={false}
       onClick={(e) => {
         if (sinClic?.current) e.preventDefault();
       }}
     >
+      {toca && toca.tono !== 'espera' && <span className={`tcl__toca tcl__toca--${toca.tono}`}>→ {toca.texto}</span>}
       <span className="tcl__fila">
         <b className="tcl__nombre" title={p.nombre}>{nombreEsTelefono ? telefono(p.telefono) : p.nombre}</b>
         <span className="tcl__cuando">{cuando(p.ultimoAt)}</span>
       </span>
-      {toca && <span className={`tcl__toca tcl__toca--${toca.tono}`}>{toca.texto}</span>}
+      {toca?.tono === 'espera' && <span className="tcl__toca tcl__toca--espera">{toca.texto}</span>}
       {p.ultimoMensaje && (
         <span className="tcl__ultimo">
           {p.ultimoDeQuien === 'nosotros' ? 'Tú: ' : ''}{p.ultimoMensaje}
         </span>
       )}
       <span className="tcl__pie">
-        {p.etiqueta && <span className="tcl__sello tcl__sello--etiqueta" title={p.etiqueta}><Tag size={12} /> {p.etiqueta}</span>}
+        <span className="tcl__canales" aria-label={`Canales: ${[p.canal === 'whatsapp' && 'WhatsApp', p.correo && 'correo'].filter(Boolean).join(' y ')}`}>
+          {p.canal === 'whatsapp' && <MessageCircle size={13} aria-hidden />}
+          {p.correo && <Mail size={13} aria-hidden />}
+        </span>
+        {p.etiquetas.map((e) => <span key={e} className="tcl__sello tcl__sello--etiqueta" title={e}><Tag size={12} /> {e}</span>)}
+        {p.etiqueta && !p.etiquetas.some((e) => e.toLowerCase() === p.etiqueta.toLowerCase()) && (
+          <span className="tcl__sello tcl__sello--campana" title={`Campaña: ${p.etiqueta}`}>{p.etiqueta}</span>
+        )}
         {p.miaEnPausa && <span className="tcl__sello"><PauseCircle size={12} /> Mia en pausa</span>}
         {p.aMano && <span className="tcl__sello tcl__sello--mano"><Hand size={12} /> A mano</span>}
-        {!nombreEsTelefono && <span className="tcl__tel">{telefono(p.telefono)}</span>}
+        {p.telefono && !nombreEsTelefono ? <span className="tcl__tel">{telefono(p.telefono)}</span>
+          : p.canal === 'correo' && p.correo !== p.nombre ? <span className="tcl__tel" title={p.correo ?? ''}>{p.correo}</span> : null}
       </span>
     </Link>
   );

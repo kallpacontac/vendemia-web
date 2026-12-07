@@ -33,9 +33,19 @@
  *
  * Lo puesto a mano gana a lo deducido mientras la regla lo permita; con
  * «Que lo decida Mia» se borra. Sin la 0035 en la base, todo es 'auto'.
+ *
+ * OMNICANAL (datos 0043, Alvaro 7-dic-2026: «debe ser orientado a omnicanal… la tabla tipo kanban
+ * debe mostrar claro lo que hay que hacer»). El correo entra en el mismo tablero:
+ *   · Si el correo es el de la ficha de un contacto de WhatsApp, es LA MISMA tarjeta: si su correo
+ *     espera respuesta, pasa a «Te toca a ti» y la tarjeta abre el correo.
+ *   · Quien solo escribió por correo (y es una persona, no una promoción) sale con su tarjeta de
+ *     correo: «Te toca a ti» si espera, «Respondió» si le contestamos. «Hecho» la saca.
+ *   · Las etiquetas son del contacto (bandeja_contactos): las mismas en los dos canales.
+ * El correo solo lo ven el dueño y el administrador: al empleado le sale el tablero de WhatsApp.
  */
 import { supabase } from '@/lib/supabase/client';
 import { demoActivo } from './demo';
+import { etiquetasDeTodos } from './bandeja';
 import type { LeadIntent, LeadStatus } from '@/lib/supabase/types';
 
 export type Etapa = 'te_toca' | 'contactado' | 'respondio' | 'interesado' | 'demo' | 'cliente' | 'bot' | 'no_interesa';
@@ -89,6 +99,27 @@ export interface Prospecto {
   etiqueta: string;
   /** Le escribimos nosotros lo último, hace más de HORAS_SEGUIMIENTO, y la conversación no se cerró. */
   seguimiento: boolean;
+  /** De dónde es la tarjeta: un contacto de WhatsApp, o alguien que solo escribió por correo. */
+  canal: 'whatsapp' | 'correo';
+  /** Su correo, si hay hilo de correo con él. */
+  correo: string | null;
+  /** Su correo espera respuesta (de una persona, último mensaje suyo, no marcado «Hecho»). */
+  correoEspera: boolean;
+  /** Las etiquetas puestas a mano (datos 0043), las mismas en WhatsApp y en el correo. */
+  etiquetas: string[];
+  /** La próxima cita/demo («2026-12-07 18:00», hora local), o la última si ya pasaron todas. */
+  demoEn: string | null;
+}
+
+/** Se puede arrastrar: solo los contactos de WhatsApp (el correo suelto no tiene ficha que mover). */
+export const esMovible = (p: Prospecto) => p.canal === 'whatsapp';
+
+/** A dónde lleva la tarjeta: al canal donde está lo que hay que contestar. */
+export function enlaceDe(p: Prospecto): string {
+  if (p.correo && (p.canal === 'correo' || (p.correoEspera && p.ultimoDeQuien !== 'cliente'))) {
+    return `/panel/mensajes?correo=${encodeURIComponent(p.correo)}`;
+  }
+  return `/panel/mensajes?lead=${p.id}`;
 }
 
 /** «Star Cosmetic's (campaña de diciembre)» → nombre «Star Cosmetic's» y etiqueta «Campaña de diciembre». */
@@ -186,7 +217,7 @@ export async function ponerEtapa(companyId: string, leadId: string, etapa: Etapa
 export async function getProspectos(companyId: string): Promise<TableroCrm> {
   if (demoActivo()) return { prospectos: [], regla: 'auto' };
   const sb = supabase();
-  const [leads, escal, citas, aMano] = await Promise.all([
+  const [leads, escal, citas, aMano, hilosCorreo, etiquetas] = await Promise.all([
     sb.from('leads')
       .select('id, phone, name, notas_salon, status, intent, bot_active, ultimo:messages(role, content, created_ts, media_type), suyo:messages(id)')
       .eq('company_id', companyId)
@@ -196,8 +227,11 @@ export async function getProspectos(companyId: string): Promise<TableroCrm> {
       .limit(1, { referencedTable: 'suyo' })
       .limit(500),
     sb.from('escalations').select('lead_id, kind').eq('company_id', companyId).eq('status', 'pending'),
-    sb.from('appointments').select('lead_id').eq('company_id', companyId).neq('status', 'cancelled'),
+    sb.from('appointments').select('lead_id, slot_start').eq('company_id', companyId).neq('status', 'cancelled'),
     getAMano(companyId),
+    // Solo dueño/administrador y con la 0041: si no, sin correo (el tablero sigue con WhatsApp).
+    sb.rpc('correo_hilos', { p_company: companyId }).then((r) => (r.error ? [] : ((r.data ?? []) as HiloCorreo[])), () => [] as HiloCorreo[]),
+    etiquetasDeTodos(companyId).catch(() => new Map<string, string[]>()),
   ]);
   if (leads.error) throw leads.error;
 
@@ -208,16 +242,24 @@ export async function getProspectos(companyId: string): Promise<TableroCrm> {
     s.add(e.kind);
     escPorLead.set(e.lead_id, s);
   }
-  const conCita = new Set(((citas.data ?? []) as { lead_id: string }[]).map((c) => c.lead_id));
+  const filasCita = (citas.data ?? []) as { lead_id: string; slot_start: string | null }[];
+  const conCita = new Set(filasCita.map((c) => c.lead_id));
+  const demoPorLead = proximaCita(filasCita);
 
-  const prospectos = ((leads.data ?? []) as unknown as FilaLead[])
+  // El correo de personas: el pegado a un contacto de WhatsApp, y el suelto.
+  const deGente = hilosCorreo.filter((h) => (h.tipo ?? 'persona') === 'persona');
+  const correoDeLead = new Map(deGente.filter((h) => h.lead_id).map((h) => [String(h.lead_id), h]));
+  const esperaCorreo = (h: HiloCorreo) => h.espera && !h.hecho;
+
+  const prospectos: Prospecto[] = ((leads.data ?? []) as unknown as FilaLead[])
     // Sin un solo mensaje no hay conversación que seguir: son altas de prueba o
     // contactos creados a mano a los que nadie escribió. Siguen en Clientes.
     .filter((l) => (l.ultimo?.length ?? 0) > 0)
     .map((l) => {
       const ultimo = l.ultimo?.[0];
       const delCliente = ultimo?.role === 'user';
-      const etapaAuto = etapaDe({
+      const hc = correoDeLead.get(l.id);
+      const etapaWa = etapaDe({
         status: l.status,
         intent: l.intent,
         botActivo: l.bot_active !== 0,
@@ -226,12 +268,21 @@ export async function getProspectos(companyId: string): Promise<TableroCrm> {
         tieneCita: conCita.has(l.id),
         escalaciones: escPorLead.get(l.id) ?? new Set(),
       });
+      // Si su correo espera respuesta, le toca a una persona (salvo que ya sea cliente o tenga cita).
+      const etapaAuto: Etapa = hc && esperaCorreo(hc) && etapaWa !== 'cliente' && etapaWa !== 'demo' ? 'te_toca' : etapaWa;
       const puesta = aMano.etapas.get(l.id);
       const vale = puesta !== undefined && sePuedePoner(aMano.regla, puesta);
       const etapa = vale ? puesta : etapaAuto;
       const { nombre, etiqueta } = separarEtiqueta(nombreDe(l.name, l.notas_salon, l.phone));
-      const ultimoDeQuien: Prospecto['ultimoDeQuien'] = ultimo ? (delCliente ? 'cliente' : 'nosotros') : '';
-      const ultimoAt = ultimo?.created_ts ? new Date(ultimo.created_ts) : null;
+      let ultimoDeQuien: Prospecto['ultimoDeQuien'] = ultimo ? (delCliente ? 'cliente' : 'nosotros') : '';
+      let ultimoAt = ultimo?.created_ts ? new Date(ultimo.created_ts) : null;
+      let ultimoMensaje = ultimo?.content?.trim() || (ultimo?.media_type ? '[adjunto]' : '');
+      // Lo último, sea del canal que sea.
+      if (hc && (!ultimoAt || new Date(hc.fecha) > ultimoAt)) {
+        ultimoAt = new Date(hc.fecha);
+        ultimoDeQuien = hc.espera ? 'cliente' : 'nosotros';
+        ultimoMensaje = `✉ ${hc.asunto ? `${hc.asunto} · ` : ''}${hc.resumen}`;
+      }
       return {
         id: l.id,
         nombre,
@@ -240,13 +291,80 @@ export async function getProspectos(companyId: string): Promise<TableroCrm> {
         etapaAuto,
         aMano: vale,
         miaEnPausa: l.bot_active === 0,
-        ultimoMensaje: ultimo?.content?.trim() || (ultimo?.media_type ? '[adjunto]' : ''),
+        ultimoMensaje,
         ultimoDeQuien,
         ultimoAt,
         etiqueta,
         seguimiento: pideSeguimiento(etapa, ultimoDeQuien, ultimoAt),
+        canal: 'whatsapp',
+        correo: hc?.contacto ?? null,
+        correoEspera: !!hc && esperaCorreo(hc),
+        etiquetas: etiquetas.get(`lead:${l.id}`) ?? [],
+        demoEn: demoPorLead.get(l.id) ?? null,
       } satisfies Prospecto;
-    })
-    .sort((a, b) => (b.ultimoAt?.getTime() ?? 0) - (a.ultimoAt?.getTime() ?? 0));
+    });
+
+  // Quien solo escribió por correo. «Hecho» y sin esperar respuesta: no hay nada que seguir.
+  for (const h of deGente) {
+    if (h.lead_id || h.hecho) continue;
+    const ultimoAt = new Date(h.fecha);
+    const etapa: Etapa = h.espera ? 'te_toca' : 'respondio';
+    const ultimoDeQuien = h.espera ? 'cliente' : 'nosotros';
+    prospectos.push({
+      id: `correo:${h.contacto}`,
+      nombre: h.nombre || h.contacto,
+      telefono: '',
+      etapa,
+      etapaAuto: etapa,
+      aMano: false,
+      miaEnPausa: false,
+      ultimoMensaje: `${h.asunto ? `${h.asunto} · ` : ''}${h.resumen}`,
+      ultimoDeQuien,
+      ultimoAt,
+      etiqueta: '',
+      seguimiento: pideSeguimiento(etapa, ultimoDeQuien, ultimoAt),
+      canal: 'correo',
+      correo: h.contacto,
+      correoEspera: h.espera,
+      etiquetas: h.etiquetas ?? etiquetas.get(`correo:${h.contacto}`) ?? [],
+      demoEn: null,
+    });
+  }
+  prospectos.sort((a, b) => (b.ultimoAt?.getTime() ?? 0) - (a.ultimoAt?.getTime() ?? 0));
   return { prospectos, regla: aMano.regla };
+}
+
+interface HiloCorreo {
+  contacto: string;
+  nombre: string;
+  lead_id: string | null;
+  asunto: string;
+  resumen: string;
+  espera: boolean;
+  fecha: string;
+  tipo?: 'persona' | 'promocion' | 'aviso';
+  etiquetas?: string[];
+  hecho?: boolean;
+}
+
+/** «2026-12-07 18:00» de ahora, en hora local, para comparar con slot_start (texto local). */
+function ahoraLocal(d = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** Por contacto: la próxima cita; si ya pasaron todas, la última. Las recurrentes («sched:…») no. */
+export function proximaCita(filas: { lead_id: string; slot_start: string | null }[], ahora = ahoraLocal()): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const f of filas) {
+    const s = f.slot_start ?? '';
+    if (!/^\d{4}-\d{2}-\d{2} \d{1,2}:\d{2}/.test(s)) continue;
+    const ya = m.get(f.lead_id);
+    if (!ya) { m.set(f.lead_id, s); continue; }
+    const yaFutura = ya >= ahora;
+    const esFutura = s >= ahora;
+    if (esFutura && (!yaFutura || s < ya)) m.set(f.lead_id, s);
+    else if (!esFutura && !yaFutura && s > ya) m.set(f.lead_id, s);
+  }
+  return m;
 }

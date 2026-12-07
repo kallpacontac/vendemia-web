@@ -108,3 +108,19 @@
   .tcl__columnas { grid-auto-flow: column; grid-auto-columns: 272px; overflow-x: auto; padding-bottom: 8px; scroll-snap-type: x proximity; }
   .tcl__col { scroll-snap-align: start; max-height: calc(100vh - 300px); min-height: 160px; overflow-y: auto; }
 }
+
+/* 7-dic-2026 · omnicanal y «qué hago»: la acción arriba de la tarjeta, lo que solo espera más apagado. */
+.tcl__toca--ok { background: var(--tcl-ok); color: var(--tcl-ok-t); }
+.tcl__tarjeta .tcl__toca:not(.tcl__toca--espera) { font-size: 12.5px; padding: 3px 9px; white-space: normal; overflow-wrap: anywhere; }
+.tcl__tarjeta--quieta { background: rgba(255, 255, 255, .7); box-shadow: none; }
+.tcl__tarjeta--quieta .tcl__nombre { font-weight: 600; }
+.tcl__tarjeta--quieta .tcl__ultimo { color: var(--tcl-suave); }
+.tcl__tarjeta--ok { box-shadow: inset 3px 0 0 var(--tcl-ok-b), 0 1px 2px rgba(20, 33, 26, .05); }
+.tcl__caja:has(.tcl__tarjeta--ok) { box-shadow: inset 3px 0 0 var(--tcl-ok-b); }
+.tcl__caja .tcl__tarjeta--ok { box-shadow: none; }
+.tcl__por-hacer { flex: none; padding: 1px 8px; border-radius: 999px; background: var(--tcl-aviso); color: var(--tcl-aviso-t);
+  font-size: 11.5px; font-style: normal; font-weight: 700; white-space: nowrap; }
+.tcl__canales { display: inline-flex; align-items: center; gap: 4px; color: var(--tcl-suave); flex: none; }
+.tcl__sello--etiqueta { background: #EEF2FF; color: #3730A3; }
+.tcl__sello--campana { background: var(--tcl-fondo); color: var(--tcl-suave); }
+.tcl__tel { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
