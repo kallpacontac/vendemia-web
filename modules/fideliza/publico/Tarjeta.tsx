@@ -13,6 +13,7 @@ import { celularRegistroValido, type PerfilRegistro } from '@/modules/fideliza/d
 import AvisoActivar from './AvisoActivar';
 import ExtrasTarjeta from './ExtrasTarjeta';
 import AvisoInstalar, { type EventoInstalar } from './AvisoInstalar';
+import type { Extras } from './ExtrasTarjeta';
 import { instalarGuardado, soltarInstalarGuardado } from '@/components/panel/Instalable';
 
 export interface DatosTarjeta {
@@ -156,9 +157,17 @@ export default function Tarjeta(props: {
   /** 0026: el enlace para reseñar en Google, si el dueño puso el botón en la tarjeta. */
   resena?: string | null;
   perfilRegistro?: PerfilRegistro | null;
+  /**
+   * 7-dic-2026: la vista previa de Mi club (ui/VistaTarjeta → /vista/tarjeta) pinta ESTA
+   * tarjeta con datos de ejemplo, para que nunca se quede atrás de la real. En muestra no
+   * llama al servidor, no registra el service worker, no guarda nada en el teléfono ni
+   * saca los avisos de abajo; y sigue a `inicial` cada vez que el dueño cambia algo.
+   */
+  muestra?: { extras: Extras | null };
 }) {
-  const { token } = props;
-  const [d, setD] = useState(props.inicial);
+  const { token, muestra } = props;
+  const [dLeido, setD] = useState(props.inicial);
+  const d = muestra ? props.inicial : dLeido;
   const [leido, setLeido] = useState(props.leidoEn);
   /** La pantalla de celebración: el premio cambió mientras la tarjeta estaba abierta. */
   const [fiesta, setFiesta] = useState<null | { tipo: 'ganado' | 'canjeado'; premio: string }>(null);
@@ -211,7 +220,7 @@ export default function Tarjeta(props: {
   };
 
   useEffect(() => {
-    if (!props.walletDisponible) return;
+    if (!props.walletDisponible || muestra) return;
     const comprobar = async () => {
       if (comprobandoWallet.current) return;
       comprobandoWallet.current = true;
@@ -253,6 +262,7 @@ export default function Tarjeta(props: {
    * es que se canjeó; si sube, lo acaba de ganar.
    */
   useEffect(() => {
+    if (muestra) return;
     const leer = async () => {
       if (document.visibilityState !== 'visible' || !navigator.onLine) return;
       try {
@@ -290,6 +300,12 @@ export default function Tarjeta(props: {
   }, [token]);
 
   useEffect(() => {
+    // Muestra: como un Android cualquiera, con avisos si el dueño los dejó prendidos.
+    if (muestra) {
+      setPlataforma('android');
+      setPushPosible(Boolean(props.vapid));
+      return;
+    }
     const ua = navigator.userAgent;
     setPlataforma(/iPhone|iPad|iPod/i.test(ua) ? 'ios' : /Android/i.test(ua) ? 'android' : 'otra');
     setPushPosible(Boolean(props.vapid) && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window);
@@ -333,7 +349,7 @@ export default function Tarjeta(props: {
   }, [token, props.vapid, props.inicial.brand.slug]);
 
   useEffect(() => {
-    if (!pushPosible) return;
+    if (!pushPosible || muestra) return;
     let vivo = true;
     navigator.serviceWorker
       .getRegistration('/m/')
@@ -667,7 +683,7 @@ export default function Tarjeta(props: {
       )}
 
       {/* 0028 y 0033: «Regálale a un amigo» y «Guardar con Google». */}
-      <ExtrasTarjeta token={token} negocio={d.brand.display_name} activa={d.member.status === 'active'} logo={d.brand.logo_url} marca={marca} quien={d.member.alias?.trim().split(' ')[0] || 'Un cliente'} alListo={setRegalar} />
+      <ExtrasTarjeta muestra={muestra?.extras} token={token} negocio={d.brand.display_name} activa={d.member.status === 'active'} logo={d.brand.logo_url} marca={marca} quien={d.member.alias?.trim().split(' ')[0] || 'Un cliente'} alListo={setRegalar} />
 
       {pushPosible && d.member.status === 'active' && conAvisosEnTarjeta(d.brand.style) && (
         <section className="fz-caja fz-caja--flujo fz-avisos-caja" aria-label="Avisos">
@@ -780,7 +796,7 @@ export default function Tarjeta(props: {
         </div>
       )}
 
-      {pushPosible && d.member.status === 'active' && !avisosActivos && (
+      {!muestra && pushPosible && d.member.status === 'active' && !avisosActivos && (
         <AvisoActivar
           slug={d.brand.slug}
           negocio={d.brand.display_name}
@@ -794,7 +810,7 @@ export default function Tarjeta(props: {
         />
       )}
 
-      {d.member.status === 'active' && !cederInstalar && (
+      {!muestra && d.member.status === 'active' && !cederInstalar && (
         <AvisoInstalar
           slug={d.brand.slug}
           plataforma={plataforma}

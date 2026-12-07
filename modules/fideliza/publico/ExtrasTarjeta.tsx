@@ -15,7 +15,7 @@ import { useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
 import RegalaVisita, { mensajeRegalo, regaloDe, type Amigos } from './RegalaVisita';
 
-interface Extras {
+export interface Extras {
   status: string;
   slug?: string;
   google?: boolean;
@@ -35,7 +35,9 @@ const VUELTA: Record<string, { texto: string; bien: boolean }> = {
 
 const dentroDeApp = () => typeof navigator !== 'undefined' && /Instagram|FBAN|FBAV|FB_IAB|Line\//.test(navigator.userAgent);
 
-export default function ExtrasTarjeta({ token, negocio, activa, logo, marca, quien, alListo }: {
+export default function ExtrasTarjeta({ muestra, token, negocio, activa, logo, marca, quien, alListo }: {
+  /** Vista previa de Mi club: lo que enseñar, sin pedirlo al servidor. */
+  muestra?: Extras | null;
   token: string; negocio: string; activa: boolean; logo: string | null; marca: string;
   /** Nombre de pila de quien tiene la tarjeta, como sale en su vale. */
   quien: string;
@@ -47,6 +49,7 @@ export default function ExtrasTarjeta({ token, negocio, activa, logo, marca, qui
   const [enApp, setEnApp] = useState(false);
 
   useEffect(() => {
+    if (muestra !== undefined) return setX(muestra);
     setEnApp(dentroDeApp());
     if (GOOGLE_AL_CARGAR && VUELTA[GOOGLE_AL_CARGAR]) {
       setVuelta(GOOGLE_AL_CARGAR);
@@ -72,7 +75,7 @@ export default function ExtrasTarjeta({ token, negocio, activa, logo, marca, qui
     return () => {
       vivo = false;
     };
-  }, [token]);
+  }, [token, muestra]);
 
   async function guardarConGoogle() {
     setYendo(true);

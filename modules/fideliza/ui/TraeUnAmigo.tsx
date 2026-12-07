@@ -39,7 +39,7 @@ interface Config {
   sello_amigo: boolean;
   vale_color: string;
 }
-interface Leido extends Partial<Config> {
+export interface Leido extends Partial<Config> {
   activo: boolean;
   cada: number;
   premio: string;
@@ -58,7 +58,7 @@ const PORCENTAJES = [10, 20, 50];
 const PREMIOS = ['S/ 10 de descuento', '20 % de descuento', '50 % de descuento'];
 const DIAS = [{ n: 15, label: '15 días' }, { n: 30, label: '1 mes' }, { n: 60, label: '2 meses' }];
 
-const leer = (d: Leido): Config => ({
+export const leer = (d: Leido): Config => ({
   activo: d.activo,
   cada: d.cada || 2,
   premio: d.premio ?? '',
@@ -76,7 +76,7 @@ const leer = (d: Leido): Config => ({
 const soles = (n: number) => `S/ ${Number.isInteger(n) ? n : n.toFixed(2)}`;
 
 /** Igual que loyalty_regalo_de en la base. null = nada (o falta completarlo). */
-function textoRegalo(c: Config, selloPosible: boolean): string | null {
+export function textoRegalo(c: Config, selloPosible: boolean): string | null {
   if (c.regalo_tipo === 'sello') return selloPosible ? '1 sello para empezar' : null;
   if (c.regalo_tipo === 'monto') return c.regalo_valor ? `${soles(c.regalo_valor)} de descuento` : null;
   if (c.regalo_tipo === 'porcentaje') return c.regalo_valor ? `${c.regalo_valor} % de descuento` : null;
