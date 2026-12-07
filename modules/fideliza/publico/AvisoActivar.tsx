@@ -23,11 +23,16 @@
  *
  * La memoria es por negocio, como la de AvisoInstalar.
  *
+ * 7-dic-2026: el texto engancha con SU premio (`gancho`) y con lo que es cierto: las
+ * promociones de Campañas solo les llegan a quienes tienen los avisos activados.
+ * Sale solo si ESTE teléfono no los recibe (Tarjeta mira su suscripción, no solo la base).
+ *
  * Para probarlo: `?avisos=1` olvida lo recordado y `?avisos=bloqueado` enseña esa
  * variante. Con `?app=` (AvisoInstalar) no sale, para no taparle la prueba.
  */
 import { useEffect, useRef, useState } from 'react';
 import { Bell, X } from 'lucide-react';
+import type { Gancho } from './AvisoInstalar';
 
 const DIA = 24 * 3600 * 1000;
 const DESCANSOS = [1, 3, 7, 14];
@@ -70,6 +75,7 @@ export default function AvisoActivar(props: {
   alOcupar: (ocupa: boolean) => void;
   /** El aviso de instalar está en pantalla: tiene prioridad en el navegador. */
   instalarVisible: boolean;
+  gancho: Gancho;
 }) {
   const { slug, enApp, alOcupar } = props;
   const [visible, setVisible] = useState(false);
@@ -134,8 +140,23 @@ export default function AvisoActivar(props: {
     ahoraNo();
   }
 
+  const g = props.gancho;
+  const premio = g.premio ? `tu ${g.premio}` : 'tu premio';
+  const titulo = g.tienePremio
+    ? 'Que no se te pase ningún premio'
+    : g.unoSolo
+      ? `¡Ya casi! Te avisamos cuando ganes ${premio}`
+      : `Entérate al momento cuando ganes ${premio}`;
+  const promos = `Las promociones de ${props.negocio} solo les llegan a quienes los activan.`;
+  const texto = g.faltan && !g.tienePremio ? `Te ${g.unoSolo ? 'falta' : 'faltan'} ${g.faltan}. ${promos}` : `Te avisamos de tus premios. ${promos}`;
+
   return (
-    <div className="fz-aviso-app" role="dialog" aria-live="polite" aria-label="Activar avisos">
+    <div className={`fz-aviso-app${bloqueado ? '' : ' fz-aviso-app--llama'}`} role="dialog" aria-live="polite" aria-label="Activar avisos">
+      {!bloqueado && (
+        <span className="fz-aviso-app__ico fz-aviso-app__ico--campana" aria-hidden="true">
+          <Bell size={22} />
+        </span>
+      )}
       <div className="fz-aviso-app__tx">
         {bloqueado ? (
           <>
@@ -148,8 +169,9 @@ export default function AvisoActivar(props: {
           </>
         ) : (
           <>
-            <b>Activa tus avisos</b>
-            <small>Te llegará solo a ti: tus premios y promociones de {props.negocio}. Puedes darte de baja cuando quieras.</small>
+            <b>{titulo}</b>
+            <small>{texto}</small>
+            <small className="fz-aviso-app__fino">Solo a ti, en este teléfono. Te das de baja cuando quieras.</small>
           </>
         )}
       </div>
@@ -159,7 +181,7 @@ export default function AvisoActivar(props: {
         </button>
       ) : (
         <button type="button" className="fz-aviso-app__ir" disabled={props.ocupado} onClick={() => void activar()}>
-          <Bell size={15} aria-hidden="true" /> Activar
+          <Bell size={16} aria-hidden="true" /> Activar mis avisos
         </button>
       )}
       <button type="button" className="fz-aviso-app__x" onClick={ahoraNo} aria-label="Ahora no">

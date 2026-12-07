@@ -6,7 +6,7 @@ import { fotoEnCirculo } from '@/modules/fideliza/dominio/encuadre';
 import { rpc, servidor } from '@/modules/fideliza/servidor/supabase';
 
 
-export async function GET(_req: Request, { params }: { params: { token: string } }) {
+export async function GET(req: Request, { params }: { params: { token: string } }) {
   if (!/^[A-Za-z0-9_-]{30,64}$/.test(params.token)) return new Response('No encontrado', { status: 404 });
   let nombre = 'Mi tarjeta';
   let color = '#FF4900';
@@ -35,6 +35,9 @@ export async function GET(_req: Request, { params }: { params: { token: string }
       background_color: '#F9F9F6',
       theme_color: color,
       icons: [{ src: icono, sizes: '512x512', type: 'image/png', purpose: 'any' }],
+      // Se nombra a sí misma: así getInstalledRelatedApps() dice si ya está instalada
+      // y el aviso de instalar no la vuelve a pedir (publico/AvisoInstalar.tsx).
+      related_applications: [{ platform: 'webapp', url: new URL(`/m/${params.token}/manifest.webmanifest`, req.url).href }],
     },
     { headers: { 'Content-Type': 'application/manifest+json', 'Cache-Control': 'private, no-store' } },
   );

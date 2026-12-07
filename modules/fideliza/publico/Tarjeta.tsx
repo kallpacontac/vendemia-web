@@ -179,6 +179,9 @@ export default function Tarjeta(props: {
   const [pushPosible, setPushPosible] = useState(false);
   const [quiereAvisos, setQuiereAvisos] = useState(false);
   const [permisoAvisos, setPermisoAvisos] = useState<NotificationPermission>('default');
+  // Los avisos son por teléfono: que la base cuente un equipo (quizá otro celular) no dice que
+  // ESTE reciba. null = aún no se sabe y vale lo que dice la base.
+  const [suscritoAqui, setSuscritoAqui] = useState<boolean | null>(null);
   // Mientras se ofrece activar los avisos no sale el de instalar: uno por visita.
   const [cederInstalar, setCederInstalar] = useState(false);
   // El «Instalar» de Android llega una sola vez al cargar: se guarda para el aviso y el botón.
@@ -198,6 +201,14 @@ export default function Tarjeta(props: {
   // 0017: las demás líneas (la principal es la tarjeta de arriba) y todos los premios por canjear.
   const otras = d.lines && d.lines.length > 1 ? d.lines.filter((l) => !l.main) : [];
   const premios = [...d.rewards, ...otras.flatMap((l) => l.rewards)];
+  // 7-dic-2026: los avisos de abajo hablan de SU premio y de cuánto le falta, no en general.
+  const faltan = umbral > 0 && d.program?.period !== 'month' ? umbral - progreso : 0;
+  const gancho = {
+    premio: d.program?.reward?.trim() || null,
+    tienePremio: premios.length > 0,
+    faltan: faltan > 0 ? `${faltan.toLocaleString('es-PE')} ${faltan === 1 ? UNIDAD[tipo].una : UNIDAD[tipo].varias}` : null,
+    unoSolo: faltan === 1,
+  };
 
   useEffect(() => {
     if (!props.walletDisponible) return;
@@ -321,6 +332,17 @@ export default function Tarjeta(props: {
     };
   }, [token, props.vapid, props.inicial.brand.slug]);
 
+  useEffect(() => {
+    if (!pushPosible) return;
+    let vivo = true;
+    navigator.serviceWorker
+      .getRegistration('/m/')
+      .then((reg) => reg?.pushManager.getSubscription())
+      .then((sub) => { if (vivo) setSuscritoAqui(Boolean(sub)); })
+      .catch(() => {});
+    return () => { vivo = false; };
+  }, [pushPosible, permisoAvisos, d.push.consent, d.push.devices]);
+
   // Recién creada y el permiso ya lo dio al tocar «Crear mi tarjeta» (/n/<slug>/unirse):
   // los avisos quedan activados solos, sin otro toque. Una vez por visita.
   const autoAvisos = useRef(false);
@@ -414,7 +436,7 @@ export default function Tarjeta(props: {
   const walletOn = props.walletDisponible && conWalletEnTarjeta(d.brand.style);
   const conWallet = plataforma !== 'ios' && walletOn && (walletVerificada || !d.wallet?.links_issued);
   // Sin el permiso del teléfono no llega nada, aunque la base diga que sí los quiere.
-  const avisosActivos = d.push.consent && d.push.devices > 0 && permisoAvisos === 'granted';
+  const avisosActivos = d.push.consent && d.push.devices > 0 && permisoAvisos === 'granted' && suscritoAqui !== false;
   const respaldoIos = plataforma === 'ios' && !enApp && !avisoVisible;
   const respaldoInstalar = plataforma !== 'ios' && !enApp && instalar !== null && !avisoVisible;
   const notaFavoritos = plataforma === 'otra' && !walletOn && !enApp;
@@ -765,7 +787,8 @@ export default function Tarjeta(props: {
           enApp={enApp}
           permiso={permisoAvisos}
           ocupado={ocupado === 'push'}
-          activar={() => activarAvisos('push-aviso-v1')}
+          activar={() => activarAvisos('push-aviso-v2')}
+          gancho={gancho}
           alOcupar={setCederInstalar}
           instalarVisible={avisoVisible}
         />
@@ -778,6 +801,7 @@ export default function Tarjeta(props: {
           enApp={enApp}
           instalar={instalar}
           conAvisos={Boolean(props.vapid)}
+          gancho={gancho}
           alCambiar={setAvisoVisible}
           alUsarInstalar={soltarInstalar}
         />

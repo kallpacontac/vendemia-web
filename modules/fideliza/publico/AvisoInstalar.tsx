@@ -13,11 +13,15 @@
  *   · iPhone sin instalar → Compartir → «Añadir a pantalla de inicio».
  *   · Android sin oferta de Chrome → a mano, desde el menú ⋮.
  *
- * Mesura como el panel: sale a los 2,5 s, «Ahora no» lo esconde 7 días y
- * tras dos «Ahora no» (la ×) no vuelve; instalada, nunca. En iPhone sí vuelve cada
- * 7 días: sin instalar no hay avisos, y sin esto AvisoActivar nunca llegaría a salir.
+ * Sale a los 2,5 s. 7-dic-2026 (Alvaro: «es importantísimo»): «Ahora no» descansa 3, 7,
+ * 14 y desde ahí 30 días, y no deja de volver mientras no esté instalada. Instalada, nunca:
+ *   · abierta desde el icono (`enApp`);
+ *   · instalada desde aquí o desde el menú del navegador (`appinstalled` → `hecho`);
+ *   · Chrome dice que ya está (getInstalledRelatedApps, el manifest se nombra a sí mismo).
  * Lo recordado sobrevive a desinstalar: si Chrome vuelve a ofrecerla es que ya no está
  * instalada, y `hecho` no cuenta. La memoria es por negocio: cada tarjeta es su propia app.
+ *
+ * El texto engancha con SU premio (`gancho`): cuánto le falta o que ya tiene uno.
  *
  * Para probarlo (scripts/fideliza-aviso-instalar.mjs):
  *   · `?app=1`                      → olvida lo recordado y lo evalúa ya.
@@ -25,7 +29,7 @@
  *   · consola: dispatchEvent(new CustomEvent('fz:aviso-instalar', { detail: 'ios' }))
  */
 import { useEffect, useState } from 'react';
-import { Download, EllipsisVertical, Share, X } from 'lucide-react';
+import { Download, EllipsisVertical, Gift, Share, X } from 'lucide-react';
 
 export type Variante = 'instalar' | 'ios' | 'android-manual';
 export interface EventoInstalar {
@@ -33,8 +37,19 @@ export interface EventoInstalar {
   userChoice?: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
-const SIETE_DIAS = 7 * 24 * 3600 * 1000;
+const DIA = 24 * 3600 * 1000;
+const SIETE_DIAS = 7 * DIA;
+const DESCANSOS = [3, 7, 14, 30];
 export const EVENTO = 'fz:aviso-instalar';
+
+/** Lo que engancha: su premio y cuánto le falta (lo calcula Tarjeta). */
+export interface Gancho {
+  premio: string | null;
+  tienePremio: boolean;
+  /** «2 sellos», «1 sello»… o null si no aplica (por mes, sin meta, ya completa). */
+  faltan: string | null;
+  unoSolo: boolean;
+}
 
 interface Memoria {
   veces: number;
@@ -57,8 +72,17 @@ function escribir(slug: string, m: Memoria) {
     /* ventana privada: solo dura esta visita */
   }
 }
-const permitido = (m: Memoria, sinTope: boolean, ofrecida: boolean) =>
-  (!m.hecho || ofrecida) && (sinTope || m.veces < 2) && Date.now() >= m.hasta;
+const permitido = (m: Memoria, ofrecida: boolean) => (!m.hecho || ofrecida) && Date.now() >= m.hasta;
+
+/** Chrome (Android y computadora) sabe si esta tarjeta ya está instalada. */
+async function yaInstalada(): Promise<boolean> {
+  const nav = navigator as unknown as { getInstalledRelatedApps?: () => Promise<unknown[]> };
+  try {
+    return ((await nav.getInstalledRelatedApps?.()) ?? []).length > 0;
+  } catch {
+    return false;
+  }
+}
 
 /** `?app=` → variante forzada, o 'evaluar' para olvidar lo recordado. */
 function leerForzado(valor: string | null): Variante | 'evaluar' | null {
@@ -77,6 +101,7 @@ export default function AvisoInstalar(props: {
   enApp: boolean;
   instalar: EventoInstalar | null;
   conAvisos: boolean;
+  gancho: Gancho;
   alCambiar: (visible: boolean) => void;
   /** El evento de Chrome sirve una sola vez: tras usarlo se suelta. */
   alUsarInstalar: () => void;
@@ -114,12 +139,33 @@ export default function AvisoInstalar(props: {
       return () => clearTimeout(reloj);
     }
     if (forzado === 'evaluar') escribir(slug, { veces: 0, hasta: 0 });
-    if (!permitido(leer(slug), plataforma === 'ios' && props.conAvisos, instalar !== null)) return;
-    const reloj = setTimeout(() => setVariante(elegir()), forzado ? 600 : 2500);
-    return () => clearTimeout(reloj);
+    if (!permitido(leer(slug), instalar !== null)) return;
+    let vivo = true;
+    const reloj = setTimeout(async () => {
+      // Si Chrome la ofrece, no está instalada; si no, se le pregunta antes de pedirla otra vez.
+      if (!instalar && (await yaInstalada())) {
+        escribir(slug, { ...leer(slug), hecho: true });
+        return;
+      }
+      if (vivo) setVariante(elegir());
+    }, forzado ? 600 : 2500);
+    return () => {
+      vivo = false;
+      clearTimeout(reloj);
+    };
     // `instalar` llega tarde (el evento de Chrome): se vuelve a evaluar entonces.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug, plataforma, enApp, instalar]);
+
+  // Instalada desde el menú del navegador (o desde aquí): no se vuelve a pedir.
+  useEffect(() => {
+    const alInstalar = () => {
+      escribir(slug, { ...leer(slug), hecho: true });
+      setVariante(null);
+    };
+    window.addEventListener('appinstalled', alInstalar);
+    return () => window.removeEventListener('appinstalled', alInstalar);
+  }, [slug]);
 
   if (!variante) return null;
 
@@ -131,7 +177,8 @@ export default function AvisoInstalar(props: {
   };
   const ahoraNo = () => {
     const m = leer(slug);
-    escribir(slug, { ...m, veces: m.veces + 1, hasta: Date.now() + SIETE_DIAS });
+    const dias = DESCANSOS[Math.min(m.veces, DESCANSOS.length - 1)];
+    escribir(slug, { ...m, veces: m.veces + 1, hasta: Date.now() + dias * DIA });
     setVariante(null);
   };
 
@@ -152,13 +199,27 @@ export default function AvisoInstalar(props: {
   // Si Chrome ofrece instalar mientras se leen los pasos, el botón vuelve a ser de un toque.
   const enPasos = pasos && !instalar;
 
+  const g = props.gancho;
+  const premio = g.premio ? `tu ${g.premio}` : 'tu premio';
+  // En iPhone, instalarla es la ÚNICA forma de recibir avisos: se dice.
+  const conAvisos = props.conAvisos ? (plataforma === 'ios' ? ` En iPhone, así te llega el aviso cuando ganes${g.tienePremio ? ' otro' : ''}.` : ` Y te avisamos cuando ganes${g.tienePremio ? ' otro' : ''}.`) : '';
+  const titulo = g.tienePremio
+    ? '¡Tienes un premio! Tenlo a un toque'
+    : g.faltan
+      ? `${g.unoSolo ? '¡Solo te falta' : 'Te faltan'} ${g.faltan} para ${premio}${g.unoSolo ? '!' : ''}`
+      : 'Ten tu tarjeta a un toque';
+  const texto = g.tienePremio
+    ? `Ábrela desde tu pantalla, como una app, y muéstrala al llegar.${conAvisos}`
+    : g.faltan
+      ? `Instala tu tarjeta y ábrela con un toque, sin buscar el enlace.${conAvisos}`
+      : `Tenla en tu pantalla de inicio, como una app.${conAvisos}`;
+
   return (
-    <div className="fz-aviso-app" role="dialog" aria-live="polite" aria-label="Instalar tu tarjeta">
+    <div className="fz-aviso-app fz-aviso-app--llama" role="dialog" aria-live="polite" aria-label="Instalar tu tarjeta">
+      <span className="fz-aviso-app__ico" aria-hidden="true">{g.tienePremio || g.faltan ? <Gift size={22} /> : <Download size={22} />}</span>
       <div className="fz-aviso-app__tx">
-        <b>Instala tu tarjeta</b>
-        {!enPasos && (
-          <small>Tenla en tu pantalla de inicio, como una app{props.conAvisos ? ', con avisos de tus premios' : ''}.</small>
-        )}
+        <b>{enPasos ? 'Instala tu tarjeta en 2 pasos' : titulo}</b>
+        {!enPasos && <small>{texto}</small>}
         {enPasos && plataforma === 'ios' && (
           <small>
             1. Toca <Share size={13} aria-label="Compartir" /> <b>Compartir</b>, abajo.
@@ -180,7 +241,7 @@ export default function AvisoInstalar(props: {
         </button>
       ) : (
         <button type="button" className="fz-aviso-app__ir" onClick={() => void principal()}>
-          <Download size={15} aria-hidden="true" /> Instalar
+          <Download size={16} aria-hidden="true" /> Instalar gratis
         </button>
       )}
       <button type="button" className="fz-aviso-app__x" onClick={ahoraNo} aria-label="Ahora no">
