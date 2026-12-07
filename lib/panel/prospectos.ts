@@ -44,17 +44,18 @@
  * El correo solo lo ven el dueño y el administrador: al empleado le sale el tablero de WhatsApp.
  *
  * LO DE HIGHLEVEL Y KOMMO (datos 0044, 7-dic: «dale con todas»):
- *   · Próximo paso (Kommo): qué toca y cuándo; vencido sale en rojo. Sin paso en Respondió o
- *     Interesado, la tarjeta lo avisa: ahí es donde se enfría la venta.
+ *   · Próximo paso (Kommo): qué toca y cuándo; vencido sale en rojo.
  *   · Responsable y notas internas, del contacto.
  *   · Avisos solos (las «smart tags» de HighLevel): Nuevo (llegó hace 3 días o menos), Estancado
  *     (14 días sin un mensaje en ningún canal) y En riesgo (30). Solo donde hay venta en curso.
+ *     El tablero no los pinta como chips sueltos: «En riesgo» vuelve roja la línea de lo que toca.
+ *   · «Hecho» en un chat de WhatsApp: lo último del cliente deja de pedir respuesta.
  *   · Nuevos por revisar (Kommo, «Incoming leads»): quien solo escribió por correo y nadie ha
  *     tocado todavía (ni respondido, ni etiquetado, ni «Agregar»).
  */
 import { supabase } from '@/lib/supabase/client';
 import { demoActivo } from './demo';
-import { contactosDeTodos, equipoBandeja, type EnCrm, type Paso } from './bandeja';
+import { contactosDeTodos, equipoBandeja, sigueHecho, type EnCrm, type Paso } from './bandeja';
 import type { LeadIntent, LeadStatus } from '@/lib/supabase/types';
 
 export type Etapa = 'te_toca' | 'contactado' | 'respondio' | 'interesado' | 'demo' | 'cliente' | 'bot' | 'no_interesa';
@@ -84,9 +85,8 @@ const CON_SEGUIMIENTO: Etapa[] = ['respondio', 'interesado'];
 export const DIAS_NUEVO = 3;
 export const DIAS_ESTANCADO = 14;
 export const DIAS_EN_RIESGO = 30;
-/** Donde hay una venta en curso: ahí importa que no se enfríe ni que falte el próximo paso. */
+/** Donde hay una venta en curso: ahí importa que no se enfríe. */
 export const EN_CURSO: Etapa[] = ['te_toca', 'respondio', 'interesado', 'demo'];
-export const PIDE_PASO: Etapa[] = ['respondio', 'interesado'];
 
 export type ReglaCrm = 'auto' | 'hibrido' | 'manual';
 
@@ -305,7 +305,9 @@ export async function getProspectos(companyId: string): Promise<TableroCrm> {
     .filter((l) => (l.ultimo?.length ?? 0) > 0)
     .map((l) => {
       const ultimo = l.ultimo?.[0];
-      const delCliente = ultimo?.role === 'user';
+      // «Hecho» en su chat (datos 0043): lo último del cliente ya no pide respuesta, hasta que escriba otra vez.
+      const hechoWa = sigueHecho(aManoContacto.get(`lead:${l.id}`)?.hechoAt, ultimo?.created_ts ? new Date(ultimo.created_ts) : null);
+      const delCliente = ultimo?.role === 'user' && !hechoWa;
       const hc = correoDeLead.get(l.id);
       const etapaWa = etapaDe({
         status: l.status,
@@ -322,7 +324,7 @@ export async function getProspectos(companyId: string): Promise<TableroCrm> {
       const vale = puesta !== undefined && sePuedePoner(aMano.regla, puesta);
       const etapa = vale ? puesta : etapaAuto;
       const { nombre, etiqueta } = separarEtiqueta(nombreDe(l.name, l.notas_salon, l.phone));
-      let ultimoDeQuien: Prospecto['ultimoDeQuien'] = ultimo ? (delCliente ? 'cliente' : 'nosotros') : '';
+      let ultimoDeQuien: Prospecto['ultimoDeQuien'] = ultimo ? (ultimo.role === 'user' ? 'cliente' : 'nosotros') : '';
       let ultimoAt = ultimo?.created_ts ? new Date(ultimo.created_ts) : null;
       let ultimoMensaje = ultimo?.content?.trim() || (ultimo?.media_type ? '[adjunto]' : '');
       // Lo último, sea del canal que sea.

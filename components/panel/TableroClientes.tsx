@@ -34,25 +34,22 @@
  * La cabecera de cada columna dice cuántos piden algo. Las tarjetas de correo salen aquí también
  * (lib/panel/prospectos.ts) y abren el correo; las etiquetas son las del contacto.
  *
- * LO DE HIGHLEVEL Y KOMMO (datos 0044, «dale con todas»). Dos botones más arriba: «Tareas para hoy»
- * (próximos pasos vencidos o de hoy, como el «Vencidas / Hoy» de Kommo) y «Nuevos por revisar»
- * (quien escribió por correo y nadie ha revisado). En la tarjeta: el paso con su fecha (rojo si
- * venció), quién lo atiende, cuántas notas, y los avisos solos: Nuevo, Sin próximo paso,
- * Estancado (14 días) y En riesgo (30), como las «smart tags» de HighLevel.
+ * LO DE HIGHLEVEL Y KOMMO (datos 0044). Arriba, cuatro botones: Por contestar · Para hoy (pasos
+ * vencidos o de hoy, como el «Vencidas / Hoy» de Kommo, y a quién escribirle otra vez) · Agendados ·
+ * Nuevos por revisar (solo si hay). En la tarjeta, UNA línea de lo que toca (el paso con su fecha,
+ * rojo si venció; «Escríbele otra vez · 15 días», roja pasados 30, como el «en riesgo» de
+ * HighLevel), «Nuevo» junto al nombre, y abajo quién lo atiende y cuántas notas.
+ * 7-dic: «no abrumar»: nada de chips de aviso sueltos; lo que pide algo se dice como acción.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { CalendarCheck, ChevronDown, GripVertical, Hand, Inbox, ListTodo, Mail, MessageCircle, NotebookPen, PauseCircle, RotateCw, Search, Tag, UserRound } from 'lucide-react';
+import { CalendarCheck, ChevronDown, GripVertical, Hand, Inbox, ListTodo, Mail, MessageCircle, NotebookPen, PauseCircle, Search, Tag, UserRound } from 'lucide-react';
 import { useCargar } from '@/components/panel/useCargar';
 import { useAvisar } from '@/components/panel/Avisos';
 import { cuando, diaMes, hora12, isoLocal, telefono } from '@/lib/panel/format';
 import { cuandoPaso } from '@/lib/panel/bandeja';
 import {
-  DIAS_EN_RIESGO,
-  DIAS_ESTANCADO,
   ETAPAS,
-  HORAS_SEGUIMIENTO,
-  PIDE_PASO,
   enlaceDe,
   esMovible,
   getProspectos,
@@ -68,20 +65,23 @@ import './crm-arrastre.css';
 const TITULO = new Map(ETAPAS.map((e) => [e.id, e.titulo]));
 
 /** Los botones de arriba: cada uno deja en el tablero solo lo que pide esa acción. */
-type Foco = 'todo' | 'contestar' | 'tareas' | 'seguimiento' | 'agendados' | 'revisar';
+/**
+ * Cuatro, no más (7-dic: «no abrumar»): contestar, lo de hoy (pasos vencidos o de hoy, y a quién
+ * escribirle otra vez: las dos cosas son «tienes que escribirle tú»), lo agendado y, solo si hay,
+ * los nuevos por revisar.
+ */
+type Foco = 'todo' | 'contestar' | 'tareas' | 'agendados' | 'revisar';
 /** El paso vence hoy o ya venció. */
 const pasoParaHoy = (p: Prospecto) => !!p.paso && cuandoPaso(p.paso.vence).tono !== 'futuro';
 const EN_FOCO: Record<Exclude<Foco, 'todo'>, (p: Prospecto) => boolean> = {
   contestar: (p) => p.etapa === 'te_toca' || p.correoEspera,
-  tareas: pasoParaHoy,
-  seguimiento: (p) => p.seguimiento,
+  tareas: (p) => pasoParaHoy(p) || (p.seguimiento && !p.paso),
   agendados: (p) => p.etapa === 'demo',
   revisar: (p) => p.porRevisar,
 };
 const VACIO: Record<Exclude<Foco, 'todo'>, string> = {
   contestar: 'Todo contestado. 👌',
-  tareas: 'No hay pasos vencidos ni para hoy. 👌',
-  seguimiento: 'No hay nadie a quien escribirle otra vez.',
+  tareas: 'Nada pendiente para hoy. 👌',
   agendados: 'No hay nada agendado.',
   revisar: 'No hay contactos nuevos por revisar.',
 };
@@ -146,7 +146,6 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
       contestar: lista.filter(EN_FOCO.contestar).length,
       tareas: lista.filter(EN_FOCO.tareas).length,
       vencidas: lista.filter((p) => p.paso && cuandoPaso(p.paso.vence).tono === 'vencido').length,
-      seguimiento: lista.filter(EN_FOCO.seguimiento).length,
       agendados: lista.filter(EN_FOCO.agendados).length,
       revisar: lista.filter(EN_FOCO.revisar).length,
     }),
@@ -274,7 +273,7 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
             tono="urge"
             icono={<MessageCircle size={18} />}
             numero={cuenta.contestar}
-            titulo="Contéstales"
+            titulo="Por contestar"
             detalle={cuenta.contestar ? 'Te escribieron y esperan tu respuesta' : 'Nadie espera respuesta'}
             alTocar={() => setFoco((f) => (f === 'contestar' ? 'todo' : 'contestar'))}
           />
@@ -283,18 +282,9 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
             tono={cuenta.vencidas ? 'urge' : 'aviso'}
             icono={<ListTodo size={18} />}
             numero={cuenta.tareas}
-            titulo="Tareas para hoy"
-            detalle={cuenta.vencidas ? `${cuenta.vencidas} vencida${cuenta.vencidas === 1 ? '' : 's'} · próximos pasos de hoy` : 'Próximos pasos de hoy y vencidos'}
+            titulo="Para hoy"
+            detalle={cuenta.vencidas ? `${cuenta.vencidas} vencida${cuenta.vencidas === 1 ? '' : 's'}: empieza por ahí` : 'Tus próximos pasos de hoy y a quién escribirle otra vez'}
             alTocar={() => setFoco((f) => (f === 'tareas' ? 'todo' : 'tareas'))}
-          />
-          <BotonFoco
-            activo={foco === 'seguimiento'}
-            tono="aviso"
-            icono={<RotateCw size={18} />}
-            numero={cuenta.seguimiento}
-            titulo="Escríbeles otra vez"
-            detalle={`Hablaron, y hace más de ${HORAS_SEGUIMIENTO / 24} días no contestan`}
-            alTocar={() => setFoco((f) => (f === 'seguimiento' ? 'todo' : 'seguimiento'))}
           />
           <BotonFoco
             activo={foco === 'agendados'}
@@ -312,7 +302,7 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
               icono={<Inbox size={18} />}
               numero={cuenta.revisar}
               titulo="Nuevos por revisar"
-              detalle="Te escribieron por correo por primera vez: agrégalos, únelos o descártalos"
+              detalle="Primera vez que te escriben por correo"
               alTocar={() => setFoco((f) => (f === 'revisar' ? 'todo' : 'revisar'))}
             />
           )}
@@ -497,7 +487,11 @@ function queToca(p: Prospecto): QueToca | null {
   if (cita?.pasada && !paso) return { texto: `La cita ya fue (${cita.texto}): haz el seguimiento`, tono: 'aviso' };
   if (cita?.hoy && !cita.pasada) return { texto: `Cita ${cita.texto} · prepárate`, tono: 'urge' };
   if (paso?.c.tono === 'hoy') return { texto: `${paso.texto} · hoy`, tono: 'aviso', esPaso: true };
-  if (p.seguimiento && !paso) return { texto: `Escríbele otra vez · sin respuesta desde ${cuando(p.ultimoAt)}`, tono: 'aviso' };
+  if (p.seguimiento && !paso) {
+    const d = dias(p.ultimoAt);
+    // Lo de HighLevel (estancado 14 d, en riesgo 30 d), dicho como lo que hay que hacer.
+    return { texto: `Escríbele otra vez · ${d >= 2 ? `${d} días` : 'hace 2 días'} sin respuesta`, tono: p.quieto === 'riesgo' ? 'urge' : 'aviso' };
+  }
   if (cita && !cita.pasada) return { texto: `Cita ${cita.texto}`, tono: 'ok' };
   if (paso) return { texto: `${paso.texto} · ${paso.c.texto}`, tono: 'ok', esPaso: true };
   if ((p.etapa === 'respondio' || p.etapa === 'interesado') && p.ultimoDeQuien === 'nosotros') {
@@ -506,8 +500,6 @@ function queToca(p: Prospecto): QueToca | null {
   return null;
 }
 
-/** En Respondió o Interesado sin nada que hacer anotado: ahí se enfría la venta (Kommo, «sin tareas»). */
-const sinPaso = (p: Prospecto) => !p.paso && PIDE_PASO.includes(p.etapa);
 const dias = (d: Date | null) => (d ? Math.floor((Date.now() - d.getTime()) / 86400_000) : 0);
 
 /** Para ordenar dentro de la columna: lo que pide algo arriba, y lo urgente primero. */
@@ -533,6 +525,7 @@ function Tarjeta({ p, sinClic }: { p: Prospecto; sinClic?: React.MutableRefObjec
       {toca && toca.tono !== 'espera' && <span className={`tcl__toca tcl__toca--${toca.tono}`}>→ {toca.texto}</span>}
       <span className="tcl__fila">
         <b className="tcl__nombre" title={p.nombre}>{nombreEsTelefono ? telefono(p.telefono) : p.nombre}</b>
+        {(p.porRevisar || p.nuevo) && <span className="tcl__nuevo" title={p.porRevisar ? 'Primera vez que te escribe: ábrelo y dinos si es un cliente' : 'Llegó hace pocos días'}>Nuevo</span>}
         <span className="tcl__cuando">{cuando(p.ultimoAt)}</span>
       </span>
       {toca?.tono === 'espera' && <span className="tcl__toca tcl__toca--espera">{toca.texto}</span>}
@@ -541,21 +534,13 @@ function Tarjeta({ p, sinClic }: { p: Prospecto; sinClic?: React.MutableRefObjec
           {p.ultimoDeQuien === 'nosotros' ? 'Tú: ' : ''}{p.ultimoMensaje}
         </span>
       )}
-      {(p.porRevisar || p.nuevo || p.quieto || sinPaso(p)) && (
-        <span className="tcl__avisos">
-          {p.porRevisar ? <span className="tcl__aviso tcl__aviso--nuevo">Nuevo · por revisar</span>
-            : p.nuevo && <span className="tcl__aviso tcl__aviso--nuevo">Nuevo</span>}
-          {p.quieto === 'riesgo' && <span className="tcl__aviso tcl__aviso--riesgo" title={`${DIAS_EN_RIESGO} días o más sin un mensaje`}>En riesgo · {dias(p.ultimoAt)} días quieto</span>}
-          {p.quieto === 'estancado' && <span className="tcl__aviso tcl__aviso--quieto" title={`${DIAS_ESTANCADO} días o más sin un mensaje`}>Estancado · {dias(p.ultimoAt)} días</span>}
-          {sinPaso(p) && <span className="tcl__aviso tcl__aviso--sin-paso" title="Ponle qué toca y cuándo, desde su conversación">Sin próximo paso</span>}
-        </span>
-      )}
       <span className="tcl__pie">
         <span className="tcl__canales" aria-label={`Canales: ${[p.canal === 'whatsapp' && 'WhatsApp', p.correo && 'correo'].filter(Boolean).join(' y ')}`}>
           {p.canal === 'whatsapp' && <MessageCircle size={13} aria-hidden />}
           {p.correo && <Mail size={13} aria-hidden />}
         </span>
-        {p.etiquetas.map((e) => <span key={e} className="tcl__sello tcl__sello--etiqueta" title={e}><Tag size={12} /> {e}</span>)}
+        {p.etiquetas.slice(0, 2).map((e) => <span key={e} className="tcl__sello tcl__sello--etiqueta" title={e}><Tag size={12} /> {e}</span>)}
+        {p.etiquetas.length > 2 && <span className="tcl__sello tcl__sello--etiqueta" title={p.etiquetas.slice(2).join(', ')}>+{p.etiquetas.length - 2}</span>}
         {p.etiqueta && !p.etiquetas.some((e) => e.toLowerCase() === p.etiqueta.toLowerCase()) && (
           <span className="tcl__sello tcl__sello--campana" title={`Campaña: ${p.etiqueta}`}>{p.etiqueta}</span>
         )}

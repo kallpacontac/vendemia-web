@@ -125,18 +125,22 @@
 .tcl__sello--campana { background: var(--tcl-fondo); color: var(--tcl-suave); }
 .tcl__tel { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
-/* ── Lo de HighLevel y Kommo (datos 0044) ─────────────────────────────── */
+/* ── Lo de HighLevel y Kommo (datos 0044) · 7-dic: «no abrumar» ──────── */
 @media (min-width: 640px) {
   .tcl__hacer { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
 }
+/* En el celular, los botones en una fila que se desliza: el tablero empieza enseguida. */
+@media (max-width: 639px) {
+  .tcl__hacer { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scroll-snap-type: x proximity; scrollbar-width: none; }
+  .tcl__hacer::-webkit-scrollbar { display: none; }
+  .tcl__foco { flex: 0 0 auto; min-height: 48px; padding: 6px 12px 6px 8px; gap: 8px; scroll-snap-align: start; }
+  .tcl__foco-icono { width: 32px; height: 32px; border-radius: 9px; }
+  .tcl__foco-texto b { font-size: 14px; white-space: nowrap; }
+  .tcl__foco-texto small { display: none; }
+}
 .tcl__foco--nuevo .tcl__foco-icono { background: #E0EAFF; color: #1D4ED8; }
-.tcl__foco--nuevo.tcl__foco--activo { border-color: #1D4ED8; }
-.tcl__avisos { display: flex; flex-wrap: wrap; gap: 4px; }
-.tcl__aviso { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; line-height: 1.6; }
-.tcl__aviso--nuevo { background: #E0EAFF; color: #1D4ED8; }
-.tcl__aviso--quieto { background: #EEEEEA; color: #57574F; }
-.tcl__aviso--riesgo { background: #FEECEB; color: #B42318; }
-.tcl__aviso--sin-paso { background: #FFF4E5; color: #9A4A00; }
+.tcl__foco--nuevo.tcl__foco--activo { border-color: #1D4ED8; background: #EEF4FF; }
+.tcl__nuevo { flex: none; padding: 0 7px; border-radius: 999px; background: #E0EAFF; color: #1D4ED8; font-size: 10.5px; font-weight: 800; line-height: 1.7; }
 .tcl__sello--paso-futuro { background: #ECFDF3; color: #05603A; }
 .tcl__sello--paso-hoy { background: #FFF4E5; color: #9A4A00; }
 .tcl__sello--paso-vencido { background: #FEECEB; color: #B42318; }

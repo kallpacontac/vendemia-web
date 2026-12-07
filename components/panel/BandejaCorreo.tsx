@@ -79,7 +79,8 @@ export const porResponder = (h: Hilo) => tipoDe(h) === 'persona' && h.espera && 
 export const porRevisar = (h: Hilo) => tipoDe(h) === 'persona' && h.revisado === false && !h.lead_id;
 export type HiloCorreo = Hilo;
 
-type Estado3 = 'nuevos' | 'responder' | 'abiertos' | 'hechos';
+/** Pendientes = no marcado «Hecho» (lo que espera respuesta, arriba). Las mismas palabras que WhatsApp. */
+type Estado3 = 'nuevos' | 'abiertos' | 'hechos';
 const PESTANAS: { id: TipoCorreo; titulo: string }[] = [
   { id: 'persona', titulo: 'Personas' },
   { id: 'promocion', titulo: 'Promociones' },
@@ -279,7 +280,6 @@ export default function BandejaCorreo({
       persona: hilos.filter(porResponder).length,
       promocion: hilos.filter((h) => tipoDe(h) === 'promocion').length,
       aviso: hilos.filter((h) => tipoDe(h) === 'aviso').length,
-      responder: deGente.filter(porResponder).length,
       abiertos: deGente.filter((h) => !h.hecho).length,
       hechos: deGente.filter((h) => h.hecho).length,
     };
@@ -292,7 +292,7 @@ export default function BandejaCorreo({
 
   const visibles = hilos
     .filter((h) => tipoDe(h) === pestana)
-    .filter((h) => pestana !== 'persona' || (estado3 === 'nuevos' ? porRevisar(h) : estado3 === 'responder' ? porResponder(h) : estado3 === 'hechos' ? h.hecho : !h.hecho))
+    .filter((h) => pestana !== 'persona' || (estado3 === 'nuevos' ? porRevisar(h) : estado3 === 'hechos' ? h.hecho : !h.hecho))
     .filter((h) => pestana !== 'persona' || !conEtiqueta || (h.etiquetas ?? []).includes(conEtiqueta))
     .filter((h) => !q || h.nombre.toLowerCase().includes(q) || h.contacto.includes(q) || h.asunto.toLowerCase().includes(q)
       || (h.etiquetas ?? []).some((e) => e.toLowerCase().includes(q)))
@@ -396,7 +396,7 @@ export default function BandejaCorreo({
                 <div className="filters bco__estados">
                   {([
                     ...(cuenta.nuevos || estado3 === 'nuevos' ? ([['nuevos', 'Nuevos', cuenta.nuevos]] as const) : []),
-                    ['responder', 'Por responder', cuenta.responder], ['abiertos', 'Abiertos', cuenta.abiertos], ['hechos', 'Hechos', cuenta.hechos],
+                    ['abiertos', 'Pendientes', cuenta.abiertos], ['hechos', 'Hechos', cuenta.hechos],
                   ] as const).map(([id, txt, n]) => (
                     <button key={id} type="button" className={`fpill ${estado3 === id ? 'active' : ''}`} onClick={() => setEstado3(id)}>
                       {txt} <span className="fpill__n">{n}</span>
@@ -435,9 +435,8 @@ export default function BandejaCorreo({
                 : q || conEtiqueta ? 'Sin resultados.'
                 : pestana !== 'persona' ? 'Nada por aquí.'
                 : estado3 === 'nuevos' ? 'No hay contactos nuevos por revisar.'
-                : estado3 === 'responder' ? 'Nadie espera respuesta. 👌'
                 : estado3 === 'hechos' ? 'Todavía no marcaste nada como hecho.'
-                : 'No hay conversaciones abiertas.'}
+                : 'Nada pendiente. 👌'}
             </p>
           )}
           {conectado &&
@@ -459,7 +458,7 @@ export default function BandejaCorreo({
                   {h.asunto && <div className="bco__asunto">{h.asunto}</div>}
                   <div className="prev">{h.resumen}</div>
                   {porResponder(h) && <div className="bco__espera">● Espera tu respuesta</div>}
-                  {porRevisar(h) && <span className="bco__nuevo">Nuevo · por revisar</span>}
+                  {porRevisar(h) && <span className="bco__nuevo" title="Primera vez que te escribe">Nuevo</span>}
                   {tipoDe(h) === 'persona' && h.paso && h.paso_vence && (
                     <span className={`bco__paso bco__paso--${cuandoPaso(h.paso_vence).tono}`}>→ {h.paso} · {cuandoPaso(h.paso_vence).texto}</span>
                   )}
@@ -503,6 +502,12 @@ export default function BandejaCorreo({
                     <User size={14} /> <span>Es una persona</span>
                   </button>
                 )}
+                {hilo && tipoDe(hilo) === 'persona' && (
+                  <button type="button" className="btn btn-ghost btn-sm bco__mini" onClick={() => void cambiarTipo(hilo, 'promocion')}
+                    title="Es una promoción: lo de este remitente irá a Promociones" aria-label="Es promoción">
+                    <Megaphone size={14} /> <span>Es promoción</span>
+                  </button>
+                )}
                 {hilo && tipoDe(hilo) === 'persona' && (hilo.hecho ? (
                   <button type="button" className="btn btn-ghost btn-sm" onClick={() => void hecho(hilo, false)} title="Volver a ponerlo en Abiertos">
                     <RotateCcw size={14} /> <span>Reabrir</span>
@@ -523,7 +528,7 @@ export default function BandejaCorreo({
                 alDescartar={() => void cambiarTipo(hilo, 'aviso')}
               />
             )}
-            {hilo && tipoDe(hilo) === 'persona' && (
+            {hilo && tipoDe(hilo) === 'persona' && hilo.clave && (
               <div className="bco__etq-barra">
                 {hilo.clave ? (
                   <BarraContacto
@@ -536,16 +541,8 @@ export default function BandejaCorreo({
                       if (c.etiquetas) tocarHilo(hilo.contacto, { etiquetas: c.etiquetas, revisado: true });
                       if (c.paso !== undefined) tocarHilo(hilo.contacto, { paso: c.paso?.texto ?? null, paso_vence: c.paso?.vence ?? null, revisado: true });
                     }}
-                  >
-                    <button type="button" className="bco__a-promo" onClick={() => void cambiarTipo(hilo, 'promocion')} title="Lo de este remitente irá a Promociones, desde ya y lo que venga">
-                      <Megaphone size={13} /> Es promoción
-                    </button>
-                  </BarraContacto>
-                ) : (
-                  <button type="button" className="bco__a-promo" onClick={() => void cambiarTipo(hilo, 'promocion')} title="Lo de este remitente irá a Promociones, desde ya y lo que venga">
-                    <Megaphone size={13} /> Es promoción
-                  </button>
-                )}
+                  />
+                ) : null}
               </div>
             )}
             <div className="msgs">
@@ -639,17 +636,17 @@ function NuevoPorRevisar({
     .slice(0, 8);
   return (
     <div className="bco__nuevo-caja" role="region" aria-label="Contacto nuevo">
-      <p><b>Contacto nuevo.</b> Es la primera vez que te escribe {hilo.nombre !== hilo.contacto ? hilo.nombre : 'esta persona'}. ¿Qué hacemos?</p>
+      <p><b>Primera vez que te escribe.</b> ¿Es un cliente?</p>
       <div className="bco__nuevo-botones">
         <button type="button" className="btn btn-primary btn-sm" onClick={alAgregar} title="Queda en tus clientes, en el CRM">
-          <UserPlus size={14} /> Agregar como cliente
+          <UserPlus size={14} /> Sí, agregar
         </button>
         <button type="button" className="btn btn-ghost btn-sm" aria-expanded={buscando} onClick={() => setBuscando((v) => !v)}
           title="Ya te escribe por WhatsApp: une su correo a ese contacto">
-          <Link2 size={14} /> Es el mismo que…
+          <Link2 size={14} /> Ya me escribe por WhatsApp
         </button>
         <button type="button" className="btn btn-ghost btn-sm" onClick={alDescartar} title="No es un cliente: va a Avisos, con lo que mande después">
-          <Trash2 size={14} /> Descartar
+          <Trash2 size={14} /> No, descartar
         </button>
       </div>
       {buscando && (

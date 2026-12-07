@@ -30,7 +30,7 @@
  */
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { AlertTriangle, Check, ChevronLeft, Mail, MessageCircle, MessageSquarePlus, Pencil, Search, Send, Sparkles } from 'lucide-react';
+import { AlertTriangle, Check, CheckCheck, ChevronLeft, Mail, MessageCircle, MessageSquarePlus, Pencil, Search, Send, Sparkles } from 'lucide-react';
 import { useSesion } from '@/components/panel/Sesion';
 import { useAvisar, useComando } from '@/components/panel/Avisos';
 import { supabase } from '@/lib/supabase/client';
@@ -38,7 +38,7 @@ import { useCargar } from '@/components/panel/useCargar';
 import { NuevoMensaje } from '@/components/panel/NuevoMensaje';
 import BandejaCorreo, { porResponder, porRevisar, usePendientesCorreo, type ContactoWa, type HiloCorreo } from '@/components/panel/BandejaCorreo';
 import BarraContacto from '@/components/panel/BarraContacto';
-import { claveLead } from '@/lib/panel/bandeja';
+import { claveLead, contactosDeTodos, marcarContacto, sigueHecho } from '@/lib/panel/bandeja';
 import { EditarLead } from '@/components/panel/EditarLead';
 import { Burbuja } from '@/components/panel/Burbuja';
 import { BotonAdjunto, ChipAdjunto, useAdjunto } from '@/components/panel/SelectorAdjunto';
@@ -294,13 +294,28 @@ function Mensajes() {
     if (filtroUrl === 'atender' || filtroUrl === 'por_aprobar') setFiltro(filtroUrl);
   }, [filtroUrl]);
 
-  /** Por qué hay que contestarle a cada chat (lib/panel/atender): el filtro «Por atender» y su etiqueta. */
+  /**
+   * «Hecho» en WhatsApp, como en el correo (datos 0043, 7-dic: «pendiente, hecho… no abrumar»): un chat
+   * marcado sale de Pendientes hasta que el cliente vuelva a escribir. Se guarda por contacto.
+   */
+  const { datos: delContactos } = useCargar(
+    async () => (companyId ? contactosDeTodos(companyId).catch(() => null) : null),
+    [companyId],
+  );
+  /** Lo marcado aquí: manda sobre lo leído (undefined = lo de la base). */
+  const [hechoAqui, setHechoAqui] = useState<Record<string, string | null>>({});
+  const hechoDe = (leadId: string) =>
+    leadId in hechoAqui ? hechoAqui[leadId] : delContactos?.get(claveLead(leadId))?.hechoAt ?? null;
+
+  /** Por qué hay que contestarle a cada chat (lib/panel/atender): el filtro «Pendientes» y su etiqueta. */
   const motivoDe = useMemo(() => {
     const esc = escalacionesPorLead(datos?.escalaciones, resueltas);
     const pasados = contactosPorLead(datos?.escalaciones, resueltas);
     const ahora = Date.now();
     const m = new Map<string, string>();
     for (const l of leads) {
+      const marcado = l.id in hechoAqui ? hechoAqui[l.id] : delContactos?.get(claveLead(l.id))?.hechoAt;
+      if (sigueHecho(marcado, l.ultimoAt)) continue;
       const c = pasados.get(l.id)?.[0];
       const r = c
         ? motivoContacto(c, telefono)
@@ -308,7 +323,7 @@ function Mensajes() {
       if (r) m.set(l.id, r);
     }
     return m;
-  }, [leads, datos, resueltas, botPendiente]);
+  }, [leads, datos, resueltas, botPendiente, delContactos, hechoAqui]);
 
   // Primera conversación: la de la URL si vino de Leads, si no la más reciente.
   useEffect(() => {
@@ -601,6 +616,28 @@ function Mensajes() {
     }
   }
 
+  /** «Hecho» en un chat de WhatsApp: sale de Pendientes y se abre el siguiente pendiente. */
+  async function marcarHechoWa(l: Conversacion) {
+    if (!companyId) return;
+    setHechoAqui((h) => ({ ...h, [l.id]: new Date().toISOString() }));
+    const error = await marcarContacto(companyId, claveLead(l.id), { hecho: true });
+    if (error) {
+      setHechoAqui((h) => {
+        const n = { ...h };
+        delete n[l.id];
+        return n;
+      });
+      avisar(error, 'error');
+      return;
+    }
+    void cerrarPorContestar(l.id);
+    avisar(`${nombreEnLista(l) || telefono(l.phone)}: hecho. Vuelve a Pendientes si te escribe otra vez.`, 'ok');
+    const siguiente = filas.find((f) => (f.k === 'wa' ? f.l.id !== l.id && motivoDe.has(f.l.id) : porResponder(f.h)));
+    if (!siguiente) setEnChat(false);
+    else if (siguiente.k === 'wa') setActivoId(siguiente.l.id);
+    else setCorreoSel(siguiente.h.contacto);
+  }
+
   async function cerrarPorContestar(leadId: string) {
     const abiertas = (datos?.escalaciones ?? []).filter(
       (e) => e.lead_id === leadId && e.kind === 'por_contestar' && e.status === 'pending' && !resueltas.has(e.id),
@@ -650,7 +687,12 @@ function Mensajes() {
     <div className="canal canal--tres" role="group" aria-label="Canal">
       {(['todo', 'whatsapp', 'correo'] as const).map((c) => (
         <button key={c} type="button" aria-pressed={canal === c}
-          onClick={() => { setCanal(c); setEnChat(false); }}>
+          onClick={() => {
+            setCanal(c);
+            setEnChat(false);
+            // Listos y Manual son de WhatsApp: fuera de esa pestaña no salen.
+            if (c !== 'whatsapp' && (filtro === 'hot' || filtro === 'manual')) setFiltro('atender');
+          }}>
           {c === 'todo' ? 'Todo' : c === 'whatsapp' ? 'WhatsApp' : 'Correo'}
           {c === 'todo' && canal !== 'todo' && porAtenderTodo > 0 && <span className="canal__n">{porAtenderTodo}</span>}
           {c === 'whatsapp' && canal === 'correo' && motivoDe.size > 0 && <span className="canal__n">{motivoDe.size}</span>}
@@ -670,6 +712,8 @@ function Mensajes() {
       ].sort((a, b) => b.t - a.t)
     : lista.map((l) => ({ k: 'wa' as const, l, t: 0 }));
   const nAtender = enTodo ? porAtenderTodo : motivoDe.size;
+  /** Sin el selector (correo no disponible) o en la pestaña WhatsApp: los filtros propios de WhatsApp. */
+  const soloWa = canal === 'whatsapp' || !correo.disponible;
 
   return (
     <main className="main main--inbox">
@@ -688,12 +732,6 @@ function Mensajes() {
             <div className="t">
               <h2>Mensajes</h2>
               <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                {nAtender > 0 && (
-                  <button type="button" className="badge-pill b-hot" style={{ border: 0, cursor: 'pointer' }}
-                    title="Te escribieron y nadie les ha contestado" onClick={() => setFiltro('atender')}>
-                    {nAtender} por atender
-                  </button>
-                )}
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
@@ -717,12 +755,13 @@ function Mensajes() {
           <div className="filters">
             {(
               [
-                // El número va en su burbuja: dentro del texto, «Por atender (16)» se salía del botón.
-                ['atender', 'Por atender', nAtender],
-                ['all', 'Todos', 0],
-                ['hot', 'Listos', 0],
+                // El número va en su burbuja: dentro del texto, «Pendientes (16)» se salía del botón.
+                // Las mismas palabras que el correo: Pendientes / Hechos (7-dic: «pendiente, hecho… no abrumar»).
+                ['atender', 'Pendientes', nAtender],
                 ['new', 'Nuevos', 0],
-                ['manual', 'Manual', 0],
+                ['all', 'Todos', 0],
+                // Listos y Manual son cosas de WhatsApp: en «Todo» sobran.
+                ...(soloWa ? ([['hot', 'Listos', 0], ['manual', 'Manual', 0]] as [Filtro, string, number][]) : []),
                 // Solo aparece si hay algo que aprobar (o si se llegó con el filtro puesto).
                 ...(porAprobar || filtro === 'por_aprobar'
                   ? ([['por_aprobar', 'Por aprobar', porAprobar]] as [Filtro, string, number][])
@@ -750,7 +789,7 @@ function Mensajes() {
                   : filtro === 'por_aprobar'
                     ? 'No hay mensajes de Mia por aprobar.'
                     : filtro === 'atender'
-                      ? 'Nadie espera respuesta: todos los chats están contestados.'
+                      ? 'Nada pendiente. 👌 Todo está contestado o marcado como hecho.'
                       : 'Sin resultados.'}
               </p>
             )}
@@ -777,7 +816,7 @@ function Mensajes() {
                       {porResponder(h) && (
                         <div className="por-atender" style={{ marginTop: 5, fontSize: 12, fontWeight: 600, color: '#D8430B' }}>● Espera tu respuesta</div>
                       )}
-                      {porRevisar(h) && <span className="bco__nuevo">Nuevo · por revisar</span>}
+                      {porRevisar(h) && <span className="bco__nuevo" title="Primera vez que te escribe">Nuevo</span>}
                     </div>
                   </div>
                 );
@@ -851,6 +890,16 @@ function Mensajes() {
                 <small>{activo?.creado ? `Primer contacto: ${cuando(activo.creado)}` : ''}</small>
               </div>
             </div>
+            {activo && motivoDe.has(activo.id) ? (
+              <button type="button" className="btn btn-primary btn-sm wa-hecho" onClick={() => void marcarHechoWa(activo)}
+                title="Ya está atendido: sale de Pendientes hasta que vuelva a escribir">
+                <Check size={14} /> <span>Hecho</span>
+              </button>
+            ) : activo && sigueHecho(hechoDe(activo.id), activo.ultimoAt) ? (
+              <span className="wa-hecho wa-hecho--listo" title="Vuelve a Pendientes si te escribe otra vez">
+                <CheckCheck size={14} /> Hecho
+              </span>
+            ) : null}
             <div className="bot-ctrl">
               <div className="lbl">
                 <b>{miaContesta ? '🤖 Bot activo' : loContestasTu && botActivo ? '👤 Lo contestas tú' : '👤 Modo manual'}</b>

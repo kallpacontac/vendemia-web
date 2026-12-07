@@ -92,13 +92,6 @@ export default function BarraContacto({
 
   return (
     <div className="bct">
-      <EtiquetasContacto
-        companyId={companyId}
-        clave={clave}
-        inicial={inicialEtiquetas}
-        cargado={datos}
-        alCambiar={(etiquetas) => alCambiar?.({ etiquetas })}
-      />
       <ProximoPaso
         companyId={companyId}
         clave={clave}
@@ -107,6 +100,13 @@ export default function BarraContacto({
           tocar({ paso });
           alCambiar?.({ paso });
         }}
+      />
+      <EtiquetasContacto
+        companyId={companyId}
+        clave={clave}
+        inicial={inicialEtiquetas}
+        cargado={datos}
+        alCambiar={(etiquetas) => alCambiar?.({ etiquetas })}
       />
       {(equipo.length > 1 || datos?.responsable) && (
         <Responsable
@@ -293,8 +293,8 @@ function Responsable({
   return (
     <div className="bct__parte" ref={caja}>
       <button type="button" className={actual ? 'bct__chip bct__resp' : 'bct__mas'} aria-expanded={abierto} onClick={() => setAbierto((v) => !v)}
-        title="Quién del equipo atiende a este contacto">
-        <UserRound size={13} /> {quien ? (quien.yo ? 'Tú' : quien.nombre) : actual ? 'Alguien del equipo' : 'Responsable'}
+        title="Quién del equipo atiende a este contacto" aria-label="Responsable">
+        <UserRound size={13} /> <span className={actual ? '' : 'bct__txt'}>{quien ? (quien.yo ? 'Tú' : quien.nombre) : actual ? 'Alguien del equipo' : 'Responsable'}</span>
       </button>
       {abierto && (
         <div className="bct__menu" role="menu" aria-label="Responsable">
@@ -367,8 +367,8 @@ function Notas({
   return (
     <div className="bct__parte" ref={caja}>
       <button type="button" className={cuantas ? 'bct__chip bct__notas' : 'bct__mas'} aria-expanded={abierto} onClick={() => setAbierto((v) => !v)}
-        title="Notas del equipo: el cliente no las ve">
-        <NotebookPen size={13} /> {cuantas ? `Notas · ${cuantas}` : 'Nota'}
+        title="Notas del equipo: el cliente no las ve" aria-label={cuantas ? `${cuantas} notas internas` : 'Escribir una nota interna'}>
+        <NotebookPen size={13} /> {cuantas ? `${cuantas}` : <span className="bct__txt">Nota</span>}
       </button>
       {abierto && (
         <div className="bct__menu bct__menu--ancho bct__menu--derecha" role="dialog" aria-label="Notas internas">

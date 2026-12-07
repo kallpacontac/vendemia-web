@@ -1,6 +1,7 @@
 /* La barra del contacto (components/panel/BarraContacto.tsx): etiquetas, próximo paso, responsable, notas. */
-.bct { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
-.bct > .etq { min-width: auto; }
+.bct { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+/* Las etiquetas fluyen una a una con lo demás (su menú se ancla a la barra). */
+.bct > .etq { display: contents; }
 .bct__parte { position: relative; min-width: 0; }
 .bct__mas, .bct__chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-height: 28px; padding: 3px 10px; border-radius: 999px;
   font: inherit; font-size: 12px; font-weight: 600; line-height: 1.3; cursor: pointer; overflow-wrap: anywhere; text-align: left; }
@@ -43,5 +44,26 @@
 .bct__cerrar:hover { background: var(--bg-soft, #F3F3EF); }
 
 /* En el chat de WhatsApp, debajo de la cabecera. */
-.wa-contacto { position: relative; z-index: 5; padding: 8px 20px; border-bottom: 1px solid var(--line); background: #fff; flex-shrink: 0; }
+.wa-contacto { position: relative; padding: 8px 20px; border-bottom: 1px solid var(--line); background: #fff; flex-shrink: 0; }
 @media (max-width: 820px) { .wa-contacto { padding: 8px 12px; } }
+
+/* Sin etiquetas, el icono sobra: queda «+ Etiqueta». */
+.bct .etq:not(:has(.etq__chip)) .etq__icono { display: none; }
+
+/* «Hecho» en la cabecera del chat de WhatsApp. */
+.wa-hecho { margin-left: auto; margin-right: 14px; flex: none; }
+.wa-hecho--listo { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 700; color: #05603A; }
+
+/* En el celular: en la barra, lo vacío solo con su icono; y los menús salen desde abajo, a lo ancho,
+   con el resto atenuado (no se salen de la pantalla ni tapan a medias). */
+@media (max-width: 560px) {
+  .bct__txt { display: none; }
+  .bct__menu, .bct .etq__menu, .bco__etq-barra .etq__menu {
+    position: fixed; top: auto; right: 8px; bottom: 8px; left: 8px; width: auto; max-height: 75vh; z-index: 120;
+    border-radius: 16px; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .35);
+  }
+  .wa-hecho { margin-right: 8px; }
+  .wa-hecho--listo { font-size: 0; gap: 0; }
+  .wa-hecho--listo svg { width: 18px; height: 18px; }
+}
+@media (max-width: 820px) { .bco__mini span { display: none; } .bco__mini { min-width: 36px; justify-content: center; } }

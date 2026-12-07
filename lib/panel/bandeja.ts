@@ -122,6 +122,10 @@ export function finDelDia(dia: string): string {
   return new Date(`${dia}T23:59:00`).toISOString();
 }
 
+/** ¿Está marcado «Hecho» y no ha llegado nada después? */
+export const sigueHecho = (hechoAt: string | null | undefined, ultimoAt: Date | null) =>
+  !!hechoAt && (!ultimoAt || new Date(hechoAt).getTime() >= ultimoAt.getTime());
+
 /* ── El equipo, para «Responsable» ─────────────────────────────────────── */
 
 export interface DelEquipo {
@@ -189,6 +193,8 @@ export async function ponerTipoCorreo(companyId: string, email: string, tipo: Ti
 
 export interface EnCrm {
   etiquetas: string[];
+  /** «Hecho»: vale mientras no llegue nada después. */
+  hechoAt: string | null;
   paso: Paso | null;
   responsable: string | null;
   notas: number;
@@ -201,7 +207,7 @@ export async function contactosDeTodos(companyId: string): Promise<Map<string, E
   return new Map(
     ((data ?? []) as (FilaContacto & { clave: string })[]).map((x) => [
       x.clave,
-      { etiquetas: x.etiquetas ?? [], paso: pasoDe(x), responsable: x.responsable ?? null, notas: Number(x.notas ?? 0) },
+      { etiquetas: x.etiquetas ?? [], hechoAt: x.hecho_at ?? null, paso: pasoDe(x), responsable: x.responsable ?? null, notas: Number(x.notas ?? 0) },
     ]),
   );
 }
