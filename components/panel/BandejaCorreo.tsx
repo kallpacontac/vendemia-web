@@ -48,15 +48,22 @@ interface Correo {
 }
 
 type Carga = 'cargando' | 'falta_sql' | 'sin_permiso' | Estado;
+interface Resp { status?: string; error?: string; nuevos?: number; sql?: string; codigo?: string }
 
-async function llamar(accion: string, cuerpo: Record<string, unknown>): Promise<{ status?: string; error?: string; nuevos?: number }> {
+/** Lo que no salió bien, en palabras, con el código al final para poder rastrearlo. */
+const fallo = (r: Resp, base: string) =>
+  r.status === 'falta_sql' ? `Falta preparar la base para el correo (datos ${r.sql ?? '0041'}).`
+  : r.status === 'demasiados' ? 'Demasiados intentos seguidos. Espera unos minutos.'
+  : `${base} (${r.codigo ?? r.status ?? 'sin respuesta'})`;
+
+async function llamar(accion: string, cuerpo: Record<string, unknown>): Promise<Resp> {
   const { data } = await supabase().auth.getSession();
   const res = await fetch(`/api/correo/${accion}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${data.session?.access_token ?? ''}` },
     body: JSON.stringify(cuerpo),
   });
-  return (await res.json().catch(() => ({}))) as { status?: string; error?: string; nuevos?: number };
+  return (await res.json().catch(() => ({ status: `http_${res.status}` }))) as Resp;
 }
 
 const fecha = (s: string | null | undefined) => (s ? new Date(s) : null);
@@ -154,7 +161,7 @@ export default function BandejaCorreo({
       await leer();
       if (activo) await leerHilo(activo, true);
     } else {
-      avisar('No se pudo revisar el correo. Mira el aviso de la cuenta.', 'error');
+      avisar(fallo(r, 'No se pudo revisar el correo'), 'error');
       await leer();
     }
   }
@@ -170,7 +177,7 @@ export default function BandejaCorreo({
       avisar('Correo enviado', 'ok');
       await Promise.all([leer(), leerHilo(activo, true)]);
     } else {
-      avisar(r.error || 'No se pudo enviar el correo.', 'error');
+      avisar(r.error || fallo(r, 'No se pudo enviar el correo'), 'error');
     }
   }
 
@@ -182,7 +189,7 @@ export default function BandejaCorreo({
       setActivo(null);
       setHilos([]);
       await leer();
-    } else avisar('No se pudo desconectar.', 'error');
+    } else avisar(fallo(r, 'No se pudo desconectar'), 'error');
   }
 
   const estado = typeof carga === 'object' ? carga : null;
@@ -370,9 +377,8 @@ function ConectarCorreo({ companyId, alVolver, alConectar }: { companyId: string
       avisar(`Correo conectado${r.nuevos ? ` · ${r.nuevos} correo${r.nuevos === 1 ? '' : 's'} de los últimos días` : ''}`, 'ok');
       await alConectar();
     } else if (r.status === 'no_entra') setError(r.error || 'No se pudo entrar con esos datos.');
-    else if (r.status === 'falta_sql') setError('Falta preparar la base para el correo (datos 0041).');
     else if (r.status === 'sin_permiso') setError('Solo el dueño o el administrador conectan el correo.');
-    else setError('No se pudo conectar. Prueba otra vez.');
+    else setError(fallo(r, 'No se pudo conectar. Prueba otra vez'));
   }
 
   return (

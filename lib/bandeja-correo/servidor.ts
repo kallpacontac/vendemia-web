@@ -14,6 +14,9 @@
  * personas. Se mira la cabecera List-Unsubscribe / Precedence / Auto-Submitted y el remitente.
  *
  * ⚠️ Ni el contenido de un correo ni la contraseña van al log. Al log, solo el tipo de error.
+ *
+ * ⚠️ `sb` es servidor() (clave anon + x-fideliza-key), NO la service_role: no puede tocar las
+ * tablas del correo. Todo va por las correo_srv_* (datos 0042), que comprueban esa clave.
  */
 import 'server-only';
 import { ImapFlow } from 'imapflow';
@@ -21,6 +24,7 @@ import nodemailer from 'nodemailer';
 import { simpleParser, type ParsedMail } from 'mailparser';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { log } from '@/modules/fideliza/servidor/http';
+import { rpc } from '@/modules/fideliza/servidor/supabase';
 import { descifrar } from './cifrado';
 import type { Servidores } from './proveedores';
 
@@ -70,7 +74,7 @@ const smtp = (c: Credenciales) =>
 export function errorLegible(e: unknown, donde: 'imap' | 'smtp'): string {
   const x = e as { authenticationFailed?: boolean; code?: string; responseCode?: number; message?: string };
   const m = String(x?.message ?? '').toLowerCase();
-  if (x?.authenticationFailed || x?.code === 'EAUTH' || x?.responseCode === 535 || /auth|credential|password|login/.test(m)) {
+  if (x?.authenticationFailed || x?.code === 'EAUTH' || x?.responseCode === 535 || /invalid credentials|authenticat/.test(m)) {
     return 'El correo o la contraseña de aplicación no son correctos. Revisa que sea una contraseña de APLICACIÓN, no la normal.';
   }
   if (x?.code === 'ENOTFOUND' || x?.code === 'EDNS') return `No se encuentra el servidor ${donde === 'imap' ? 'IMAP' : 'SMTP'}. Revisa la dirección.`;
@@ -130,7 +134,7 @@ export async function revisar(sb: SupabaseClient, cuenta: Cuenta): Promise<numbe
   try {
     c = credenciales(cuenta);
   } catch {
-    await sb.from('correo_cuentas').update({ estado: 'error', error: 'Vuelve a conectar el correo: la contraseña guardada ya no se puede leer.' }).eq('company_id', cuenta.company_id);
+    await marcar(sb, cuenta.company_id, { estado: 'error', error: 'Vuelve a conectar el correo: la contraseña guardada ya no se puede leer.' });
     return 0;
   }
   const propio = cuenta.email.toLowerCase();
@@ -184,16 +188,9 @@ export async function revisar(sb: SupabaseClient, cuenta: Cuenta): Promise<numbe
             fecha: (p.date ?? new Date()).toISOString(),
           });
         }
-        if (filas.length) {
-          const { error, count } = await sb.from('correos')
-            .upsert(filas, { onConflict: 'company_id,message_id', ignoreDuplicates: true, count: 'exact' });
-          if (error) throw Object.assign(new Error('guardar'), { code: error.code });
-          guardados = count ?? filas.length;
-        }
+        if (filas.length) guardados = await rpc<number>(sb, 'correo_srv_guardar', { p_company: cuenta.company_id, p_filas: filas });
       }
-      await sb.from('correo_cuentas')
-        .update({ ultimo_uid: maximo, uidvalidity: validez, estado: 'ok', error: '', revisado_at: new Date().toISOString() })
-        .eq('company_id', cuenta.company_id);
+      await marcar(sb, cuenta.company_id, { ultimo_uid: maximo, uidvalidity: validez, estado: 'ok', error: '' });
     } finally {
       candado.release();
     }
@@ -201,9 +198,7 @@ export async function revisar(sb: SupabaseClient, cuenta: Cuenta): Promise<numbe
   } catch (e) {
     log('correo_revisar_error', { codigo: String((e as { code?: string })?.code ?? 'x') });
     try { cli.close(); } catch { /* ya cerrada */ }
-    await sb.from('correo_cuentas')
-      .update({ estado: 'error', error: errorLegible(e, 'imap'), revisado_at: new Date().toISOString() })
-      .eq('company_id', cuenta.company_id);
+    await marcar(sb, cuenta.company_id, { estado: 'error', error: errorLegible(e, 'imap') });
   }
   return guardados;
 }
@@ -217,10 +212,9 @@ export async function enviar(
   texto: string,
   quien: string | null,
 ): Promise<string | null> {
-  const { data: ultima } = await sb.from('correos')
-    .select('asunto, message_id')
-    .eq('company_id', cuenta.company_id).eq('contacto', contacto).eq('direccion', 'entrada')
-    .order('fecha', { ascending: false }).limit(1).maybeSingle();
+  const ultima = await rpc<{ asunto: string; message_id: string } | null>(sb, 'correo_srv_ultima', {
+    p_company: cuenta.company_id, p_contacto: contacto,
+  });
   const base = (ultima?.asunto as string | undefined)?.trim() || `Mensaje de ${negocio}`;
   const asunto = /^re:/i.test(base) ? base : `Re: ${base}`;
   const enRespuesta = (ultima?.message_id as string | undefined) || undefined;
@@ -239,8 +233,8 @@ export async function enviar(
     log('correo_enviar_error', { codigo: String((e as { code?: string })?.code ?? 'x') });
     return errorLegible(e, 'smtp');
   }
-  const { error } = await sb.from('correos').insert({
-    company_id: cuenta.company_id,
+  try {
+    await rpc<number>(sb, 'correo_srv_guardar', { p_company: cuenta.company_id, p_filas: [{
     direccion: 'salida',
     contacto,
     asunto,
@@ -249,8 +243,19 @@ export async function enviar(
     en_respuesta_a: enRespuesta ?? '',
     fecha: new Date().toISOString(),
     enviado_por: quien,
-  });
-  // Ya salió: si no se pudo anotar, se dice en el log pero no se le dice al dueño que falló.
-  if (error) log('correo_anotar_salida_error', { codigo: error.code ?? 'x' });
+    }] });
+  } catch (e) {
+    // Ya salió: si no se pudo anotar, se dice en el log pero no se le dice al dueño que falló.
+    log('correo_anotar_salida_error', { codigo: String((e as { code?: string })?.code ?? 'x') });
+  }
   return null;
+}
+
+/** Anota hasta dónde se leyó y si hubo error. Si ni eso se puede, queda en el log. */
+async function marcar(sb: SupabaseClient, company: string, datos: Record<string, unknown>): Promise<void> {
+  try {
+    await rpc(sb, 'correo_srv_marcar', { p_company: company, p: datos });
+  } catch (e) {
+    log('correo_marcar_error', { codigo: String((e as { code?: string })?.code ?? 'x') });
+  }
 }

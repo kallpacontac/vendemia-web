@@ -9,10 +9,11 @@
  *   enviar       { company_id, contacto, texto }  Responde en el hilo, desde el correo del negocio.
  *
  * Quién: el dueño o el administrador. Se comprueba con correo_estado y el token de quien llama
- * (la base dice que no a los demás); lo que toca la tabla va después con la clave de servidor.
+ * (la base dice que no a los demás); lo que toca la tabla va después por las correo_srv_* (datos
+ * 0042) con la clave de servidor: servidor() NO es la service_role y no puede tocar las tablas.
  */
 import { timingSafeEqual } from 'crypto';
-import { deUsuario, servidor } from '@/modules/fideliza/servidor/supabase';
+import { deUsuario, rpc, servidor } from '@/modules/fideliza/servidor/supabase';
 import { jwtDe, limitar, log, subDe } from '@/modules/fideliza/servidor/http';
 import { entorno } from '@/modules/fideliza/servidor/entorno';
 import { cifrar } from '@/lib/bandeja-correo/cifrado';
@@ -41,9 +42,10 @@ async function autorizar(jwt: string, company: string): Promise<'ok' | 'no' | 'f
   return 'no';
 }
 
+const cuentas = (company: string | null) => rpc<Cuenta[]>(servidor(), 'correo_srv_cuentas', { p_company: company });
+
 async function cuentaDe(company: string): Promise<Cuenta | null> {
-  const { data } = await servidor().from('correo_cuentas').select('*').eq('company_id', company).maybeSingle();
-  return (data as Cuenta | null) ?? null;
+  return (await cuentas(company))[0] ?? null;
 }
 
 export async function POST(req: Request, { params }: { params: { accion: string } }) {
@@ -58,10 +60,9 @@ export async function POST(req: Request, { params }: { params: { accion: string 
   // El cron: todas las cuentas, una tras otra, con tope de tiempo.
   if (accion === 'revisar' && esCron(req)) {
     const sb = servidor();
-    const { data } = await sb.from('correo_cuentas').select('*').order('revisado_at', { ascending: true, nullsFirst: true });
     const fin = Date.now() + 45_000;
     let nuevos = 0;
-    for (const c of (data ?? []) as Cuenta[]) {
+    for (const c of await cuentas(null)) {
       if (Date.now() > fin) break;
       nuevos += await revisar(sb, c);
     }
@@ -95,11 +96,10 @@ export async function POST(req: Request, { params }: { params: { accion: string 
       if (!esCorreo(email) || !clave || !s.imap_host || !s.smtp_host) return responder({ status: 'datos_invalidos' }, 400);
       const error = await probar({ ...s, email, usuario: email, clave });
       if (error) return responder({ status: 'no_entra', error }, 422);
-      const { error: e } = await sb.from('correo_cuentas').upsert({
-        company_id: company, email, proveedor: prov.id, ...s, usuario: email, clave_cifrada: cifrar(clave),
-        uidvalidity: null, ultimo_uid: 0, estado: 'ok', error: '', revisado_at: null, creado_por: subDe(jwt),
+      await rpc(sb, 'correo_srv_guardar_cuenta', {
+        p_company: company,
+        p: { email, proveedor: prov.id, ...s, usuario: email, clave_cifrada: cifrar(clave), creado_por: subDe(jwt) },
       });
-      if (e) throw Object.assign(new Error('guardar'), { code: e.code });
       // Lo primero, ya: así el dueño ve sus correos sin esperar al cron.
       const cuenta = await cuentaDe(company);
       const nuevos = cuenta ? await revisar(sb, cuenta) : 0;
@@ -107,7 +107,7 @@ export async function POST(req: Request, { params }: { params: { accion: string 
     }
 
     if (accion === 'desconectar') {
-      await sb.from('correo_cuentas').delete().eq('company_id', company);
+      await rpc(sb, 'correo_srv_borrar_cuenta', { p_company: company });
       return responder({ status: 'ok' });
     }
 
@@ -123,14 +123,17 @@ export async function POST(req: Request, { params }: { params: { accion: string 
       const contacto = String(b.contacto ?? '').trim().toLowerCase().slice(0, 200);
       const texto = String(b.texto ?? '').trim().slice(0, 20_000);
       if (!esCorreo(contacto) || !texto) return responder({ status: 'datos_invalidos' }, 400);
-      const { data: neg } = await sb.from('companies').select('name').eq('id', company).maybeSingle();
-      const error = await enviar(sb, cuenta, String(neg?.name ?? '').trim() || cuenta.email, contacto, texto, subDe(jwt));
+      const negocio = await rpc<string | null>(sb, 'correo_srv_negocio', { p_company: company });
+      const error = await enviar(sb, cuenta, String(negocio ?? '').trim() || cuenta.email, contacto, texto, subDe(jwt));
       return error ? responder({ status: 'no_salio', error }, 502) : responder({ status: 'ok' });
     }
 
     return responder({ status: 'no_existe' }, 404);
   } catch (e) {
-    log('correo_ruta_error', { accion, codigo: String((e as { code?: string })?.code ?? (e instanceof Error ? e.name : 'x')) });
-    return responder({ status: 'error' }, 503);
+    const codigo = String((e as { code?: string })?.code ?? (e instanceof Error ? e.name : 'x'));
+    log('correo_ruta_error', { accion, codigo });
+    // Sin la 0042, la base no conoce las correo_srv_*: que el panel lo diga claro.
+    if (codigo === 'PGRST202' || /correo_srv_/.test(e instanceof Error ? e.message : '')) return responder({ status: 'falta_sql', sql: '0042' }, 503);
+    return responder({ status: 'error', codigo }, 503);
   }
 }
