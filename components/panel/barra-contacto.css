@@ -1,0 +1,47 @@
+/* La barra del contacto (components/panel/BarraContacto.tsx): etiquetas, próximo paso, responsable, notas. */
+.bct { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.bct > .etq { min-width: auto; }
+.bct__parte { position: relative; min-width: 0; }
+.bct__mas, .bct__chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-height: 28px; padding: 3px 10px; border-radius: 999px;
+  font: inherit; font-size: 12px; font-weight: 600; line-height: 1.3; cursor: pointer; overflow-wrap: anywhere; text-align: left; }
+.bct__mas { border: 1px dashed var(--line, #D9D9D4); background: transparent; color: var(--ink-soft); }
+.bct__mas:hover { border-color: var(--ink-mute); color: var(--ink); }
+.bct__chip { border: 1px solid transparent; }
+.bct__paso--futuro { background: #ECFDF3; color: #05603A; }
+.bct__paso--hoy { background: #FFF4E5; color: #9A4A00; border-color: #FDDCAB; }
+.bct__paso--vencido { background: #FEECEB; color: #B42318; border-color: #FBC9C5; }
+.bct__resp { background: #F4EBFF; color: #5B21B6; }
+.bct__notas { background: #FEF7C3; color: #713B12; }
+.bct__menu { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; display: grid; gap: 2px; width: min(240px, 86vw);
+  max-height: min(420px, 70vh); overflow-y: auto; padding: 8px; border: 1px solid var(--line, #E5E5E0); border-radius: 12px; background: #fff;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .12); }
+.bct__menu--ancho { width: min(340px, 90vw); gap: 8px; padding: 12px; }
+.bct__menu--derecha { left: auto; right: 0; }
+@media (max-width: 560px) { .bct__menu--derecha { right: auto; left: 0; } }
+.bct__menu > button[role='menuitem'] { min-height: 36px; padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--ink);
+  font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+.bct__menu > button[role='menuitem']:hover { background: var(--bg-soft, #F3F3EF); }
+.bct__menu > button[aria-current='true'] { font-weight: 700; background: var(--bg-soft, #F3F3EF); }
+.bct__titulo { margin: 2px 0 0; font-size: 11.5px; font-weight: 700; color: var(--ink-mute); text-transform: uppercase; letter-spacing: .02em; padding-right: 22px; }
+.bct__opciones { display: flex; flex-wrap: wrap; gap: 6px; }
+.bct__opciones .fpill { margin: 0; }
+.bct__input, .bct__fecha { min-height: 36px; font-size: 13.5px; }
+.bct__fecha { width: auto; max-width: 160px; padding: 4px 8px; }
+.bct__pie { display: flex; gap: 8px; flex-wrap: wrap; }
+.bct__hecho { display: flex; align-items: center; gap: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line, #EEE); font-size: 12px; color: var(--ink-soft); }
+.bct__suave { color: var(--ink-soft) !important; font-size: 12.5px; }
+.bct__nota-campo { min-height: 70px; resize: vertical; font-size: 13.5px; }
+.bct__lista-notas { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.bct__lista-notas li { padding: 8px 10px; border-radius: 10px; background: #FFFBEB; border: 1px solid #FDECC8; }
+.bct__lista-notas p { margin: 0; font-size: 13px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+.bct__lista-notas small { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 11px; color: var(--ink-mute); }
+.bct__lista-notas small button { margin-left: auto; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px;
+  background: transparent; color: var(--ink-mute); cursor: pointer; }
+.bct__lista-notas small button:hover { background: rgba(0, 0, 0, .06); color: #B42318; }
+.bct__cerrar { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--ink-mute); cursor: pointer; }
+.bct__cerrar:hover { background: var(--bg-soft, #F3F3EF); }
+
+/* En el chat de WhatsApp, debajo de la cabecera. */
+.wa-contacto { position: relative; z-index: 5; padding: 8px 20px; border-bottom: 1px solid var(--line); background: #fff; flex-shrink: 0; }
+@media (max-width: 820px) { .wa-contacto { padding: 8px 12px; } }

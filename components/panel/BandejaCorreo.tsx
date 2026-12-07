@@ -20,15 +20,21 @@
  * «Hecho» saca el hilo hasta que vuelva a escribir. «Es una persona» / «Es promoción» vale para
  * ese remitente desde ya y para lo que venga. Las etiquetas son del CONTACTO: las mismas que en
  * WhatsApp y en el CRM (lib/panel/bandeja.ts).
+ *
+ * DATOS 0044 («dale con todas»). Encima del hilo, la barra del contacto (BarraContacto: etiquetas,
+ * próximo paso, responsable, notas). Y quien escribe por primera vez llega como en Kommo:
+ * «Contacto nuevo» con Agregar · Es el mismo que… (lo une a su WhatsApp) · Descartar (a Avisos).
+ * En «Todo» (Mensajes con los dos canales en una lista) este componente pinta solo el hilo
+ * (`soloHilo`): la lista es la de Mensajes.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, ChevronLeft, Link2, Mail, Megaphone, RefreshCw, RotateCcw, Send, Unplug, User } from 'lucide-react';
+import { Check, ChevronLeft, Link2, Mail, Megaphone, RefreshCw, RotateCcw, Send, Trash2, Unplug, User, UserPlus } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
 import { useAvisar } from '@/components/panel/Avisos';
 import { colorDe, cuando, iniciales } from '@/lib/panel/format';
 import { PROVEEDORES, esCorreo, proveedor, type Proveedor } from '@/lib/bandeja-correo/proveedores';
-import { marcarContacto, ponerTipoCorreo, type TipoCorreo } from '@/lib/panel/bandeja';
-import EtiquetasContacto from '@/components/panel/EtiquetasContacto';
+import { cuandoPaso, marcarContacto, ponerTipoCorreo, vincularCorreo, type TipoCorreo } from '@/lib/panel/bandeja';
+import BarraContacto from '@/components/panel/BarraContacto';
 import './bandeja-correo.css';
 
 interface Estado {
@@ -52,13 +58,28 @@ interface Hilo {
   tipo?: TipoCorreo;
   etiquetas?: string[];
   hecho?: boolean;
+  /** Desde la 0044. */
+  revisado?: boolean;
+  paso?: string | null;
+  paso_vence?: string | null;
+  primero?: string;
+}
+
+/** Un contacto de WhatsApp, para «Es el mismo que…». */
+export interface ContactoWa {
+  id: string;
+  nombre: string;
+  telefono: string;
 }
 
 const tipoDe = (h: Hilo): TipoCorreo => h.tipo ?? 'persona';
 /** Lo que pide respuesta: de una persona, último mensaje suyo, y no marcado «Hecho». */
-const porResponder = (h: Hilo) => tipoDe(h) === 'persona' && h.espera && !h.hecho;
+export const porResponder = (h: Hilo) => tipoDe(h) === 'persona' && h.espera && !h.hecho;
+/** Escribió por primera vez y nadie lo ha tocado (datos 0044; sin ella, nadie). */
+export const porRevisar = (h: Hilo) => tipoDe(h) === 'persona' && h.revisado === false && !h.lead_id;
+export type HiloCorreo = Hilo;
 
-type Estado3 = 'responder' | 'abiertos' | 'hechos';
+type Estado3 = 'nuevos' | 'responder' | 'abiertos' | 'hechos';
 const PESTANAS: { id: TipoCorreo; titulo: string }[] = [
   { id: 'persona', titulo: 'Personas' },
   { id: 'promocion', titulo: 'Promociones' },
@@ -95,7 +116,8 @@ const fecha = (s: string | null | undefined) => (s ? new Date(s) : null);
 
 /** Para el selector de canal: ¿se puede usar el correo aquí y cuántos esperan respuesta? */
 export function usePendientesCorreo(companyId: string | null) {
-  const [r, setR] = useState<{ disponible: boolean; pendientes: number }>({ disponible: false, pendientes: 0 });
+  const [r, setR] = useState<{ disponible: boolean; pendientes: number; hilos: Hilo[] }>({ disponible: false, pendientes: 0, hilos: [] });
+  const [vuelta, setVuelta] = useState(0);
   useEffect(() => {
     if (!companyId) return;
     let vivo = true;
@@ -105,10 +127,11 @@ export function usePendientesCorreo(companyId: string | null) {
       if (error) {
         // Sin la 0041 se enseña igual (para ver qué falta); sin permiso, no.
         const falta = error.code === 'PGRST202' || /correo_hilos/.test(error.message ?? '');
-        setR({ disponible: falta, pendientes: 0 });
+        setR({ disponible: falta, pendientes: 0, hilos: [] });
         return;
       }
-      setR({ disponible: true, pendientes: ((data ?? []) as Hilo[]).filter(porResponder).length });
+      const hilos = (data ?? []) as Hilo[];
+      setR({ disponible: true, pendientes: hilos.filter(porResponder).length, hilos });
     };
     void leer();
     const t = setInterval(() => document.visibilityState === 'visible' && void leer(), 60_000);
@@ -116,8 +139,8 @@ export function usePendientesCorreo(companyId: string | null) {
       vivo = false;
       clearInterval(t);
     };
-  }, [companyId]);
-  return r;
+  }, [companyId, vuelta]);
+  return { ...r, releer: useCallback(() => setVuelta((v) => v + 1), []) };
 }
 
 export default function BandejaCorreo({
@@ -126,6 +149,9 @@ export default function BandejaCorreo({
   enChat,
   setEnChat,
   abrir,
+  soloHilo = false,
+  contactosWa = [],
+  alCambiar,
 }: {
   companyId: string;
   conmutador: React.ReactNode;
@@ -133,6 +159,12 @@ export default function BandejaCorreo({
   setEnChat: (v: boolean) => void;
   /** ?correo=<dirección>: el CRM abre directo ese hilo. */
   abrir?: string | null;
+  /** En «Todo»: solo el hilo; la lista es la de Mensajes. */
+  soloHilo?: boolean;
+  /** Para «Es el mismo que…». */
+  contactosWa?: ContactoWa[];
+  /** Algo cambió (hecho, tipo, vincular): que la lista de fuera relea. */
+  alCambiar?: () => void;
 }) {
   const avisar = useAvisar();
   const [carga, setCarga] = useState<Carga>('cargando');
@@ -243,6 +275,7 @@ export default function BandejaCorreo({
   const cuenta = useMemo(() => {
     const deGente = hilos.filter((h) => tipoDe(h) === 'persona');
     return {
+      nuevos: deGente.filter(porRevisar).length,
       persona: hilos.filter(porResponder).length,
       promocion: hilos.filter((h) => tipoDe(h) === 'promocion').length,
       aviso: hilos.filter((h) => tipoDe(h) === 'aviso').length,
@@ -259,7 +292,7 @@ export default function BandejaCorreo({
 
   const visibles = hilos
     .filter((h) => tipoDe(h) === pestana)
-    .filter((h) => pestana !== 'persona' || (estado3 === 'responder' ? porResponder(h) : estado3 === 'hechos' ? h.hecho : !h.hecho))
+    .filter((h) => pestana !== 'persona' || (estado3 === 'nuevos' ? porRevisar(h) : estado3 === 'responder' ? porResponder(h) : estado3 === 'hechos' ? h.hecho : !h.hecho))
     .filter((h) => pestana !== 'persona' || !conEtiqueta || (h.etiquetas ?? []).includes(conEtiqueta))
     .filter((h) => !q || h.nombre.toLowerCase().includes(q) || h.contacto.includes(q) || h.asunto.toLowerCase().includes(q)
       || (h.etiquetas ?? []).some((e) => e.toLowerCase().includes(q)))
@@ -279,7 +312,8 @@ export default function BandejaCorreo({
       return avisar(error, 'error');
     }
     avisar(valor ? `${h.nombre}: hecho. Vuelve si te escribe otra vez.` : `${h.nombre}: abierto otra vez`, 'ok');
-    if (valor) {
+    alCambiar?.();
+    if (valor && !soloHilo) {
       // Al siguiente que espera respuesta, como en una lista de tareas.
       const siguiente = visibles.find((x) => x.contacto !== h.contacto && porResponder(x));
       setActivo(siguiente?.contacto ?? null);
@@ -297,13 +331,36 @@ export default function BandejaCorreo({
     }
     const a = PESTANAS.find((x) => x.id === tipo)?.titulo ?? '';
     avisar(`Lo de ${h.contacto} irá siempre a ${a}`, 'ok');
-    setPestana(tipo);
+    alCambiar?.();
+    if (!soloHilo) setPestana(tipo);
+  }
+
+  /** Nuevo por revisar → «Agregar»: queda como cliente de correo, en el CRM. */
+  async function agregar(h: Hilo) {
+    if (!h.clave) return;
+    tocarHilo(h.contacto, { revisado: true });
+    const error = await marcarContacto(companyId, h.clave, { revisado: true });
+    if (error) {
+      tocarHilo(h.contacto, { revisado: false });
+      return avisar(error, 'error');
+    }
+    avisar(`${h.nombre}: agregado a tus clientes`, 'ok');
+    alCambiar?.();
+  }
+
+  /** «Es el mismo que…»: su correo va a la ficha de ese contacto de WhatsApp. */
+  async function vincular(h: Hilo, c: ContactoWa) {
+    const error = await vincularCorreo(companyId, h.contacto, c.id);
+    if (error) return avisar(error, 'error');
+    avisar(`Listo: ${h.contacto} es ${c.nombre}. Ya es una sola tarjeta en el CRM.`, 'ok');
+    await leer();
+    alCambiar?.();
   }
 
   return (
     <>
       {/* ── LISTA ── */}
-      <div className="list bco">
+      <div className={`list bco ${soloHilo ? 'bco--fuera' : ''}`}>
         <div className="list__head">
           <div className="t">
             <h2>Mensajes</h2>
@@ -337,7 +394,10 @@ export default function BandejaCorreo({
               </div>
               {pestana === 'persona' ? (
                 <div className="filters bco__estados">
-                  {([['responder', 'Por responder', cuenta.responder], ['abiertos', 'Abiertos', cuenta.abiertos], ['hechos', 'Hechos', cuenta.hechos]] as const).map(([id, txt, n]) => (
+                  {([
+                    ...(cuenta.nuevos || estado3 === 'nuevos' ? ([['nuevos', 'Nuevos', cuenta.nuevos]] as const) : []),
+                    ['responder', 'Por responder', cuenta.responder], ['abiertos', 'Abiertos', cuenta.abiertos], ['hechos', 'Hechos', cuenta.hechos],
+                  ] as const).map(([id, txt, n]) => (
                     <button key={id} type="button" className={`fpill ${estado3 === id ? 'active' : ''}`} onClick={() => setEstado3(id)}>
                       {txt} <span className="fpill__n">{n}</span>
                     </button>
@@ -374,6 +434,7 @@ export default function BandejaCorreo({
               {!hilos.length ? 'Todavía no hay correos. Los nuevos aparecen aquí en unos minutos.'
                 : q || conEtiqueta ? 'Sin resultados.'
                 : pestana !== 'persona' ? 'Nada por aquí.'
+                : estado3 === 'nuevos' ? 'No hay contactos nuevos por revisar.'
                 : estado3 === 'responder' ? 'Nadie espera respuesta. 👌'
                 : estado3 === 'hechos' ? 'Todavía no marcaste nada como hecho.'
                 : 'No hay conversaciones abiertas.'}
@@ -398,6 +459,10 @@ export default function BandejaCorreo({
                   {h.asunto && <div className="bco__asunto">{h.asunto}</div>}
                   <div className="prev">{h.resumen}</div>
                   {porResponder(h) && <div className="bco__espera">● Espera tu respuesta</div>}
+                  {porRevisar(h) && <span className="bco__nuevo">Nuevo · por revisar</span>}
+                  {tipoDe(h) === 'persona' && h.paso && h.paso_vence && (
+                    <span className={`bco__paso bco__paso--${cuandoPaso(h.paso_vence).tono}`}>→ {h.paso} · {cuandoPaso(h.paso_vence).texto}</span>
+                  )}
                   {tipoDe(h) === 'persona' && !!h.etiquetas?.length && (
                     <div className="bco__item-etqs">{h.etiquetas.map((e) => <span key={e}>{e}</span>)}</div>
                   )}
@@ -449,19 +514,38 @@ export default function BandejaCorreo({
                 ))}
               </div>
             </div>
+            {hilo && porRevisar(hilo) && (
+              <NuevoPorRevisar
+                hilo={hilo}
+                contactosWa={contactosWa}
+                alAgregar={() => void agregar(hilo)}
+                alVincular={(c) => void vincular(hilo, c)}
+                alDescartar={() => void cambiarTipo(hilo, 'aviso')}
+              />
+            )}
             {hilo && tipoDe(hilo) === 'persona' && (
               <div className="bco__etq-barra">
-                {hilo.clave && (
-                  <EtiquetasContacto
+                {hilo.clave ? (
+                  <BarraContacto
                     companyId={companyId}
                     clave={hilo.clave}
-                    inicial={hilo.etiquetas}
-                    alCambiar={(etiquetas) => tocarHilo(hilo.contacto, { etiquetas })}
-                  />
+                    inicialEtiquetas={hilo.etiquetas}
+                    alCambiar={(c) => {
+                      // Hacer algo con el contacto lo da por revisado (datos 0044).
+                      tocarHilo(hilo.contacto, { revisado: true });
+                      if (c.etiquetas) tocarHilo(hilo.contacto, { etiquetas: c.etiquetas, revisado: true });
+                      if (c.paso !== undefined) tocarHilo(hilo.contacto, { paso: c.paso?.texto ?? null, paso_vence: c.paso?.vence ?? null, revisado: true });
+                    }}
+                  >
+                    <button type="button" className="bco__a-promo" onClick={() => void cambiarTipo(hilo, 'promocion')} title="Lo de este remitente irá a Promociones, desde ya y lo que venga">
+                      <Megaphone size={13} /> Es promoción
+                    </button>
+                  </BarraContacto>
+                ) : (
+                  <button type="button" className="bco__a-promo" onClick={() => void cambiarTipo(hilo, 'promocion')} title="Lo de este remitente irá a Promociones, desde ya y lo que venga">
+                    <Megaphone size={13} /> Es promoción
+                  </button>
                 )}
-                <button type="button" className="bco__a-promo" onClick={() => void cambiarTipo(hilo, 'promocion')} title="Lo de este remitente irá a Promociones, desde ya y lo que venga">
-                  <Megaphone size={13} /> Es promoción
-                </button>
               </div>
             )}
             <div className="msgs">
@@ -500,7 +584,7 @@ export default function BandejaCorreo({
       </div>
 
       {/* ── LA CUENTA ── */}
-      <div className="info-pane bco">
+      <div className={`info-pane bco ${soloHilo ? 'bco--fuera' : ''}`}>
         <h4 style={{ margin: 0 }}>Correo del negocio</h4>
         {conectado ? (
           <>
@@ -525,6 +609,68 @@ export default function BandejaCorreo({
         )}
       </div>
     </>
+  );
+}
+
+/** Kommo, «Incoming leads»: quien escribe por primera vez, con tres salidas. */
+function NuevoPorRevisar({
+  hilo,
+  contactosWa,
+  alAgregar,
+  alVincular,
+  alDescartar,
+}: {
+  hilo: Hilo;
+  contactosWa: ContactoWa[];
+  alAgregar: () => void;
+  alVincular: (c: ContactoWa) => void;
+  alDescartar: () => void;
+}) {
+  const [buscando, setBuscando] = useState(false);
+  const [q, setQ] = useState('');
+  useEffect(() => {
+    setBuscando(false);
+    setQ('');
+  }, [hilo.contacto]);
+  const t = q.trim().toLowerCase();
+  const digitos = t.replace(/\D/g, '');
+  const halla = contactosWa
+    .filter((c) => !t || c.nombre.toLowerCase().includes(t) || (digitos.length >= 3 && c.telefono.includes(digitos)))
+    .slice(0, 8);
+  return (
+    <div className="bco__nuevo-caja" role="region" aria-label="Contacto nuevo">
+      <p><b>Contacto nuevo.</b> Es la primera vez que te escribe {hilo.nombre !== hilo.contacto ? hilo.nombre : 'esta persona'}. ¿Qué hacemos?</p>
+      <div className="bco__nuevo-botones">
+        <button type="button" className="btn btn-primary btn-sm" onClick={alAgregar} title="Queda en tus clientes, en el CRM">
+          <UserPlus size={14} /> Agregar como cliente
+        </button>
+        <button type="button" className="btn btn-ghost btn-sm" aria-expanded={buscando} onClick={() => setBuscando((v) => !v)}
+          title="Ya te escribe por WhatsApp: une su correo a ese contacto">
+          <Link2 size={14} /> Es el mismo que…
+        </button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={alDescartar} title="No es un cliente: va a Avisos, con lo que mande después">
+          <Trash2 size={14} /> Descartar
+        </button>
+      </div>
+      {buscando && (
+        <div className="bco__vincular">
+          <input className="input" autoFocus placeholder="Busca su nombre o su número de WhatsApp" value={q} onChange={(e) => setQ(e.target.value)} />
+          {halla.length === 0 ? (
+            <p className="bco__nota">{contactosWa.length ? 'Nadie con ese nombre o número.' : 'Todavía no hay contactos de WhatsApp.'}</p>
+          ) : (
+            <ul>
+              {halla.map((c) => (
+                <li key={c.id}>
+                  <button type="button" onClick={() => alVincular(c)}>
+                    <b>{c.nombre}</b> <small>+{c.telefono}</small>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 

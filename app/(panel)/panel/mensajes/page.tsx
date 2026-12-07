@@ -30,14 +30,14 @@
  */
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { AlertTriangle, Check, ChevronLeft, MessageSquarePlus, Pencil, Search, Send, Sparkles } from 'lucide-react';
+import { AlertTriangle, Check, ChevronLeft, Mail, MessageCircle, MessageSquarePlus, Pencil, Search, Send, Sparkles } from 'lucide-react';
 import { useSesion } from '@/components/panel/Sesion';
 import { useAvisar, useComando } from '@/components/panel/Avisos';
 import { supabase } from '@/lib/supabase/client';
 import { useCargar } from '@/components/panel/useCargar';
 import { NuevoMensaje } from '@/components/panel/NuevoMensaje';
-import BandejaCorreo, { usePendientesCorreo } from '@/components/panel/BandejaCorreo';
-import EtiquetasContacto from '@/components/panel/EtiquetasContacto';
+import BandejaCorreo, { porResponder, porRevisar, usePendientesCorreo, type ContactoWa, type HiloCorreo } from '@/components/panel/BandejaCorreo';
+import BarraContacto from '@/components/panel/BarraContacto';
 import { claveLead } from '@/lib/panel/bandeja';
 import { EditarLead } from '@/components/panel/EditarLead';
 import { Burbuja } from '@/components/panel/Burbuja';
@@ -169,10 +169,17 @@ function Mensajes() {
    * `activoId` se sigue eligiendo solo, para que el escritorio no cambie.
    */
   const [enChat, setEnChat] = useState(false);
-  /** WhatsApp o Correo (datos 0041): el mismo buzón, dos canales. Ver components/panel/BandejaCorreo. */
+  /**
+   * Todo · WhatsApp · Correo (datos 0041; «Todo» desde el 7-dic, como la bandeja única de HighLevel
+   * y Kommo): en «Todo», los chats de WhatsApp y los correos de personas en UNA lista, por fecha, con
+   * el icono del canal. Al tocar un correo, su hilo se abre al lado (BandejaCorreo con `soloHilo`).
+   * Sin correo conectado (o sin permiso), «Todo» es WhatsApp y el selector no sale.
+   */
   // «?correo=<dirección>»: el CRM abre ese hilo de correo.
   const correoDeLaUrl = params.get('correo');
-  const [canal, setCanal] = useState<'whatsapp' | 'correo'>(correoDeLaUrl ? 'correo' : 'whatsapp');
+  const [canal, setCanal] = useState<'todo' | 'whatsapp' | 'correo'>('todo');
+  /** En «Todo», el correo abierto (null = el chat de WhatsApp). */
+  const [correoSel, setCorreoSel] = useState<string | null>(correoDeLaUrl ? correoDeLaUrl.trim().toLowerCase() : null);
   const correo = usePendientesCorreo(companyId);
   const [mensajes, setMensajes] = useState<Mensaje[]>([]);
   /** El chat abierto AHORA, para que una respuesta que llega tarde no se pinte en otro. */
@@ -438,6 +445,25 @@ function Mensajes() {
     };
   }, [activoId]);
 
+  /* ── «Todo»: WhatsApp y correo en una lista ──────────────────────────── */
+  const contactosWa: ContactoWa[] = useMemo(
+    () => leads.map((l) => ({ id: l.id, nombre: nombreEnLista(l) || telefono(l.phone), telefono: l.phone.replace(/\D/g, '') })),
+    [leads],
+  );
+  /** Los correos de personas que entran en «Todo», con el mismo filtro de arriba. */
+  const correosTodo = useMemo(() => {
+    const q = busqueda.trim().toLowerCase();
+    return correo.hilos.filter((h: HiloCorreo) => {
+      if ((h.tipo ?? 'persona') !== 'persona') return false;
+      // Por atender: espera respuesta. Nuevos: por revisar. Todos: lo no marcado «Hecho».
+      // Listos, Manual y Por aprobar son cosas de WhatsApp: ahí no sale el correo.
+      const entra = filtro === 'atender' ? porResponder(h) : filtro === 'new' ? porRevisar(h) : filtro === 'all' ? !h.hecho : false;
+      if (!entra) return false;
+      return !q || h.nombre.toLowerCase().includes(q) || h.contacto.includes(q) || h.asunto.toLowerCase().includes(q);
+    });
+  }, [correo.hilos, filtro, busqueda]);
+  const porAtenderTodo = motivoDe.size + correo.pendientes;
+
   /* ── Lista ──────────────────────────────────────────────────────────── */
   const lista = useMemo(() => {
     return leads.filter((l) => {
@@ -619,25 +645,42 @@ function Mensajes() {
 
   const it = activo ? intent(activo.intent) : null;
 
-  /* WhatsApp | Correo: solo sale si el correo se puede usar aquí (dueño o administrador). */
+  /* Todo | WhatsApp | Correo: solo sale si el correo se puede usar aquí (dueño o administrador). */
   const conmutador = correo.disponible ? (
-    <div className="canal" role="group" aria-label="Canal">
-      {(['whatsapp', 'correo'] as const).map((c) => (
+    <div className="canal canal--tres" role="group" aria-label="Canal">
+      {(['todo', 'whatsapp', 'correo'] as const).map((c) => (
         <button key={c} type="button" aria-pressed={canal === c}
           onClick={() => { setCanal(c); setEnChat(false); }}>
-          {c === 'whatsapp' ? 'WhatsApp' : 'Correo'}
+          {c === 'todo' ? 'Todo' : c === 'whatsapp' ? 'WhatsApp' : 'Correo'}
+          {c === 'todo' && canal !== 'todo' && porAtenderTodo > 0 && <span className="canal__n">{porAtenderTodo}</span>}
           {c === 'whatsapp' && canal === 'correo' && motivoDe.size > 0 && <span className="canal__n">{motivoDe.size}</span>}
-          {c === 'correo' && correo.pendientes > 0 && <span className="canal__n">{correo.pendientes}</span>}
+          {c === 'correo' && canal !== 'todo' && correo.pendientes > 0 && <span className="canal__n">{correo.pendientes}</span>}
         </button>
       ))}
     </div>
   ) : null;
 
+  const enTodo = canal === 'todo';
+  const correoAbierto = enTodo && !!correoSel && correo.disponible;
+  /** En «Todo»: los chats y los correos, lo más reciente arriba. */
+  const filas: ({ k: 'wa'; l: (typeof lista)[number]; t: number } | { k: 'correo'; h: HiloCorreo; t: number })[] = enTodo
+    ? [
+        ...lista.map((l) => ({ k: 'wa' as const, l, t: l.ultimoAt?.getTime() ?? 0 })),
+        ...correosTodo.map((h) => ({ k: 'correo' as const, h, t: new Date(h.fecha).getTime() })),
+      ].sort((a, b) => b.t - a.t)
+    : lista.map((l) => ({ k: 'wa' as const, l, t: 0 }));
+  const nAtender = enTodo ? porAtenderTodo : motivoDe.size;
+
   return (
     <main className="main main--inbox">
-      <div className={`inbox ${enChat ? 'inbox--chat' : ''} ${canal === 'correo' ? 'inbox--correo' : ''}`}>
+      <div className={`inbox ${enChat ? 'inbox--chat' : ''} ${canal === 'correo' ? 'inbox--correo' : ''} ${correoAbierto ? 'inbox--todo-correo' : ''}`}>
         {canal === 'correo' && companyId && (
-          <BandejaCorreo companyId={companyId} conmutador={conmutador} enChat={enChat} setEnChat={setEnChat} abrir={correoDeLaUrl} />
+          <BandejaCorreo companyId={companyId} conmutador={conmutador} enChat={enChat} setEnChat={setEnChat} abrir={correoSel}
+            contactosWa={contactosWa} alCambiar={correo.releer} />
+        )}
+        {correoAbierto && companyId && (
+          <BandejaCorreo companyId={companyId} conmutador={null} enChat={enChat} setEnChat={setEnChat} abrir={correoSel}
+            soloHilo contactosWa={contactosWa} alCambiar={correo.releer} />
         )}
         {/* ── LISTA ── */}
         <div className="list wa">
@@ -645,10 +688,10 @@ function Mensajes() {
             <div className="t">
               <h2>Mensajes</h2>
               <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                {motivoDe.size > 0 && (
+                {nAtender > 0 && (
                   <button type="button" className="badge-pill b-hot" style={{ border: 0, cursor: 'pointer' }}
                     title="Te escribieron y nadie les ha contestado" onClick={() => setFiltro('atender')}>
-                    {motivoDe.size} por atender
+                    {nAtender} por atender
                   </button>
                 )}
                 <button
@@ -675,7 +718,7 @@ function Mensajes() {
             {(
               [
                 // El número va en su burbuja: dentro del texto, «Por atender (16)» se salía del botón.
-                ['atender', 'Por atender', motivoDe.size],
+                ['atender', 'Por atender', nAtender],
                 ['all', 'Todos', 0],
                 ['hot', 'Listos', 0],
                 ['new', 'Nuevos', 0],
@@ -700,9 +743,9 @@ function Mensajes() {
             ))}
           </div>
           <div className="convos">
-            {lista.length === 0 && (
+            {filas.length === 0 && (
               <p className="vacio">
-                {leads.length === 0
+                {leads.length === 0 && !(enTodo && correo.hilos.length)
                   ? 'Todavía no hay conversaciones.'
                   : filtro === 'por_aprobar'
                     ? 'No hay mensajes de Mia por aprobar.'
@@ -711,15 +754,44 @@ function Mensajes() {
                       : 'Sin resultados.'}
               </p>
             )}
-            {lista.map((l) => {
+            {filas.map((f) => {
+              if (f.k === 'correo') {
+                const h = f.h;
+                return (
+                  <div
+                    key={`correo:${h.contacto}`}
+                    className={`citem ${correoAbierto && correoSel === h.contacto ? 'active' : ''}`}
+                    onClick={() => {
+                      setCorreoSel(h.contacto);
+                      setEnChat(true);
+                    }}
+                  >
+                    <div className="ava-ini" style={{ background: colorDe(h.contacto) }}>{iniciales(h.nombre, h.contacto)}</div>
+                    <span className="citem__canal citem__canal--correo" title="Correo" aria-label="Correo"><Mail size={11} /></span>
+                    <div className="info">
+                      <div className="top">
+                        <b>{h.nombre}</b>
+                        <span className="time">{cuando(new Date(h.fecha))}</span>
+                      </div>
+                      <div className="prev">{h.asunto ? `${h.asunto} · ` : ''}{h.resumen}</div>
+                      {porResponder(h) && (
+                        <div className="por-atender" style={{ marginTop: 5, fontSize: 12, fontWeight: 600, color: '#D8430B' }}>● Espera tu respuesta</div>
+                      )}
+                      {porRevisar(h) && <span className="bco__nuevo">Nuevo · por revisar</span>}
+                    </div>
+                  </div>
+                );
+              }
+              const l = f.l;
               const li = intent(l.intent);
               const on = botPendiente[l.id] ?? l.botActivo;
               return (
                 <div
                   key={l.id}
-                  className={`citem ${activoId === l.id ? 'active' : ''}`}
+                  className={`citem ${activoId === l.id && !correoAbierto ? 'active' : ''}`}
                   onClick={() => {
                     setActivoId(l.id);
+                    setCorreoSel(null);
                     setEnChat(true);
                   }}
                 >
@@ -727,6 +799,9 @@ function Mensajes() {
                     {iniciales(nombreEnLista(l), l.phone)}
                   </div>
                   <span className="botdot" style={{ background: on ? 'var(--bot-on)' : 'var(--bot-off)' }} />
+                  {enTodo && correo.disponible && (
+                    <span className="citem__canal citem__canal--wa" title="WhatsApp" aria-label="WhatsApp"><MessageCircle size={11} /></span>
+                  )}
                   <div className="info">
                     <div className="top">
                       <b>{nombreEnLista(l) || telefono(l.phone)}</b>
@@ -795,6 +870,13 @@ function Mensajes() {
               />
             </div>
           </div>
+
+          {/* Lo del contacto, en todos los canales: etiquetas, próximo paso, responsable y notas (datos 0043/0044). */}
+          {activo && companyId && (
+            <div className="wa-contacto">
+              <BarraContacto companyId={companyId} clave={claveLead(activo.id)} />
+            </div>
+          )}
 
           <div className={`banner ${!botActivo ? 'show' : ''}`}>
             <AlertTriangle size={16} /> Bot pausado — tú tienes el control. Mia no responderá a este
@@ -890,12 +972,6 @@ function Mensajes() {
               </button>
             )}
           </div>
-          {/* Las etiquetas del contacto: las mismas en el correo y en el CRM (datos 0043). */}
-          {activo && companyId && (
-            <div style={{ marginTop: 10 }}>
-              <EtiquetasContacto companyId={companyId} clave={claveLead(activo.id)} />
-            </div>
-          )}
           <div className="kv" style={{ marginTop: 10 }}>
             <b>Nombre</b>
             <span>{activo?.name || '—'}</span>

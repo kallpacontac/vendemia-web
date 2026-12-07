@@ -33,16 +33,26 @@
  * cada columna, primero lo que pide algo (lo urgente arriba); lo que solo espera va más apagado.
  * La cabecera de cada columna dice cuántos piden algo. Las tarjetas de correo salen aquí también
  * (lib/panel/prospectos.ts) y abren el correo; las etiquetas son las del contacto.
+ *
+ * LO DE HIGHLEVEL Y KOMMO (datos 0044, «dale con todas»). Dos botones más arriba: «Tareas para hoy»
+ * (próximos pasos vencidos o de hoy, como el «Vencidas / Hoy» de Kommo) y «Nuevos por revisar»
+ * (quien escribió por correo y nadie ha revisado). En la tarjeta: el paso con su fecha (rojo si
+ * venció), quién lo atiende, cuántas notas, y los avisos solos: Nuevo, Sin próximo paso,
+ * Estancado (14 días) y En riesgo (30), como las «smart tags» de HighLevel.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { CalendarCheck, ChevronDown, GripVertical, Hand, Mail, MessageCircle, PauseCircle, RotateCw, Search, Tag } from 'lucide-react';
+import { CalendarCheck, ChevronDown, GripVertical, Hand, Inbox, ListTodo, Mail, MessageCircle, NotebookPen, PauseCircle, RotateCw, Search, Tag, UserRound } from 'lucide-react';
 import { useCargar } from '@/components/panel/useCargar';
 import { useAvisar } from '@/components/panel/Avisos';
 import { cuando, diaMes, hora12, isoLocal, telefono } from '@/lib/panel/format';
+import { cuandoPaso } from '@/lib/panel/bandeja';
 import {
+  DIAS_EN_RIESGO,
+  DIAS_ESTANCADO,
   ETAPAS,
   HORAS_SEGUIMIENTO,
+  PIDE_PASO,
   enlaceDe,
   esMovible,
   getProspectos,
@@ -58,11 +68,22 @@ import './crm-arrastre.css';
 const TITULO = new Map(ETAPAS.map((e) => [e.id, e.titulo]));
 
 /** Los botones de arriba: cada uno deja en el tablero solo lo que pide esa acción. */
-type Foco = 'todo' | 'contestar' | 'seguimiento' | 'agendados';
+type Foco = 'todo' | 'contestar' | 'tareas' | 'seguimiento' | 'agendados' | 'revisar';
+/** El paso vence hoy o ya venció. */
+const pasoParaHoy = (p: Prospecto) => !!p.paso && cuandoPaso(p.paso.vence).tono !== 'futuro';
 const EN_FOCO: Record<Exclude<Foco, 'todo'>, (p: Prospecto) => boolean> = {
   contestar: (p) => p.etapa === 'te_toca' || p.correoEspera,
+  tareas: pasoParaHoy,
   seguimiento: (p) => p.seguimiento,
   agendados: (p) => p.etapa === 'demo',
+  revisar: (p) => p.porRevisar,
+};
+const VACIO: Record<Exclude<Foco, 'todo'>, string> = {
+  contestar: 'Todo contestado. 👌',
+  tareas: 'No hay pasos vencidos ni para hoy. 👌',
+  seguimiento: 'No hay nadie a quien escribirle otra vez.',
+  agendados: 'No hay nada agendado.',
+  revisar: 'No hay contactos nuevos por revisar.',
 };
 
 /** Lo que dice el tablero sobre arrastrar, según la regla. */
@@ -110,7 +131,8 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
     const m = new Map<Etapa, Prospecto[]>(ETAPAS.map((e) => [e.id, []]));
     for (const p of lista) {
       if (q && !p.nombre.toLowerCase().includes(q) && !p.etiqueta.toLowerCase().includes(q) && !p.telefono.includes(q)
-        && !(p.correo ?? '').includes(q) && !p.etiquetas.some((e) => e.toLowerCase().includes(q))) continue;
+        && !(p.correo ?? '').includes(q) && !p.etiquetas.some((e) => e.toLowerCase().includes(q))
+        && !(p.responsable ?? '').toLowerCase().includes(q) && !(p.paso?.texto ?? '').toLowerCase().includes(q)) continue;
       if (foco !== 'todo' && !EN_FOCO[foco](p)) continue;
       m.get(p.etapa)?.push(p);
     }
@@ -122,8 +144,11 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
   const cuenta = useMemo(
     () => ({
       contestar: lista.filter(EN_FOCO.contestar).length,
+      tareas: lista.filter(EN_FOCO.tareas).length,
+      vencidas: lista.filter((p) => p.paso && cuandoPaso(p.paso.vence).tono === 'vencido').length,
       seguimiento: lista.filter(EN_FOCO.seguimiento).length,
       agendados: lista.filter(EN_FOCO.agendados).length,
+      revisar: lista.filter(EN_FOCO.revisar).length,
     }),
     [lista],
   );
@@ -254,6 +279,15 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
             alTocar={() => setFoco((f) => (f === 'contestar' ? 'todo' : 'contestar'))}
           />
           <BotonFoco
+            activo={foco === 'tareas'}
+            tono={cuenta.vencidas ? 'urge' : 'aviso'}
+            icono={<ListTodo size={18} />}
+            numero={cuenta.tareas}
+            titulo="Tareas para hoy"
+            detalle={cuenta.vencidas ? `${cuenta.vencidas} vencida${cuenta.vencidas === 1 ? '' : 's'} · próximos pasos de hoy` : 'Próximos pasos de hoy y vencidos'}
+            alTocar={() => setFoco((f) => (f === 'tareas' ? 'todo' : 'tareas'))}
+          />
+          <BotonFoco
             activo={foco === 'seguimiento'}
             tono="aviso"
             icono={<RotateCw size={18} />}
@@ -271,6 +305,17 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
             detalle="Tienen la llamada o la cita reservada"
             alTocar={() => setFoco((f) => (f === 'agendados' ? 'todo' : 'agendados'))}
           />
+          {(cuenta.revisar > 0 || foco === 'revisar') && (
+            <BotonFoco
+              activo={foco === 'revisar'}
+              tono="nuevo"
+              icono={<Inbox size={18} />}
+              numero={cuenta.revisar}
+              titulo="Nuevos por revisar"
+              detalle="Te escribieron por correo por primera vez: agrégalos, únelos o descártalos"
+              alTocar={() => setFoco((f) => (f === 'revisar' ? 'todo' : 'revisar'))}
+            />
+          )}
         </div>
       )}
 
@@ -307,7 +352,7 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
         <div className="vacio">Cargando…</div>
       ) : foco !== 'todo' && visibles.length === 0 ? (
         <div className="vacio">
-          {foco === 'contestar' ? 'Todo contestado. 👌' : foco === 'seguimiento' ? 'No hay nadie a quien escribirle otra vez.' : 'No hay nada agendado.'}
+          {VACIO[foco]}
         </div>
       ) : (
         <div ref={columnasRef} className={`tcl__columnas ${arrastre ? 'tcl__columnas--arrastrando' : ''}`}>
@@ -390,7 +435,7 @@ function BotonFoco({
   alTocar,
 }: {
   activo: boolean;
-  tono: 'urge' | 'aviso' | 'ok';
+  tono: 'urge' | 'aviso' | 'ok' | 'nuevo';
   icono: React.ReactNode;
   numero: number;
   titulo: string;
@@ -417,6 +462,8 @@ type Tono = 'urge' | 'aviso' | 'ok' | 'espera';
 interface QueToca {
   texto: string;
   tono: Tono;
+  /** Es el próximo paso puesto a mano (no se repite abajo). */
+  esPaso?: boolean;
 }
 
 /** «2026-12-07 18:00» → «hoy 6:00 pm», «mañana 10:00 am», «lun 14 dic · 6:00 pm». */
@@ -433,24 +480,35 @@ function cuandoCita(s: string): { texto: string; hoy: boolean; pasada: boolean }
   return { texto, hoy: dia === hoy, pasada: s < ahora };
 }
 
-/** Qué toca con este contacto, en una línea que empieza por el verbo. null = nada que hacer. */
+/**
+ * Qué toca con este contacto, en una línea que empieza por el verbo. null = nada que hacer.
+ * El orden es la prioridad: contestar; un paso vencido; la cita; el paso de hoy; escribir otra vez;
+ * y lo que viene (cita o paso).
+ */
 function queToca(p: Prospecto): QueToca | null {
   const deWhatsapp = p.canal === 'whatsapp' && p.etapa === 'te_toca' && p.ultimoDeQuien === 'cliente' && !p.ultimoMensaje.startsWith('✉');
   if (p.etapa === 'te_toca' || p.correoEspera) {
     const donde = deWhatsapp ? 'su WhatsApp' : p.correoEspera || p.canal === 'correo' ? 'su correo' : 'su mensaje';
     return { texto: `Responde ${donde} · ${cuando(p.ultimoAt)}`, tono: 'urge' };
   }
-  if (p.etapa === 'demo' && p.demoEn) {
-    const c = cuandoCita(p.demoEn);
-    if (c.pasada) return { texto: `La cita ya fue (${c.texto}): haz el seguimiento`, tono: 'aviso' };
-    return { texto: `Cita ${c.texto}${c.hoy ? ' · prepárate' : ''}`, tono: c.hoy ? 'urge' : 'ok' };
-  }
-  if (p.seguimiento) return { texto: `Escríbele otra vez · sin respuesta desde ${cuando(p.ultimoAt)}`, tono: 'aviso' };
+  const paso = p.paso ? { ...p.paso, c: cuandoPaso(p.paso.vence) } : null;
+  if (paso?.c.tono === 'vencido') return { texto: `${paso.texto} · vencido ${paso.c.texto}`, tono: 'urge', esPaso: true };
+  const cita = p.etapa === 'demo' && p.demoEn ? cuandoCita(p.demoEn) : null;
+  if (cita?.pasada && !paso) return { texto: `La cita ya fue (${cita.texto}): haz el seguimiento`, tono: 'aviso' };
+  if (cita?.hoy && !cita.pasada) return { texto: `Cita ${cita.texto} · prepárate`, tono: 'urge' };
+  if (paso?.c.tono === 'hoy') return { texto: `${paso.texto} · hoy`, tono: 'aviso', esPaso: true };
+  if (p.seguimiento && !paso) return { texto: `Escríbele otra vez · sin respuesta desde ${cuando(p.ultimoAt)}`, tono: 'aviso' };
+  if (cita && !cita.pasada) return { texto: `Cita ${cita.texto}`, tono: 'ok' };
+  if (paso) return { texto: `${paso.texto} · ${paso.c.texto}`, tono: 'ok', esPaso: true };
   if ((p.etapa === 'respondio' || p.etapa === 'interesado') && p.ultimoDeQuien === 'nosotros') {
     return { texto: 'Esperando que conteste', tono: 'espera' };
   }
   return null;
 }
+
+/** En Respondió o Interesado sin nada que hacer anotado: ahí se enfría la venta (Kommo, «sin tareas»). */
+const sinPaso = (p: Prospecto) => !p.paso && PIDE_PASO.includes(p.etapa);
+const dias = (d: Date | null) => (d ? Math.floor((Date.now() - d.getTime()) / 86400_000) : 0);
 
 /** Para ordenar dentro de la columna: lo que pide algo arriba, y lo urgente primero. */
 function rango(p: Prospecto): number {
@@ -483,6 +541,15 @@ function Tarjeta({ p, sinClic }: { p: Prospecto; sinClic?: React.MutableRefObjec
           {p.ultimoDeQuien === 'nosotros' ? 'Tú: ' : ''}{p.ultimoMensaje}
         </span>
       )}
+      {(p.porRevisar || p.nuevo || p.quieto || sinPaso(p)) && (
+        <span className="tcl__avisos">
+          {p.porRevisar ? <span className="tcl__aviso tcl__aviso--nuevo">Nuevo · por revisar</span>
+            : p.nuevo && <span className="tcl__aviso tcl__aviso--nuevo">Nuevo</span>}
+          {p.quieto === 'riesgo' && <span className="tcl__aviso tcl__aviso--riesgo" title={`${DIAS_EN_RIESGO} días o más sin un mensaje`}>En riesgo · {dias(p.ultimoAt)} días quieto</span>}
+          {p.quieto === 'estancado' && <span className="tcl__aviso tcl__aviso--quieto" title={`${DIAS_ESTANCADO} días o más sin un mensaje`}>Estancado · {dias(p.ultimoAt)} días</span>}
+          {sinPaso(p) && <span className="tcl__aviso tcl__aviso--sin-paso" title="Ponle qué toca y cuándo, desde su conversación">Sin próximo paso</span>}
+        </span>
+      )}
       <span className="tcl__pie">
         <span className="tcl__canales" aria-label={`Canales: ${[p.canal === 'whatsapp' && 'WhatsApp', p.correo && 'correo'].filter(Boolean).join(' y ')}`}>
           {p.canal === 'whatsapp' && <MessageCircle size={13} aria-hidden />}
@@ -492,6 +559,12 @@ function Tarjeta({ p, sinClic }: { p: Prospecto; sinClic?: React.MutableRefObjec
         {p.etiqueta && !p.etiquetas.some((e) => e.toLowerCase() === p.etiqueta.toLowerCase()) && (
           <span className="tcl__sello tcl__sello--campana" title={`Campaña: ${p.etiqueta}`}>{p.etiqueta}</span>
         )}
+        {p.paso && !toca?.esPaso && (() => {
+          const c = cuandoPaso(p.paso.vence);
+          return <span className={`tcl__sello tcl__sello--paso-${c.tono}`} title="Próximo paso">→ {p.paso.texto} · {c.texto}</span>;
+        })()}
+        {p.responsable && <span className="tcl__sello tcl__sello--resp" title="Lo atiende"><UserRound size={12} /> {p.responsable}</span>}
+        {p.notas > 0 && <span className="tcl__sello tcl__sello--notas" title={`${p.notas} nota${p.notas === 1 ? '' : 's'} del equipo`}><NotebookPen size={12} /> {p.notas}</span>}
         {p.miaEnPausa && <span className="tcl__sello"><PauseCircle size={12} /> Mia en pausa</span>}
         {p.aMano && <span className="tcl__sello tcl__sello--mano"><Hand size={12} /> A mano</span>}
         {p.telefono && !nombreEsTelefono ? <span className="tcl__tel">{telefono(p.telefono)}</span>

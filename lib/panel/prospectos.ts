@@ -42,10 +42,19 @@
  *     correo: «Te toca a ti» si espera, «Respondió» si le contestamos. «Hecho» la saca.
  *   · Las etiquetas son del contacto (bandeja_contactos): las mismas en los dos canales.
  * El correo solo lo ven el dueño y el administrador: al empleado le sale el tablero de WhatsApp.
+ *
+ * LO DE HIGHLEVEL Y KOMMO (datos 0044, 7-dic: «dale con todas»):
+ *   · Próximo paso (Kommo): qué toca y cuándo; vencido sale en rojo. Sin paso en Respondió o
+ *     Interesado, la tarjeta lo avisa: ahí es donde se enfría la venta.
+ *   · Responsable y notas internas, del contacto.
+ *   · Avisos solos (las «smart tags» de HighLevel): Nuevo (llegó hace 3 días o menos), Estancado
+ *     (14 días sin un mensaje en ningún canal) y En riesgo (30). Solo donde hay venta en curso.
+ *   · Nuevos por revisar (Kommo, «Incoming leads»): quien solo escribió por correo y nadie ha
+ *     tocado todavía (ni respondido, ni etiquetado, ni «Agregar»).
  */
 import { supabase } from '@/lib/supabase/client';
 import { demoActivo } from './demo';
-import { etiquetasDeTodos } from './bandeja';
+import { contactosDeTodos, equipoBandeja, type EnCrm, type Paso } from './bandeja';
 import type { LeadIntent, LeadStatus } from '@/lib/supabase/types';
 
 export type Etapa = 'te_toca' | 'contactado' | 'respondio' | 'interesado' | 'demo' | 'cliente' | 'bot' | 'no_interesa';
@@ -70,6 +79,14 @@ export const ETAPAS: { id: Etapa; titulo: string; ayuda: string; principal: bool
 export const HORAS_SEGUIMIENTO = 48;
 /** Las columnas donde un silencio largo pide seguimiento: hubo conversación y no se cerró. */
 const CON_SEGUIMIENTO: Etapa[] = ['respondio', 'interesado'];
+
+/** Los avisos solos de la tarjeta, como las «smart tags» de HighLevel. */
+export const DIAS_NUEVO = 3;
+export const DIAS_ESTANCADO = 14;
+export const DIAS_EN_RIESGO = 30;
+/** Donde hay una venta en curso: ahí importa que no se enfríe ni que falte el próximo paso. */
+export const EN_CURSO: Etapa[] = ['te_toca', 'respondio', 'interesado', 'demo'];
+export const PIDE_PASO: Etapa[] = ['respondio', 'interesado'];
 
 export type ReglaCrm = 'auto' | 'hibrido' | 'manual';
 
@@ -109,7 +126,26 @@ export interface Prospecto {
   etiquetas: string[];
   /** La próxima cita/demo («2026-12-07 18:00», hora local), o la última si ya pasaron todas. */
   demoEn: string | null;
+  /** Lo que toca y cuándo (datos 0044). */
+  paso: Paso | null;
+  /** El nombre de quien lo atiende, o null. */
+  responsable: string | null;
+  notas: number;
+  /** Llegó hace DIAS_NUEVO días o menos. */
+  nuevo: boolean;
+  /** Solo de correo y nadie lo ha tocado: Agregar · Es el mismo que… · Descartar. */
+  porRevisar: boolean;
+  /** Días sin un mensaje en ningún canal, si la venta sigue en curso y pasa de DIAS_ESTANCADO. */
+  quieto: 'estancado' | 'riesgo' | null;
 }
+
+/** Estancado / en riesgo: solo con la venta en curso. */
+export function quietoDe(etapa: Etapa, ultimoAt: Date | null, ahora = Date.now()): Prospecto['quieto'] {
+  if (!EN_CURSO.includes(etapa) || !ultimoAt) return null;
+  const dias = (ahora - ultimoAt.getTime()) / 86400_000;
+  return dias >= DIAS_EN_RIESGO ? 'riesgo' : dias >= DIAS_ESTANCADO ? 'estancado' : null;
+}
+const esNuevo = (d: Date | null, ahora = Date.now()) => !!d && ahora - d.getTime() <= DIAS_NUEVO * 86400_000;
 
 /** Se puede arrastrar: solo los contactos de WhatsApp (el correo suelto no tiene ficha que mover). */
 export const esMovible = (p: Prospecto) => p.canal === 'whatsapp';
@@ -178,6 +214,7 @@ interface FilaLead {
   status: LeadStatus | null;
   intent: LeadIntent | null;
   bot_active: number | null;
+  created_ts?: string | null;
   ultimo?: { role: string; content: string; created_ts: string | null; media_type?: string | null }[];
   suyo?: { id: string }[];
 }
@@ -217,9 +254,9 @@ export async function ponerEtapa(companyId: string, leadId: string, etapa: Etapa
 export async function getProspectos(companyId: string): Promise<TableroCrm> {
   if (demoActivo()) return { prospectos: [], regla: 'auto' };
   const sb = supabase();
-  const [leads, escal, citas, aMano, hilosCorreo, etiquetas] = await Promise.all([
+  const [leads, escal, citas, aMano, hilosCorreo, aManoContacto, equipo] = await Promise.all([
     sb.from('leads')
-      .select('id, phone, name, notas_salon, status, intent, bot_active, ultimo:messages(role, content, created_ts, media_type), suyo:messages(id)')
+      .select('id, phone, name, notas_salon, status, intent, bot_active, created_ts, ultimo:messages(role, content, created_ts, media_type), suyo:messages(id)')
       .eq('company_id', companyId)
       .eq('suyo.role', 'user')
       .order('created_at', { referencedTable: 'ultimo', ascending: false })
@@ -231,8 +268,19 @@ export async function getProspectos(companyId: string): Promise<TableroCrm> {
     getAMano(companyId),
     // Solo dueño/administrador y con la 0041: si no, sin correo (el tablero sigue con WhatsApp).
     sb.rpc('correo_hilos', { p_company: companyId }).then((r) => (r.error ? [] : ((r.data ?? []) as HiloCorreo[])), () => [] as HiloCorreo[]),
-    etiquetasDeTodos(companyId).catch(() => new Map<string, string[]>()),
+    contactosDeTodos(companyId).catch(() => new Map<string, EnCrm>()),
+    equipoBandeja(companyId),
   ]);
+  const nombreEquipo = new Map(equipo.map((e) => [e.id, e.yo ? 'Tú' : e.nombre]));
+  const delContacto = (clave: string) => {
+    const c = aManoContacto.get(clave);
+    return {
+      etiquetas: c?.etiquetas ?? [],
+      paso: c?.paso ?? null,
+      responsable: c?.responsable ? nombreEquipo.get(c.responsable) ?? 'Alguien del equipo' : null,
+      notas: c?.notas ?? 0,
+    };
+  };
   if (leads.error) throw leads.error;
 
   const escPorLead = new Map<string, Set<string>>();
@@ -283,6 +331,7 @@ export async function getProspectos(companyId: string): Promise<TableroCrm> {
         ultimoDeQuien = hc.espera ? 'cliente' : 'nosotros';
         ultimoMensaje = `✉ ${hc.asunto ? `${hc.asunto} · ` : ''}${hc.resumen}`;
       }
+      const creado = l.created_ts ? new Date(l.created_ts) : null;
       return {
         id: l.id,
         nombre,
@@ -299,8 +348,11 @@ export async function getProspectos(companyId: string): Promise<TableroCrm> {
         canal: 'whatsapp',
         correo: hc?.contacto ?? null,
         correoEspera: !!hc && esperaCorreo(hc),
-        etiquetas: etiquetas.get(`lead:${l.id}`) ?? [],
         demoEn: demoPorLead.get(l.id) ?? null,
+        ...delContacto(`lead:${l.id}`),
+        nuevo: esNuevo(creado),
+        porRevisar: false,
+        quieto: quietoDe(etapa, ultimoAt),
       } satisfies Prospecto;
     });
 
@@ -326,8 +378,13 @@ export async function getProspectos(companyId: string): Promise<TableroCrm> {
       canal: 'correo',
       correo: h.contacto,
       correoEspera: h.espera,
-      etiquetas: h.etiquetas ?? etiquetas.get(`correo:${h.contacto}`) ?? [],
       demoEn: null,
+      ...delContacto(`correo:${h.contacto}`),
+      ...(h.etiquetas ? { etiquetas: h.etiquetas } : {}),
+      nuevo: esNuevo(h.primero ? new Date(h.primero) : null),
+      // Sin la 0044 no viene `revisado`: nadie sale «por revisar».
+      porRevisar: h.revisado === false,
+      quieto: quietoDe(etapa, ultimoAt),
     });
   }
   prospectos.sort((a, b) => (b.ultimoAt?.getTime() ?? 0) - (a.ultimoAt?.getTime() ?? 0));
@@ -345,6 +402,9 @@ interface HiloCorreo {
   tipo?: 'persona' | 'promocion' | 'aviso';
   etiquetas?: string[];
   hecho?: boolean;
+  /** Desde la 0044. */
+  revisado?: boolean;
+  primero?: string;
 }
 
 /** «2026-12-07 18:00» de ahora, en hora local, para comparar con slot_start (texto local). */

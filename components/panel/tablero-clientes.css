@@ -124,3 +124,21 @@
 .tcl__sello--etiqueta { background: #EEF2FF; color: #3730A3; }
 .tcl__sello--campana { background: var(--tcl-fondo); color: var(--tcl-suave); }
 .tcl__tel { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* ── Lo de HighLevel y Kommo (datos 0044) ─────────────────────────────── */
+@media (min-width: 640px) {
+  .tcl__hacer { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+}
+.tcl__foco--nuevo .tcl__foco-icono { background: #E0EAFF; color: #1D4ED8; }
+.tcl__foco--nuevo.tcl__foco--activo { border-color: #1D4ED8; }
+.tcl__avisos { display: flex; flex-wrap: wrap; gap: 4px; }
+.tcl__aviso { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; line-height: 1.6; }
+.tcl__aviso--nuevo { background: #E0EAFF; color: #1D4ED8; }
+.tcl__aviso--quieto { background: #EEEEEA; color: #57574F; }
+.tcl__aviso--riesgo { background: #FEECEB; color: #B42318; }
+.tcl__aviso--sin-paso { background: #FFF4E5; color: #9A4A00; }
+.tcl__sello--paso-futuro { background: #ECFDF3; color: #05603A; }
+.tcl__sello--paso-hoy { background: #FFF4E5; color: #9A4A00; }
+.tcl__sello--paso-vencido { background: #FEECEB; color: #B42318; }
+.tcl__sello--resp { background: #F4EBFF; color: #5B21B6; }
+.tcl__sello--notas { background: #FEF7C3; color: #713B12; }

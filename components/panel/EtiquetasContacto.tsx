@@ -8,13 +8,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { Plus, Tag, X } from 'lucide-react';
 import { useAvisar } from '@/components/panel/Avisos';
-import { ETIQUETAS_COMUNES, leerContacto, marcarContacto } from '@/lib/panel/bandeja';
+import { ETIQUETAS_COMUNES, leerContacto, marcarContacto, type DelContacto } from '@/lib/panel/bandeja';
 import './etiquetas-contacto.css';
 
 export default function EtiquetasContacto({
   companyId,
   clave,
   inicial,
+  cargado,
   alCambiar,
 }: {
   companyId: string;
@@ -22,6 +23,8 @@ export default function EtiquetasContacto({
   /** Si ya se tienen (de la lista), para no esperar a la base. */
   inicial?: string[];
   alCambiar?: (etiquetas: string[]) => void;
+  /** Si quien lo usa ya leyó el contacto (BarraContacto): null mientras carga. Sin esto, lo lee solo. */
+  cargado?: DelContacto | null;
 }) {
   const avisar = useAvisar();
   const [etiquetas, setEtiquetas] = useState<string[]>(inicial ?? []);
@@ -31,9 +34,17 @@ export default function EtiquetasContacto({
   const [escribiendo, setEscribiendo] = useState(false);
   const caja = useRef<HTMLDivElement>(null);
 
+  const deFuera = cargado !== undefined;
+  useEffect(() => {
+    if (!deFuera || !cargado) return;
+    setEtiquetas(cargado.etiquetas);
+    setUsadas(cargado.usadas);
+  }, [deFuera, cargado]);
+
   useEffect(() => {
     let vivo = true;
     setEtiquetas(inicial ?? []);
+    if (deFuera) return;
     void leerContacto(companyId, clave).then((d) => {
       if (!vivo || !d) return;
       setEtiquetas(d.etiquetas);
@@ -44,7 +55,7 @@ export default function EtiquetasContacto({
     };
     // `inicial` cambia de referencia en cada carga de la lista: solo importa al cambiar de contacto.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [companyId, clave]);
+  }, [companyId, clave, deFuera]);
 
   useEffect(() => {
     if (!abierto) return;
