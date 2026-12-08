@@ -1079,11 +1079,14 @@ export const PRICING = {
         { icon: 'chart', label: 'Resumen diario en tu WhatsApp', tooltip: 'Llega cada mañana a las 8, con lo que pasó ayer.' },
         { icon: 'check', label: 'Entiende audios y fotos' },
         { icon: 'check', label: 'Te pasa la conversación cuando hace falta' },
+        { icon: 'check', label: 'Tu catálogo en un enlace para Instagram' },
       ],
       // LO QUE VIENE SE ENSEÑA SEPARADO Y CON SU ETIQUETA. Mezclarlo con lo que
       // ya funciona es prometer algo que un cliente de hoy no recibe.
+      // 7-dic-2026: al revés también falla. BC Group leyó aquí como «pendiente»
+      // lo que ya estaba hecho (sedes, boletas, sellos…) y pidió plazos. Lo que
+      // sale en producción pasa a `specs` el mismo día.
       pronto: [
-        'Tu catálogo en un enlace para Instagram',
         'Reporte mensual de lo que vendió Mia',
         'Zonas y costo de envío',
       ],
@@ -1106,18 +1109,18 @@ export const PRICING = {
         { icon: 'check', label: 'Avisa cuando se libera un cupo o vuelve el stock' },
         { icon: 'chart', label: 'Métricas: de dónde vienen y cuánto vendes' },
         { icon: 'check', label: 'Lo que Mia no supo contestar, para completarlo' },
+        { icon: 'calendar', label: 'Adelanto para reservar', tooltip: 'Por Yape, Plin o transferencia.' },
+        { icon: 'shield', label: 'Tarjeta de sellos, cumpleaños y reseñas en Google' },
+        { icon: 'chart', label: 'Exportar a Excel para tu contador', tooltip: 'Ventas, gastos, caja y clientes en un solo archivo.' },
       ],
-      pronto: [
-        'Adelanto por Yape para reservar',
-        'Pedir reseñas en Google tras la visita',
-        'Tarjeta de sellos y saludos de cumpleaños',
-        'Lista de espera para horarios llenos',
-        'Exportar a Excel para tu contador',
-      ],
+      // «Lista de espera para horarios llenos» salió: es el «Avisa cuando se
+      // libera un cupo» de arriba.
+      pronto: [],
     },
     {
-      // Decía "para el que tiene más de un local", pero varias sedes todavía
-      // no existe. Lo que sí tiene hoy es todo lo de manejar a un equipo.
+      // Decía "para el que tiene más de un local" cuando varias sedes no
+      // existía. Desde nov-2026 sí (agenda, caja y métricas por sede), pero el
+      // plan sigue nombrándose por el equipo, que es lo que más pesa.
       header: 'Best Seller · para el que ya tiene equipo',
       price: 229,
       featured: false,
@@ -1131,10 +1134,10 @@ export const PRICING = {
         { icon: 'chart', label: 'Caja del día con gastos' },
         { icon: 'shield', label: 'Avisos al dueño y al administrador' },
         { icon: 'check', label: 'Onboarding a medida', tooltip: 'Cargamos tu catálogo y tus horarios contigo.' },
+        { icon: 'chart', label: 'Varias sedes en un solo panel' },
+        { icon: 'check', label: 'Boletas y facturas electrónicas' },
       ],
       pronto: [
-        'Boletas y facturas electrónicas',
-        'Varias sedes en un solo panel',
         'Instagram y Messenger con la misma Mia',
         'Cobro con tarjeta por enlace',
       ],

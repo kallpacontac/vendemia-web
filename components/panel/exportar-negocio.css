@@ -1,0 +1,34 @@
+/* «Exportar a Excel» de la Caja (ExportarNegocio.tsx). En el celular, hoja desde abajo como los
+   demás menús del panel (barra-contacto.css). */
+.exn { position: relative; }
+.exn__boton { display: inline-flex; align-items: center; gap: 6px; }
+.exn__corto { display: none; }
+.exn__menu {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 60; width: 320px; padding: 14px;
+  border: 1px solid var(--line, #E5E5E0); border-radius: 12px; background: #fff; box-shadow: 0 12px 32px rgba(0, 0, 0, .12);
+  display: flex; flex-direction: column; gap: 10px;
+}
+.exn__cabeza { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.exn__cabeza strong { font-size: 15px; color: var(--ink); }
+.exn__cerrar { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 0;
+  border-radius: 8px; background: transparent; color: var(--ink-mute); cursor: pointer; }
+.exn__cerrar:hover { background: var(--bg-soft, #F3F3EF); }
+.exn__ayuda, .exn__rango { margin: 0; font-size: 13px; line-height: 1.45; color: var(--ink-soft); }
+.exn__chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.exn__chip { min-height: 36px; padding: 6px 12px; border: 1px solid var(--line, #E5E5E0); border-radius: 999px;
+  background: #fff; color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
+.exn__chip:hover { border-color: var(--ink-mute); }
+.exn__chip--on { border-color: var(--brand, #FF4900); background: var(--brand, #FF4900); color: #fff; font-weight: 600; }
+.exn__chip:focus-visible, .exn__ir:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.exn__fechas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.exn__fechas label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--ink-soft); }
+.exn__fechas input { min-height: 40px; padding: 6px 8px; border: 1px solid var(--line, #E5E5E0); border-radius: 8px; font: inherit; font-size: 16px; color: var(--ink); background: #fff; }
+.exn__ir { width: 100%; justify-content: center; }
+@media (max-width: 560px) {
+  .exn__largo { display: none; }
+  .exn__corto { display: inline; }
+  .exn__menu {
+    position: fixed; top: auto; right: 8px; bottom: 8px; left: 8px; width: auto; max-height: 80vh; overflow-y: auto; z-index: 120;
+    border-radius: 16px; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .35);
+  }
+}
