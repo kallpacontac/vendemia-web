@@ -5,9 +5,9 @@ import Link from 'next/link';
 import gsap from 'gsap';
 import { MessageSquare, ShieldCheck, CalendarCheck, BarChart3, Check, Clock, Info } from 'lucide-react';
 import RevealHeading from '@/components/RevealHeading';
-import { PRICING, RELATED } from '@/lib/content';
+import { PRICING, RELATED, whatsappLink } from '@/lib/content';
 import { registerGsap, prefersReducedMotion, DIRECTIONAL_CUBIC } from '@/lib/motion';
-import { PLAN_SLUGS } from './plan-flow';
+import { PLAN_SLUGS, planName } from './plan-flow';
 
 /**
  * 8 · PRICING — dark (#000)
@@ -28,7 +28,7 @@ const ICONS = {
   check: Check,
 } as const;
 
-export default function Pricing({ startPath = '/empezar' }: { startPath?: string }) {
+export default function Pricing({ startPath = '/empezar', directContact = false }: { startPath?: string; directContact?: boolean }) {
   const [currency, setCurrency] = useState(0);
   const root = useRef<HTMLDivElement>(null);
   const priceRefs = useRef<(HTMLSpanElement | null)[]>([]);
@@ -247,6 +247,17 @@ export default function Pricing({ startPath = '/empezar' }: { startPath?: string
                     entra un plan sin el suyo. */}
                 {plan.cta ?? PRICING.cta}
               </Link>
+              {directContact && (
+                <a
+                  {...whatsappLink(
+                    `Consultar el plan ${planName(i)}`,
+                    `Hola, quiero consultar por el plan ${planName(i)} de Mia (${cur.symbol}${(plan.price * cur.rate).toFixed(0)} al mes) para mi negocio.`,
+                  )}
+                  className="mt-3 inline-flex min-h-11 items-center justify-center rounded-btn border border-[var(--border-dark)] px-3 text-center text-[14px] font-medium text-[var(--text-hi)] hover:border-[var(--orange-cta)] hover:bg-white/5 motion-safe:transition motion-safe:active:scale-[.96]"
+                >
+                  Consultar por WhatsApp
+                </a>
+              )}
             </div>
           ))}
         </div>

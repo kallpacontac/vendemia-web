@@ -1,6 +1,6 @@
 import BrandSurface from '@/components/landing/BrandSurface';
-import LandingPage from '@/components/landing/LandingPage';
+import LandingHome from '@/components/landing/LandingHome';
 
 export default function Page() {
-  return <BrandSurface><LandingPage /></BrandSurface>;
+  return <BrandSurface><LandingHome /></BrandSurface>;
 }

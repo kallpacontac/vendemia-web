@@ -14,7 +14,10 @@ import { FINAL_CTA, whatsappLink } from '@/lib/content';
  * El contenido va en el TERCIO SUPERIOR, no centrado verticalmente. Si lo
  * centras, el texto se come el degradado.
  */
-export default function FinalCta() {
+export default function FinalCta({
+  contactLabel = FINAL_CTA.cta,
+  contactMessage,
+}: { contactLabel?: string; contactMessage?: string } = {}) {
   return (
     <section
       id="final-cta"
@@ -79,7 +82,7 @@ export default function FinalCta() {
               "Prueba gratis" del navbar, así que el número vive en un único
               sitio y llegar por aquí ya es una demostración del producto. */}
           <a
-            {...whatsappLink(FINAL_CTA.cta)}
+            {...whatsappLink(contactLabel, contactMessage)}
             className="mt-8 inline-flex h-12 items-center rounded-full border px-7 text-[15px] font-semibold text-white transition-colors duration-[250ms] hover:bg-white/20"
             style={{
               background: 'rgba(255,255,255,.10)',
@@ -87,7 +90,7 @@ export default function FinalCta() {
               borderColor: 'rgba(255,255,255,.18)',
             }}
           >
-            {FINAL_CTA.cta}
+            {contactLabel}
           </a>
 
           {/* La garantía, repetida al lado del botón. No es redundante: este es

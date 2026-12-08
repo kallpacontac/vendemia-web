@@ -195,11 +195,6 @@ export default function BrandIntro() {
     const finish = () => {
       root.dataset.intro = 'done';
       document.body.removeAttribute('data-intro-locked');
-      try {
-        sessionStorage.setItem('intro_seen', '1');
-      } catch {
-        /* modo privado: da igual, se verá una vez más */
-      }
       const curtainEl = document.querySelector<HTMLElement>('.page-curtain');
       if (curtainEl) gsap.set(curtainEl, { clearProps: 'transform,zIndex,willChange' });
       // Y otra vez al soltar el scroll: la intro SIEMPRE deja al usuario en el

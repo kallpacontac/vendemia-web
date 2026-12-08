@@ -76,24 +76,6 @@ export const metadata: Metadata = {
 };
 
 /**
- * ⚠️ FLAG DE DESARROLLO — QUITAR ANTES DE PRODUCCIÓN
- *
- * En producción la intro se ve UNA VEZ POR SESIÓN (flag `intro_seen` en
- * sessionStorage). Eso es lo correcto: a la segunda visita es irritante.
- * Pero para trabajar en ella es insufrible tener que abrir una pestaña nueva
- * cada vez, así que en `npm run dev` se reproduce en cada recarga.
- *
- * Está atado a NODE_ENV, o sea que `npm run build` lo apaga solo y no puede
- * escaparse a producción. Aun así, si algún día alguien lo cambia a `true`
- * fijo, `scripts/audit.mjs` lo caza (comprobación 9).
- *
- * Para probar el comportamiento REAL sin hacer build:
- *   ?intro=0  → fuerza saltarla
- *   ?intro=1  → fuerza reproducirla
- */
-const REPLAY_INTRO_ON_RELOAD = process.env.NODE_ENV !== 'production';
-
-/**
  * Script bloqueante: decide ANTES del primer paint si la intro corre.
  * Sin esto habría un flash de la página en su sitio antes de que React
  * la desplace hacia abajo.
@@ -128,108 +110,18 @@ const INTRO_GATE = `
     });
   } catch (e) {}
 
-  /* ⚠️ TODO LO DE AQUÍ ABAJO ES SOLO DE LA LANDING.
+  // La portada se puede leer enseguida. La animación completa queda disponible
+  // para pruebas en /?intro=1. Las otras rutas conservan su hash y scroll.
+  var run = location.pathname === '/' &&
+    new URLSearchParams(location.search).get('intro') === '1' &&
+    !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  document.documentElement.dataset.intro = run ? 'run' : 'skip';
+  if (!run) return;
 
-     Este script vive en el layout raíz porque tiene que ser bloqueante y correr
-     en <head>, y eso solo se puede hacer aquí. Pero el panel también pasa por
-     este layout, y allí no hay intro, ni telón, ni una sola página que
-     preservar: borrarle el hash a /panel/mensajes#lead-3 o forzarle el scroll
-     al principio sería romper cosas que sí funcionan.
-
-     Y hay algo peor que romper el scroll: el acceso con Google y el enlace de
-     recuperar contraseña vuelven con credenciales en la URL. Con el flujo PKCE
-     el código va en la query (?code=...), que este script no toca, pero los
-     ERRORES siguen llegando en el hash (#error=access_denied&error_code=...) y
-     borrarlos deja al usuario ante un "no hay sesión" sin explicación. Ver
-     useSesionDeLaUrl.ts. Y si alguien volviera a 'implicit', ahí viajaría la
-     sesión entera en el hash y borrarlo dejaría a la gente fuera del panel.
-
-     La landing es "/" y nada más. El resto sale por aquí sin tocar nada. */
-  if (location.pathname !== '/') {
-    document.documentElement.dataset.intro = 'skip';
-    return;
-  }
-
-  /* ⚠️ Lo más importante de este script, y tiene que ir ANTES que nada.
-     Por defecto el navegador restaura la posición de scroll al recargar. En una
-     página normal eso se agradece; aquí lo rompe todo a la vez:
-
-       · el navbar es position:fixed DENTRO de .page-curtain, que durante la
-         intro está trasladado 100vh. Si scrollY ya valía ~100vh, el navbar
-         aterriza justo en el borde superior del viewport y se ve por encima
-         de la intro;
-       · al terminar el telón no estás en el hero sino donde estabas antes;
-       · y a media página las tres secciones sticky se ven solapadas, como
-         fundidas unas con otras.
-
-     Tres síntomas, una causa. 'manual' hace que la recarga empiece arriba. */
-  try { if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; } catch (e) {}
-
-  /* ⚠️ EL HASH SE BORRA, Y SE BORRA AQUÍ.
-
-     Esta landing es UNA página con una puerta de entrada: el hero. Los enlaces
-     del menú desplazan, pero no escriben la sección en la URL (ver
-     SmoothScroll.tsx). Aun así puede llegar un hash de fuera: un enlace viejo
-     ya compartido, un marcador, o el historial del navegador. Si se queda,
-     recargar te deja a media página — sin intro y sin titular — que es
-     justo lo que no queremos.
-
-     TIENE QUE SER EN ESTE SCRIPT y no en un efecto de React. Este script es
-     bloqueante y corre en <head>, o sea ANTES de que exista el elemento con ese
-     id: sin destino al que saltar, el navegador no salta y no hay nada que
-     deshacer. Hecho más tarde, el salto ya habría ocurrido y se vería ir y
-     volver.
-
-     Se usa replaceState y no pushState: no queremos dejar el hash en el
-     historial, queremos que desaparezca. Y se conserva la query porque de ahí
-     salen los modificadores ?intro=0 y ?intro=1 de aquí abajo.
-
-     ── Si algún día quieres enlaces profundos de verdad ──────────────────────
-     Quita este bloque Y devuelve el history.pushState de SmoothScroll.tsx.
-     Los dos, o quedará a medias. Ojo: entonces recargar volverá a dejar al
-     visitante donde estaba, no en el hero. */
   try {
-    if (location.hash) {
-      history.replaceState(null, '', location.pathname + location.search);
-    }
+    if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   } catch (e) {}
-
-  /* ⚠️ QUIEN LLEGA DESDE UN ANUNCIO NO VE LA INTRO.
-
-     La intro dura 2,7 s mas 0,7 s de telon: casi tres segundos y medio antes
-     de que el hero se pueda leer. Para quien llega por marca o por un enlace
-     eso es una entrada, y esta bien que la vea.
-
-     Para quien llega desde un anuncio es otra cosa. Ha hecho clic en una
-     promesa concreta, viene con un coste por clic detras, casi siempre desde
-     un telefono y muchas veces con datos moviles — y lo primero que se
-     encuentra es una animacion de marca de una marca que todavia no le importa.
-     Ahi tres segundos y medio no son elegancia: son la ventana entera en la
-     que se decide si se queda.
-
-     Se detecta por los parametros que ponen las propias plataformas (gclid de
-     Google, fbclid de Meta, ttclid de TikTok) y por cualquier utm_. No hace
-     falta configurar nada en los anuncios: ya vienen puestos.
-
-     Los dos forzados siguen mandando sobre todo lo demas, para poder probar:
-     ?intro=1 la reproduce aunque la visita venga de un anuncio, ?intro=0 la
-     salta siempre. */
-  try {
-    var replay = ${REPLAY_INTRO_ON_RELOAD};              /* ⚠️ DEV ONLY */
-    var q = new URLSearchParams(location.search);
-    var forced = q.get('intro');
-    var seen = (replay || forced === '1') ? null : sessionStorage.getItem('intro_seen');
-    var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var dePago = !!(q.get('gclid') || q.get('fbclid') || q.get('ttclid') ||
-                    q.get('msclkid') || q.get('utm_source') || q.get('utm_medium') ||
-                    q.get('utm_campaign'));
-    var run = forced === '0' ? false
-            : forced === '1' ? true
-            : (!seen && !reduced && !dePago);
-    document.documentElement.dataset.intro = run ? 'run' : 'skip';
-  } catch (e) {
-    document.documentElement.dataset.intro = 'skip';
-  }
 })();
 `;
 

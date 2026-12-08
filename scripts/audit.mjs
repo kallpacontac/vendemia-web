@@ -164,13 +164,12 @@ console.log('\n6 · Higiene de la intro');
 {
   const intro = read(join(ROOT, 'components/BrandIntro.tsx'));
   const layout = read(join(ROOT, 'app/layout.tsx'));
-  if (!layout.includes("sessionStorage.getItem('intro_seen')")) fail('no comprueba intro_seen');
-  if (!intro.includes("sessionStorage.setItem('intro_seen'")) fail('no marca intro_seen');
+  if (!layout.includes("new URLSearchParams(location.search).get('intro') === '1'")) fail('la intro debe activarse solo con ?intro=1');
   if (!layout.includes('prefers-reduced-motion')) fail('no comprueba prefers-reduced-motion');
   if (!intro.includes('Saltar')) fail('falta el botón de salto');
   if (!intro.includes('data-intro-locked')) fail('no bloquea el scroll durante la intro');
   if (!intro.includes('mark-rebirth')) fail('falta el detalle de continuidad del navbar');
-  ok('sessionStorage · skip · reduced-motion · scroll lock · renacimiento');
+  ok('activación explícita · skip · reduced-motion · scroll lock · renacimiento');
 }
 
 // ── 7 · Limpieza de ScrollTrigger ──────────────────────────
@@ -287,16 +286,6 @@ console.log('\n9 · Regresiones conocidas');
 // ── 10 · Flags de desarrollo que no deben llegar a producción ─
 console.log('\n10 · Flags de desarrollo');
 {
-  const layout = read(join(ROOT, 'app/layout.tsx'));
-  const m = layout.match(/const REPLAY_INTRO_ON_RELOAD\s*=\s*([^;]+);/);
-  if (!m) {
-    warn('no encuentro REPLAY_INTRO_ON_RELOAD — ¿ya se quitó?');
-  } else if (!m[1].includes('NODE_ENV')) {
-    fail(`REPLAY_INTRO_ON_RELOAD está fijado a "${m[1].trim()}" en vez de atado a NODE_ENV`);
-  } else {
-    ok('la repetición de la intro solo vive en desarrollo');
-  }
-
   // Cualquier otro TODO/FIXME marcado como bloqueante
   for (const f of files) {
     for (const line of read(f).split('\n')) {

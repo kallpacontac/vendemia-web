@@ -1,0 +1,101 @@
+.client-marquee__window {
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
+}
+
+.client-marquee__track[data-paused='true'] {
+  animation-play-state: paused;
+}
+
+@media (hover: hover) {
+  .client-marquee__window:hover .client-marquee__track {
+    animation-play-state: paused;
+  }
+}
+
+.client-marquee__list {
+  display: flex;
+  flex: none;
+  justify-content: space-around;
+  min-width: 100vw;
+}
+
+.client-marquee__item {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  width: clamp(148px, 15.5vw, 224px);
+  padding: 4px 12px;
+}
+
+.client-marquee__mark {
+  position: relative;
+  width: min(100%, var(--mark-width, 134px));
+  height: clamp(68px, 7vw, 92px);
+  overflow: hidden;
+}
+
+.client-marquee__mark img {
+  object-fit: contain;
+  filter: var(--mark-tone, grayscale(1) brightness(1.25) contrast(1.22)) url('#vendemia-client-logo-ink');
+}
+
+.client-marquee__mark--taco-chido {
+  --mark-width: 146px;
+  --mark-tone: grayscale(1) invert(1) brightness(1.7) contrast(1.4);
+}
+
+.client-marquee__mark--the-247 {
+  --mark-width: 152px;
+}
+
+.client-marquee__mark--the-247 img {
+  object-fit: cover;
+  transform: translateX(3%) scale(1.78);
+}
+
+.client-marquee__mark--liberte {
+  --mark-width: 140px;
+  --mark-tone: brightness(0) invert(1);
+}
+
+.client-marquee__mark--monkey {
+  --mark-tone: grayscale(1) invert(1) contrast(1.3);
+}
+
+.client-marquee__mark--fundexa {
+  --mark-width: 146px;
+  --mark-tone: grayscale(1) brightness(1.2) contrast(1.5);
+}
+
+.client-marquee__mark--kallpa {
+  --mark-width: 108px;
+  --mark-tone: grayscale(1) invert(1) brightness(1.65) contrast(1.25);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .client-marquee__window {
+    mask-image: none;
+    -webkit-mask-image: none;
+  }
+
+  .client-marquee__track {
+    width: 100%;
+    animation: none;
+  }
+
+  .client-marquee__list {
+    width: 100%;
+    min-width: 0;
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 20px;
+  }
+
+  .client-marquee__list[aria-hidden='true'],
+  .client-marquee__control {
+    display: none;
+  }
+}

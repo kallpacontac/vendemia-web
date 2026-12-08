@@ -27,9 +27,18 @@ import { registerGsap, prefersReducedMotion, cascadeText } from '@/lib/motion';
  * El constructor está en content.ts, junto al número: ahora también lo usa el
  * CTA final. Ahí está el porqué de cada atributo.
  */
-const cta = whatsappLink(NAV_CTA.solid);
-
-export default function Navbar({ wordmark }: { wordmark?: ReactNode } = {}) {
+export default function Navbar({
+  wordmark,
+  links = NAV_LINKS,
+  contactLabel = NAV_CTA.solid,
+  contactMessage,
+}: {
+  wordmark?: ReactNode;
+  links?: readonly { label: string; href: string; hasChevron: boolean }[];
+  contactLabel?: string;
+  contactMessage?: string;
+} = {}) {
+  const cta = whatsappLink(contactLabel, contactMessage);
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const markRef = useRef<HTMLSpanElement>(null);
@@ -149,7 +158,7 @@ export default function Navbar({ wordmark }: { wordmark?: ReactNode } = {}) {
             </a>
 
             <div className="hidden items-center gap-7 lg:flex">
-              {NAV_LINKS.map((link) => (
+              {links.map((link) => (
                 <a
                   key={link.label}
                   href={link.href}
@@ -177,7 +186,7 @@ export default function Navbar({ wordmark }: { wordmark?: ReactNode } = {}) {
                 onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--orange-cta-hover)')}
                 onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--orange-cta)')}
               >
-                {NAV_CTA.solid}
+                {contactLabel}
               </a>
             </div>
 
@@ -217,7 +226,7 @@ export default function Navbar({ wordmark }: { wordmark?: ReactNode } = {}) {
           </a>
 
           <div className="flex items-center gap-6">
-            {NAV_LINKS.map((link) => (
+            {links.map((link) => (
               <a
                 key={link.label}
                 href={link.href}
@@ -241,7 +250,7 @@ export default function Navbar({ wordmark }: { wordmark?: ReactNode } = {}) {
             className="flex h-9 items-center gap-2 rounded-full bg-white px-5 text-[14px] font-medium"
             style={{ color: 'var(--text-dark)' }}
           >
-            {NAV_CTA.solid}
+            {contactLabel}
           </a>
         </nav>
       </div>
@@ -268,7 +277,7 @@ export default function Navbar({ wordmark }: { wordmark?: ReactNode } = {}) {
           </div>
 
           <div className="mt-12 flex flex-col gap-6">
-            {NAV_LINKS.map((link) => (
+            {links.map((link) => (
               <a
                 key={link.label}
                 href={link.href}
@@ -287,7 +296,7 @@ export default function Navbar({ wordmark }: { wordmark?: ReactNode } = {}) {
               className="flex h-12 items-center justify-center gap-2 rounded-full text-[15px] font-semibold"
               style={{ background: 'var(--orange-cta)', color: 'var(--on-orange)' }}
             >
-              {NAV_CTA.solid}
+              {contactLabel}
             </a>
             <a
               href={SITIO.login}
