@@ -67,7 +67,11 @@
 
 .client-marquee__mark--fundexa {
   --mark-width: 146px;
-  --mark-tone: grayscale(1) brightness(1.2) contrast(1.5);
+  --mark-tone: grayscale(1) invert(1) contrast(1.15);
+}
+
+.client-marquee__mark--fundexa img {
+  transform: scale(1.25);
 }
 
 .client-marquee__mark--kallpa {

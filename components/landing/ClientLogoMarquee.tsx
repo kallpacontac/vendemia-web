@@ -11,7 +11,7 @@ const clients = [
   { id: 'the-247', name: 'The 24/7 Barber Shop', file: 'the-247.webp', size: 285 },
   { id: 'liberte', name: 'Agencia Liberté', file: 'liberte.webp', size: 145, location: 'Tucumán, Argentina' },
   { id: 'monkey', name: 'Monkey Barbershop', file: 'monkey.webp', size: 90, location: 'Tucumán, Argentina' },
-  { id: 'fundexa', name: 'Fundexa', file: 'fundexa.webp', size: 145 },
+  { id: 'fundexa', name: 'Fundexa', file: 'FUNDEXA-logo-completo-referencia.png', size: 183 },
   { id: 'kallpa', name: 'Academia de Natación Kallpa', file: 'kallpa.png', size: 80 },
 ] as const;
 
