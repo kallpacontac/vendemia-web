@@ -38,7 +38,7 @@ import { useSearchParams } from 'next/navigation';
 import AvisosCelular from '@/components/panel/AvisosCelular';
 import AvisosWhatsapp from '@/components/panel/AvisosWhatsapp';
 import GoogleCalendar from '@/components/panel/GoogleCalendar';
-import RecordatoriosAjustes from '@/components/panel/RecordatoriosAjustes';
+import RecordatoriosEnAjustes from '@/components/panel/RecordatoriosEnAjustes';
 import OrdenarRegla from '@/components/panel/OrdenarRegla';
 import LectorDePagos from '@/components/panel/LectorDePagos';
 import FotoDelTicket from '@/components/panel/FotoDelTicket';
@@ -1526,10 +1526,10 @@ function Configuracion() {
             </div>
             {/* Su Google Calendar en la agenda de su página (sql/0028): solo dueño o administrador. */}
             {gestiona && <GoogleCalendar />}
-            {/* Recordatorios de mantenimiento por tratamiento (datos 0046): solo negocios de citas. */}
+            {/* Recordatorios de mantenimiento (datos 0046): solo negocios de citas. Con club, viven en Fideliza › Promociones. */}
             {gestiona && companyId && esAppointmentFamily(form.business_mode) && (
               <div id="recordatorios">
-                <RecordatoriosAjustes companyId={companyId} negocio={form.name} />
+                <RecordatoriosEnAjustes companyId={companyId} negocio={form.name} />
               </div>
             )}
           </div>

@@ -22,6 +22,8 @@
   background: var(--ink); color: #fff; font-size: 12px; font-weight: 800; flex: none; }
 .rec__prefijo { font-size: 13px; color: var(--ink-soft); }
 .rec__hora { width: auto; min-width: 110px; }
+.rec__ir { margin-top: 12px; display: inline-flex; align-items: center; gap: 6px; }
+.rec--fz { margin-top: 16px; padding-top: 4px; border-top: 1px solid var(--line-2); }
 .rec__noche { margin: 8px 0 0; padding: 8px 12px; border-radius: var(--r-sm); background: #fff6e0; color: #7a5200;
   font-size: 12.5px; line-height: 1.5; }
 .rec__resumen { margin-top: 18px; padding: 12px 14px; border-radius: var(--r-sm); background: var(--brand-soft); color: var(--ink);

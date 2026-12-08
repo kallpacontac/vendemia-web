@@ -48,6 +48,9 @@ import { AVISOS_AUTO, DIAS_EXTRANAMOS, DIAS_VOLVER, RANGO_EXTRANAMOS, RANGO_VOLV
 import OpcionesYOtro from '@/modules/fideliza/ui/OpcionesYOtro';
 import MisAvisos from '@/modules/fideliza/ui/paginas/MisAvisos';
 import PedirResena from '@/modules/fideliza/ui/PedirResena';
+import RecordatoriosAjustes from '@/components/panel/RecordatoriosAjustes';
+import { useSesion } from '@/components/panel/Sesion';
+import { esAppointmentFamily } from '@/lib/panel/modo';
 
 type Plantilla = Campana['template'];
 type Borrador = { title: string; body: string; config: Record<string, number> };
@@ -58,6 +61,7 @@ const minus = (t: string) => (/^[A-ZÁÉÍÓÚÑ][a-záéíóúñ]/.test(t) ? t[
 
 export default function Campanas() {
   const { companyId, puede, ajustes, recargar: recargarCtx } = useFideliza();
+  const { compania, rol } = useSesion();
   const avisar = useAvisar();
   const [editando, setEditando] = useState<Plantilla | 'cumple' | null>(null);
   const [borr, setBorr] = useState<Borrador | null>(null);
@@ -294,6 +298,12 @@ export default function Campanas() {
               />
             )}
           </ul>
+          {/* Recordatorios de mantenimiento por WhatsApp (datos 0046): negocios de citas, dueño o administrador. */}
+          {esAppointmentFamily(compania?.business_mode) && rol !== 'empleado' && (
+            <div id="recordatorios">
+              <RecordatoriosAjustes companyId={companyId} negocio={negocio || compania?.nombre || ''} enFideliza />
+            </div>
+          )}
         </article>
 
         {/* 3 · Que hablen bien: la reseña en Google. */}

@@ -211,9 +211,14 @@ const enlace = z
 
 const avisoPublico = z.object({
   companyId: compania,
-  audiencia: z.enum(['todos', 'inactivos', 'cerca']),
+  // Los grupos (servicio … elegidos) son de la 0034; los tres primeros, de la 0014.
+  audiencia: z.enum(['todos', 'inactivos', 'cerca', 'servicio', 'sede', 'barbero', 'cumple', 'frecuentes', 'elegidos']),
   valor: z.number().int().min(1).max(1_000_000),
+  /** Servicio, sede o trabajador elegido; o los ids de tarjeta separados por coma (hasta 200). */
+  extra: z.string().trim().max(7500).default(''),
 });
+/** p_extra solo si hace falta: sin la 0034, la función de la 0014 no lo conoce y los tres de siempre siguen andando. */
+const conExtra = (extra: string) => (extra ? { p_extra: extra } : {});
 
 type Ctx = { sb: SupabaseClient };
 interface Accion<S extends z.ZodTypeAny> {
@@ -998,7 +1003,12 @@ export const ACCIONES = {
     esquema: avisoPublico,
     limite: ['aviso-audiencia', 30],
     ejecutar: (d, { sb }) =>
-      rpc(sb, 'loyalty_aviso_audiencia', { p_company: d.companyId, p_audience: d.audiencia, p_valor: d.valor }),
+      rpc(sb, 'loyalty_aviso_audiencia', { p_company: d.companyId, p_audience: d.audiencia, p_valor: d.valor, ...conExtra(d.extra) }),
+  }),
+  /** Servicios, sedes y trabajadores para elegir el grupo (0034). */
+  'aviso.opciones': accion({
+    esquema: z.object({ companyId: compania }),
+    ejecutar: (d, { sb }) => rpc(sb, 'loyalty_aviso_opciones', { p_company: d.companyId }),
   }),
   'aviso.enviar': accion({
     esquema: avisoPublico.extend({ title: textoCorto(60).min(1), body: textoCorto(160).min(1) }),
@@ -1010,6 +1020,7 @@ export const ACCIONES = {
         p_valor: d.valor,
         p_title: d.title,
         p_body: d.body,
+        ...conExtra(d.extra),
       }),
   }),
 

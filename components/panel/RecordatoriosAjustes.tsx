@@ -1,7 +1,9 @@
 'use client';
 
 /**
- * Ajustes › Tu panel › Oferta: «Recordatorios de mantenimiento» (datos 0046 + 0047, 8-dic-2026).
+ * «Recordatorios de mantenimiento» (datos 0046 + 0047 + 0048, 8-dic-2026). Vive en Fideliza ›
+ * Promociones › «Para que vuelvan» (enFideliza) junto a «¿Te toca volver?», que ya no le llega a
+ * quien recibe este (fideliza 0034). Sin club de Fideliza, en Ajustes (RecordatoriosEnAjustes).
  *
  * En pasos, como se piensa: 1 cómo se envían · 2 cuándo · 3 qué dice · 4 a qué hora y cuántos
  * (solo automático). Abajo, en una frase, cómo queda, y a quién le toca hoy. El plazo de cada
@@ -34,7 +36,9 @@ import {
 } from '@/lib/panel/recordatorios';
 import './recordatorios.css';
 
-export default function RecordatoriosAjustes({ companyId, negocio }: { companyId: string; negocio: string }) {
+export default function RecordatoriosAjustes({
+  companyId, negocio, enFideliza = false,
+}: { companyId: string; negocio: string; enFideliza?: boolean }) {
   const avisar = useAvisar();
   const { datos, releer } = useCargar(() => leerAjustesRecordatorio(companyId), [companyId]);
   const [modo, setModo] = useState<ModoRecordatorio>('apagado');
@@ -63,6 +67,13 @@ export default function RecordatoriosAjustes({ companyId, negocio }: { companyId
     setOtraHora(h != null && !HORAS.includes(h));
     setLista(null);
     setVerLista(false);
+  }, [datos]);
+
+  // Llegando con #recordatorios (desde el catálogo o Ajustes), se baja hasta aquí al cargar.
+  useEffect(() => {
+    if (datos && window.location.hash === '#recordatorios') {
+      document.getElementById('recordatorios')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   }, [datos]);
 
   const conHora = datos != null && datos.hora !== undefined;
@@ -148,7 +159,7 @@ export default function RecordatoriosAjustes({ companyId, negocio }: { companyId
         : `${cuando}, le escribimos solos por WhatsApp a quien le toca volver (a los ${textoDias(dias)} de su última visita, o el plazo de su servicio). Hasta ${tope} mensajes al día; los demás salen al día siguiente.`;
 
   return (
-    <div className="card panel active rec">
+    <div className={enFideliza ? 'rec rec--fz' : 'card panel active rec'}>
       <div className="sec">
         <h4>
           <BellRing /> Recordatorios de mantenimiento
@@ -156,6 +167,7 @@ export default function RecordatoriosAjustes({ companyId, negocio }: { companyId
         <small className="muted rec__intro">
           Le escribimos al cliente cuando le toca volver: el mantenimiento de extensiones, el retoque de color… Uno solo por visita, y
           nada si ya tiene otra cita.
+          {enFideliza && ' A quien le llega este ya no le llega además «¿Te toca volver?».'}
         </small>
         {!puede && <p className="muted rec__nota">Lo cambia el dueño o el administrador.</p>}
 
