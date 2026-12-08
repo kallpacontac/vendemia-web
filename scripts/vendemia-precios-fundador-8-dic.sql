@@ -1,7 +1,8 @@
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- Mia de Vendemia (compañía `vendemia`) con los precios de la landing del 8-dic-2026 (b6fa2a3):
 --   Seller S/89 + IGV (normal S/149) y Best Seller S/199 + IGV (normal S/229), precio de
---   fundador, sin Starter, CRM incluido. Y la regla 6 al día: boletas y sedes ya existen.
+--   fundador, sin Starter; el CRM, la verificación de Yape y Plin, el adelanto, el seguimiento y
+--   los recordatorios, solo en Best Seller. Y la regla 6 al día: boletas y sedes ya existen.
 --
 -- Qué toca:
 --   · companies.custom_rules: reescribe la regla 5. Conserva las promociones que NO son de Mia
@@ -47,12 +48,12 @@ begin
 
     nuevo5 := '5. Precios y promociones vigentes. SOLO estos; no inventes otros:' || E'\n'
         || '   · Mia tiene dos planes, a precio de fundador: Mia · Seller a S/89 + IGV al mes (precio normal S/149) y Mia · Best Seller a S/199 + IGV al mes (precio normal S/229). Sin costo de instalación, sin permanencia y con 30 días de garantía. El plan Starter ya no existe: si lo nombran, ofrece Seller.' || E'\n'
-        || '   · El CRM va incluido en los dos planes: la bandeja de WhatsApp y correo, con su tablero, sin cobro por usuario.' || E'\n'
+        || '   · Seller: Mia vende, maneja objeciones y agenda 24/7, entiende audios y fotos, tarjeta de sellos, métricas y resumen diario. Best Seller suma el CRM (bandeja de WhatsApp y correo con tablero, sin cobro por usuario), la verificación de pagos de Yape y Plin, el adelanto para reservar, el seguimiento a quien no compró, los recordatorios de mantenimiento, el equipo con comisiones, la caja, varias sedes y las boletas. Si alguien en Seller pide algo de Best Seller, dile que va en Best Seller; no se lo ofrezcas suelto.' || E'\n'
         || '   · Boletas y facturas electrónicas (plan Best Seller): incluye el proveedor autorizado por SUNAT con hasta 200 comprobantes al mes; si necesitan más, el plan ilimitado del proveedor es S/25 + IGV al mes por RUC, aparte.'
         || otras || E'\n'
         || '   No digas que el precio de fundador sube después ni le pongas fecha de fin. Si piden otra rebaja, di que Álvaro lo revisa con ellos en la demostración.';
 
-    nuevo6 := '6. Promete solo lo que dice el catálogo. Ya están disponibles: boletas y facturas electrónicas, varias sedes en un solo panel (plan Best Seller), recordatorios de mantenimiento por servicio y el CRM. Todavía NO están disponibles: Apple Wallet (en iPhone es una tarjeta web), Instagram y Messenger, cobro con tarjeta por enlace, ruleta de premios y cashback. Si preguntan, dilo claro.';
+    nuevo6 := '6. Promete solo lo que dice el catálogo. Ya están disponibles: boletas y facturas electrónicas, varias sedes en un solo panel, recordatorios de mantenimiento por servicio y el CRM (todo eso en el plan Best Seller). Todavía NO están disponibles: Apple Wallet (en iPhone es una tarjeta web), Instagram y Messenger, cobro con tarjeta por enlace, ruleta de premios y cashback. Si preguntan, dilo claro.';
 
     r := replace(r, bloque, nuevo5);
     r := regexp_replace(r, '(^|\n)6\. [^\n]*', '\1' || nuevo6);

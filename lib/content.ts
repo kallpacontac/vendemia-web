@@ -1075,20 +1075,13 @@ export const PRICING = {
       // Best Seller dejó de ser "ilimitado": un solo número con spam lo
       // ponía en pérdida.
       //
-      // Desde el 8-dic-2026 Seller lleva lo que era Starter y lo suyo.
+      // Desde el 8-dic-2026 Seller lleva lo que era Starter y parte de lo suyo; el CRM, los
+      // cobros con adelanto, el seguimiento y los recordatorios pasaron a Best Seller.
       specs: [
         { icon: 'chat', label: `Hasta ${miles(PLANES.seller.tope)} conversaciones/mes` },
         { icon: 'shield', label: 'Vende y maneja objeciones 24/7' },
         { icon: 'calendar', label: 'Agenda citas, reservas y pedidos' },
-        { icon: 'check', label: 'CRM incluido: WhatsApp y correo en una bandeja', tooltip: 'Con tablero, próximo paso y responsable. Sin cobro por usuario.' },
         { icon: 'check', label: 'Entiende audios y fotos, y te pasa la conversación cuando hace falta' },
-        { icon: 'check', label: 'Verifica pagos de Yape y Plin', tooltip: 'Revisa la foto del voucher antes de confirmar.' },
-        { icon: 'calendar', label: 'Adelanto para reservar', tooltip: 'Por Yape, Plin o transferencia.' },
-        // Decía "Remarketing automático", y la regla del bot es la contraria:
-        // nada sale a WhatsApp sin que lo mande una persona. Hoy lo trabaja
-        // nuestro equipo a mano, y eso es lo que se promete.
-        { icon: 'shield', label: 'Seguimiento y remarketing a quien no compró', tooltip: 'Detectamos a quién escribirle y con qué mensaje, y lo trabajamos contigo.' },
-        { icon: 'calendar', label: 'Recordatorios de mantenimiento por servicio', tooltip: 'Le escribimos cuando le toca volver: el retoque, el control, la recarga. Con un toque o solos, a la hora que elijas.' },
         { icon: 'shield', label: 'Tarjeta de sellos, cumpleaños y reseñas en Google' },
         { icon: 'check', label: 'Avisa cuando se libera un cupo o vuelve el stock' },
         { icon: 'chart', label: 'Métricas y resumen diario en tu WhatsApp', tooltip: 'De dónde vienen y cuánto vendes; el resumen llega cada mañana a las 8.' },
@@ -1118,6 +1111,15 @@ export const PRICING = {
       incluye: 'Todo lo de Seller, y además:',
       specs: [
         { icon: 'chat', label: `Hasta ${miles(PLANES.best_seller.tope)} conversaciones/mes` },
+        // 8-dic-2026 (Alvaro): CRM, cobros con adelanto, seguimiento y recordatorios, solo en Best Seller.
+        { icon: 'check', label: 'CRM incluido: WhatsApp y correo en una bandeja', tooltip: 'Con tablero, próximo paso y responsable. Sin cobro por usuario.' },
+        { icon: 'check', label: 'Verifica pagos de Yape y Plin', tooltip: 'Revisa la foto del voucher antes de confirmar.' },
+        { icon: 'calendar', label: 'Adelanto para reservar', tooltip: 'Por Yape, Plin o transferencia.' },
+        // Decía "Remarketing automático", y la regla del bot es la contraria:
+        // nada sale a WhatsApp sin que lo mande una persona. Hoy lo trabaja
+        // nuestro equipo a mano, y eso es lo que se promete.
+        { icon: 'shield', label: 'Seguimiento y remarketing a quien no compró', tooltip: 'Detectamos a quién escribirle y con qué mensaje, y lo trabajamos contigo.' },
+        { icon: 'calendar', label: 'Recordatorios de mantenimiento por servicio', tooltip: 'Le escribimos cuando le toca volver: el retoque, el control, la recarga. Con un toque o solos, a la hora que elijas.' },
         { icon: 'calendar', label: 'Equipo con horarios y ausencias' },
         { icon: 'check', label: 'Comisiones por profesional' },
         { icon: 'chart', label: 'Caja del día con gastos' },
