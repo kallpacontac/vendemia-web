@@ -17,6 +17,7 @@ import {
   DIAS_GENERALES,
   HORAS,
   HORAS_POSIBLES,
+  esHoraDeNoche,
   MARCAS_MENSAJE,
   MODOS_RECORDATORIO,
   TEXTO_MODO_RECORDATORIO,
@@ -220,6 +221,12 @@ export default function RecordatoriosAjustes({ companyId, negocio }: { companyId
                       </select>
                     )}
                   </div>
+                )}
+                {conHora && esHoraDeNoche(hora) && (
+                  <p className="rec__noche" role="note">
+                    🌙 A las {textoHora(hora)} algunos clientes lo pueden tomar como invasivo. Si tu negocio atiende a esa hora
+                    (un bar, una licorería), está bien; si no, te recomendamos de día, entre 8 a. m. y 6 p. m.
+                  </p>
                 )}
                 <div className="rec__chips" role="radiogroup" aria-label="Máximo al día" style={{ marginTop: conHora ? 10 : 0 }}>
                   <span className="rec__prefijo">Hasta</span>

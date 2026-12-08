@@ -34,6 +34,11 @@ export function textoHora(h: number): string {
   return h < 12 ? `${h} a. m.` : `${h - 12} p. m.`;
 }
 
+/** Fuera de 8 a. m.–7 p. m.: se puede, pero se avisa con una nota suave (no se impide). */
+export function esHoraDeNoche(h: number): boolean {
+  return h < 8 || h >= 19;
+}
+
 export const MARCAS_MENSAJE = ['{nombre}', '{servicio}', '{negocio}'];
 
 export function textoDias(dias: number): string {
