@@ -60,8 +60,9 @@ export async function GET(req: Request) {
       await Promise.all((porAvisar as { company_id: string; member_id: string; titulo: string; texto: string }[]).slice(i, i + 5)
         .map((a) => avisarConstancia(a.company_id, a.member_id, a.titulo, a.texto)));
     }
-    // Recordatorios de mantenimiento (datos 0046): encola los del modo automático como
-    // send_message, con tope diario y solo de 9:00 a 19:00 de Lima. Sin la migración, se omite.
+    // Recordatorios de mantenimiento (datos 0046-0049): encola los del modo automático a la hora
+    // del negocio. Por la tarjeta o el correo van a esta misma cola (los drena la línea de abajo);
+    // por WhatsApp, como send_message con tope diario. Sin la migración, se omite.
     const recordatorios = await rpc(sb, 'recordatorios_srv_encolar', {})
       .catch((e: unknown) => { log('cron_recordatorios_omitido', { mensaje: String(e).slice(0, 120) }); return { omitido: true }; });
     const cola = await drenar({ lote: 20, tiempoMaxMs: 40_000 });

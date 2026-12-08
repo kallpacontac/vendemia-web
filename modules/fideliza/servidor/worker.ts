@@ -4,6 +4,8 @@ import { randomUUID } from 'crypto';
 import { FaltaConfiguracion } from './entorno';
 import { log } from './http';
 import { enviarPush, type Suscripcion } from './push';
+import { avisoDirecto, correoRecordatorio } from './avisos';
+import { correoActivo } from '@/lib/correo';
 import { rpc, servidor } from './supabase';
 import { esPermanente, sanear, sincronizarClase, sincronizarObjeto } from './wallet/sincronizar';
 
@@ -24,7 +26,7 @@ import { esPermanente, sanear, sincronizarClase, sincronizarObjeto } from './wal
 interface Trabajo {
   id: number;
   company_id: string | null;
-  kind: 'wallet.class.sync' | 'wallet.object.sync' | 'push.send';
+  kind: 'wallet.class.sync' | 'wallet.object.sync' | 'push.send' | 'aviso.directo' | 'correo.directo';
   payload: Record<string, string>;
   attempts: number;
 }
@@ -88,6 +90,19 @@ async function procesar(t: Trabajo): Promise<Resultado> {
       }
       case 'push.send':
         return await procesarPush(t);
+      // Recordatorios de mantenimiento (datos 0049): por la tarjeta o por correo.
+      case 'aviso.directo': {
+        const p = t.payload;
+        if (!t.company_id || !p.member_id) return { ok: false, error: 'sin tarjeta', permanente: true };
+        const r = await avisoDirecto(t.company_id, p.member_id, p.titulo ?? '', p.cuerpo ?? '', p.url || null);
+        return { ok: true, resultado: r };
+      }
+      case 'correo.directo': {
+        const p = t.payload;
+        if (!correoActivo()) return { ok: false, error: 'No configurado: RESEND_API_KEY', permanente: true };
+        const enviado = await correoRecordatorio({ email: p.email, negocio: p.negocio ?? '', asunto: p.asunto ?? '', texto: p.texto ?? '', url: p.url || null });
+        return enviado ? { ok: true } : { ok: false, error: 'el correo no salió' };
+      }
     }
   } catch (e) {
     if (e instanceof FaltaConfiguracion) {

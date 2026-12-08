@@ -2,8 +2,12 @@
  * Recordatorios de mantenimiento por tratamiento (datos 0046, 8-dic-2026).
  *
  * Un plazo general en Ajustes y, si un servicio lo necesita, uno propio en el catálogo.
- * Con un toque: el CRM lista los de hoy y una persona los manda. Automático: el cron de
- * las 9:00 los encola a nombre de quien lo activó, con tope diario.
+ * Con un toque: el CRM lista los de hoy y una persona los manda. Automático: el cron los encola
+ * a la hora del negocio.
+ *
+ * Canales (datos 0049): a cada cliente le llega por UNO, el primero que tenga de estos y esté
+ * prendido: su tarjeta de Fideliza (aviso al celular o Google Wallet), su correo y, al final,
+ * WhatsApp. Los dos primeros no cuestan; el tope diario solo cuenta los de WhatsApp.
  */
 import { supabase } from '@/lib/supabase/client';
 
@@ -53,6 +57,19 @@ export function horaFueraDeAtencion(h: number, abre: number | null | undefined, 
   return !((min >= abre && min < cierra) || min + 1440 < cierra);
 }
 
+export type CanalRecordatorio = 'tarjeta' | 'correo' | 'whatsapp';
+
+/** En orden: el primero que el cliente tenga es por donde le llega. */
+export const CANALES_RECORDATORIO: CanalRecordatorio[] = ['tarjeta', 'correo', 'whatsapp'];
+
+export const TEXTO_CANAL: Record<CanalRecordatorio, { titulo: string; detalle: string; corto: string }> = {
+  tarjeta: { titulo: 'Su tarjeta de puntos', detalle: 'Aviso al celular o en Google Wallet, si tiene la tarjeta del club.', corto: 'tarjeta' },
+  correo: { titulo: 'Correo', detalle: 'Si dejó su correo al reservar o en la tarjeta.', corto: 'correo' },
+  whatsapp: { titulo: 'WhatsApp', detalle: 'Para quien no tiene ninguno de los dos.', corto: 'WhatsApp' },
+};
+
+export type CanalesRecordatorio = Record<CanalRecordatorio, boolean>;
+
 export const MARCAS_MENSAJE = ['{nombre}', '{servicio}', '{negocio}'];
 
 export function textoDias(dias: number): string {
@@ -84,6 +101,11 @@ export interface AjustesRecordatorio {
   /** undefined = falta la 0047. */
   enviados_hoy?: number;
   enviados_7d: number;
+  /** undefined = falta la 0049 (todo sale por WhatsApp). */
+  canales?: CanalesRecordatorio;
+  /** ¿Tiene página de reservas publicada? El aviso y el correo llevan el botón «Reservar». */
+  con_reserva?: boolean;
+  por_canal_7d?: Partial<Record<CanalRecordatorio, number>>;
 }
 
 export interface PlazoServicio {
@@ -106,6 +128,8 @@ export interface RecordatorioDeHoy {
   visita: string;
   vence: string;
   texto: string;
+  /** Por dónde le llegaría. null = por ninguno de los prendidos; undefined = falta la 0049. */
+  canal?: CanalRecordatorio | null;
 }
 
 /** null = falta la SQL 0046 (o no hay acceso). */
@@ -127,6 +151,17 @@ export async function guardarAjustesRecordatorio(
     p_tope: a.tope_diario,
     // Sin la 0047 la función no tiene p_hora: solo se manda si la base ya la conoce (null = al abrir, 0048).
     ...(a.hora !== undefined ? { p_hora: a.hora } : {}),
+  });
+  if (error) throw new Error(error.message);
+  return data as AjustesRecordatorio;
+}
+
+export async function guardarCanalesRecordatorio(companyId: string, c: CanalesRecordatorio): Promise<AjustesRecordatorio> {
+  const { data, error } = await supabase().rpc('recordatorios_canales_guardar', {
+    p_company: companyId,
+    p_tarjeta: c.tarjeta,
+    p_correo: c.correo,
+    p_whatsapp: c.whatsapp,
   });
   if (error) throw new Error(error.message);
   return data as AjustesRecordatorio;
@@ -174,6 +209,25 @@ export async function marcarRecordatorio(
     p_texto: texto,
   });
   if (error) throw new Error(error.message);
+}
+
+/**
+ * Manda uno de hoy por la tarjeta o el correo (lo encola el servidor y queda marcado).
+ * Devuelve 'whatsapp' si a ese cliente solo le llega por ahí: entonces lo manda el panel y marca.
+ */
+export async function enviarRecordatorio(
+  companyId: string,
+  r: Pick<RecordatorioDeHoy, 'appointment_id' | 'catalog_id'>,
+  texto: string,
+): Promise<CanalRecordatorio> {
+  const { data, error } = await supabase().rpc('recordatorio_enviar', {
+    p_company: companyId,
+    p_appointment: r.appointment_id,
+    p_catalog: r.catalog_id,
+    p_texto: texto,
+  });
+  if (error) throw new Error(error.message);
+  return data as CanalRecordatorio;
 }
 
 /** «hace 6 semanas», para la lista de hoy. */

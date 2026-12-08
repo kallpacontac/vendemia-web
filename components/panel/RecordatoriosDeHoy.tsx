@@ -3,8 +3,10 @@
 /**
  * CRM: «Recordatorios de mantenimiento · N para hoy» (datos 0046, modo «con un toque»).
  * Plegado de serie para no abrumar; al abrirlo, cada cliente con su servicio, cuándo vino y el
- * mensaje editable. «Enviar» lo manda por WhatsApp (send_message, sin duplicar) y lo marca;
- * «Omitir» lo saca de la lista sin mandar nada. Solo dueño o administrador; sin la 0046, nada.
+ * mensaje editable. «Enviar» lo manda por donde le llega a ese cliente (datos 0049): su tarjeta
+ * de Fideliza o su correo los encola el servidor (recordatorio_enviar); WhatsApp lo manda el panel
+ * (send_message, sin duplicar) y lo marca. «Omitir» lo saca de la lista sin mandar nada.
+ * Solo dueño o administrador; sin la 0046, nada; sin la 0049, todo por WhatsApp.
  */
 import { useState } from 'react';
 import { BellRing, ChevronDown, ChevronUp } from 'lucide-react';
@@ -13,16 +15,26 @@ import { useCargar } from '@/components/panel/useCargar';
 import { useEnviarMensaje } from '@/components/panel/useEnviarMensaje';
 import { telefono } from '@/lib/panel/format';
 import {
+  TEXTO_CANAL,
+  enviarRecordatorio,
   haceCuanto,
   leerAjustesRecordatorio,
   marcarRecordatorio,
   recordatoriosDeHoy,
+  type CanalRecordatorio,
   type RecordatorioDeHoy,
 } from '@/lib/panel/recordatorios';
 import './recordatorios.css';
 
 const clave = (r: RecordatorioDeHoy) => `${r.appointment_id}:${r.catalog_id}`;
 const VISIBLES = 20;
+
+/** Texto del botón según por dónde le llega. */
+const BOTON: Record<CanalRecordatorio, string> = {
+  tarjeta: 'Enviar a su tarjeta',
+  correo: 'Enviar por correo',
+  whatsapp: 'Enviar por WhatsApp',
+};
 
 export default function RecordatoriosDeHoy({ companyId }: { companyId: string }) {
   const avisar = useAvisar();
@@ -48,6 +60,16 @@ export default function RecordatoriosDeHoy({ companyId }: { companyId: string })
     if (!texto) return avisar('Escribe el mensaje.', 'error');
     setOcupado(clave(r));
     try {
+      // Sin la 0049 (canal undefined) todo va por WhatsApp, como antes.
+      if (r.canal === 'tarjeta' || r.canal === 'correo') {
+        const canal = await enviarRecordatorio(companyId, r, texto);
+        if (canal !== 'whatsapp') {
+          avisar(`Recordatorio enviado a ${r.nombre || telefono(r.telefono)} por ${TEXTO_CANAL[canal].corto}.`, 'ok');
+          quitar(r);
+          return;
+        }
+        // Ya no le llega por ahí (se dio de baja, por ejemplo): sigue por WhatsApp.
+      }
       const res = await enviar({ lead_id: r.lead_id }, texto, null, `Recordatorio enviado a ${r.nombre || telefono(r.telefono)}`);
       if (!res) return;
       await marcarRecordatorio(companyId, r, 'enviado', texto);
@@ -77,7 +99,7 @@ export default function RecordatoriosDeHoy({ companyId }: { companyId: string })
         <BellRing size={18} />
         <span>
           <b>Recordatorios de mantenimiento</b>
-          <small>Clientes a los que ya les toca volver. Revisa el mensaje y envíalo.</small>
+          <small>Clientes a los que ya les toca volver. Revisa el mensaje y envíalo: le llega a su tarjeta, a su correo o por WhatsApp.</small>
         </span>
         <span className="rdh__num">{lista.length}</span>
         {abierto ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
@@ -87,19 +109,25 @@ export default function RecordatoriosDeHoy({ companyId }: { companyId: string })
           <ul className="rdh__lista">
             {lista.slice(0, VISIBLES).map((r) => {
               const k = clave(r);
+              const canal: CanalRecordatorio | null = r.canal === undefined ? 'whatsapp' : r.canal;
               return (
                 <li key={k} className="rdh__item">
                   <div className="rdh__quien">
                     <b>{r.nombre || telefono(r.telefono)}</b>
-                    <small>{r.servicio} · vino {haceCuanto(r.visita)}</small>
+                    <small>
+                      {r.servicio} · vino {haceCuanto(r.visita)}
+                      {canal == null && ' · no le llega por ningún canal prendido'}
+                    </small>
                   </div>
                   <textarea className="input rdh__texto" rows={3} maxLength={1000} value={textos[k] ?? r.texto}
                     onChange={(e) => setTextos((t) => ({ ...t, [k]: e.target.value }))} aria-label={`Mensaje para ${r.nombre}`} />
                   <div className="rdh__botones">
                     <button type="button" className="btn" disabled={ocupado === k} onClick={() => void omitir(r)}>Omitir</button>
-                    <button type="button" className="btn btn-primary" disabled={ocupado === k || enviando} onClick={() => void mandar(r)}>
-                      {ocupado === k && enviando ? 'Enviando…' : 'Enviar por WhatsApp'}
-                    </button>
+                    {canal && (
+                      <button type="button" className="btn btn-primary" disabled={ocupado === k || enviando} onClick={() => void mandar(r)}>
+                        {ocupado === k ? 'Enviando…' : BOTON[canal]}
+                      </button>
+                    )}
                   </div>
                 </li>
               );

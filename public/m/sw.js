@@ -70,6 +70,23 @@ function esGoogle(u) {
   }
 }
 
+/** El recordatorio de mantenimiento (datos 0049) abre la página de reservas del negocio. */
+function esReserva(u) {
+  try {
+    const x = new URL(u);
+    return x.protocol === 'https:' && x.hostname === 'agenda.vendemias.com';
+  } catch (_) {
+    return false;
+  }
+}
+
+/** A dónde lleva tocar el aviso: solo los dos casos conocidos; lo demás abre la tarjeta. */
+function destino(d) {
+  if (d.tipo === 'resena' && esGoogle(d.url)) return d.url;
+  if (d.tipo === 'recordatorio' && esReserva(d.url)) return d.url;
+  return null;
+}
+
 self.addEventListener('push', (e) => {
   let d = {};
   try {
@@ -81,7 +98,7 @@ self.addEventListener('push', (e) => {
     self.registration.showNotification(d.title || 'Tu tarjeta', {
       body: d.body || '',
       icon: d.icon || '/wallet/logo-vendemia-1024.png',
-      data: { campaign_id: d.campaign_id || null, url: d.tipo === 'resena' && esGoogle(d.url) ? d.url : null },
+      data: { campaign_id: d.campaign_id || null, url: destino(d) },
     }),
   );
 });
@@ -90,7 +107,7 @@ self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   const campana = (e.notification.data || {}).campaign_id;
   const directo = (e.notification.data || {}).url;
-  if (directo && esGoogle(directo)) {
+  if (directo && (esGoogle(directo) || esReserva(directo))) {
     e.waitUntil(self.clients.openWindow(directo));
     return;
   }

@@ -5,8 +5,10 @@
  * Promociones › «Para que vuelvan» (enFideliza) junto a «¿Te toca volver?», que ya no le llega a
  * quien recibe este (fideliza 0034). Sin club de Fideliza, en Ajustes (RecordatoriosEnAjustes).
  *
- * En pasos, como se piensa: 1 cómo se envían · 2 cuándo · 3 qué dice · 4 a qué hora y cuántos
- * (solo automático). Abajo, en una frase, cómo queda, y a quién le toca hoy. El plazo de cada
+ * En pasos, como se piensa: 1 cómo se envían · 2 cuándo · 3 qué dice · 4 por dónde le llega
+ * (datos 0049: su tarjeta, su correo o WhatsApp, el primero que tenga) · 5 a qué hora y cuántos
+ * por WhatsApp (solo automático; la tarjeta y el correo no tienen tope). Abajo, en una frase,
+ * cómo queda, y a quién le toca hoy. El plazo de cada
  * servicio va en el catálogo (RecordarServicio). Lo cambian el dueño y el administrador.
  * Sin la 0046 no sale; sin la 0047 no se elige la hora (sale a las 9).
  */
@@ -16,6 +18,10 @@ import { BellRing, ChevronDown, ChevronUp } from 'lucide-react';
 import { useAvisar } from '@/components/panel/Avisos';
 import { useCargar } from '@/components/panel/useCargar';
 import {
+  CANALES_RECORDATORIO,
+  TEXTO_CANAL,
+  guardarCanalesRecordatorio,
+  type CanalesRecordatorio,
   DIAS_GENERALES,
   HORAS,
   HORAS_POSIBLES,
@@ -49,6 +55,8 @@ export default function RecordatoriosAjustes({
   const [otroTope, setOtroTope] = useState(false);
   const [hora, setHora] = useState<number | null>(9);
   const [otraHora, setOtraHora] = useState(false);
+  /** null = falta la 0049: todo por WhatsApp y no se enseña el paso. */
+  const [canales, setCanales] = useState<CanalesRecordatorio | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [verLista, setVerLista] = useState(false);
   const [lista, setLista] = useState<RecordatorioDeHoy[] | null>(null);
@@ -65,6 +73,7 @@ export default function RecordatoriosAjustes({
     const h = datos.hora === undefined ? 9 : datos.hora;
     setHora(h);
     setOtraHora(h != null && !HORAS.includes(h));
+    setCanales(datos.canales ?? null);
     setLista(null);
     setVerLista(false);
   }, [datos]);
@@ -79,13 +88,18 @@ export default function RecordatoriosAjustes({
   const conHora = datos != null && datos.hora !== undefined;
   /** Con la 0048 se puede elegir «Al abrir», según el horario de atención. */
   const conAbrir = datos != null && datos.abre !== undefined;
+  const canalesCambiados =
+    datos?.canales != null && canales != null && CANALES_RECORDATORIO.some((c) => canales[c] !== datos.canales![c]);
   const cambiado = useMemo(() => {
     if (!datos) return false;
     const msg = mensaje.trim() === datos.mensaje_serie ? '' : mensaje.trim();
     return (
-      modo !== datos.modo || dias !== datos.dias || msg !== datos.mensaje || tope !== datos.tope_diario || (conHora && hora !== datos.hora)
+      modo !== datos.modo || dias !== datos.dias || msg !== datos.mensaje || tope !== datos.tope_diario || (conHora && hora !== datos.hora) ||
+      canalesCambiados
     );
-  }, [datos, modo, dias, mensaje, tope, hora, conHora]);
+  }, [datos, modo, dias, mensaje, tope, hora, conHora, canalesCambiados]);
+  /** Sin la 0049, todo sale por WhatsApp. */
+  const porWhatsapp = canales == null || canales.whatsapp;
 
   const ejemplo = useMemo(
     () =>
@@ -103,8 +117,10 @@ export default function RecordatoriosAjustes({
     if (!dias || dias < 1 || dias > 730) return avisar('Los días van de 1 a 730.', 'error');
     if (!tope || tope < 1 || tope > 500) return avisar('El máximo al día va de 1 a 500 mensajes.', 'error');
     if (!mensaje.trim()) return avisar('Escribe el mensaje o usa el de serie.', 'error');
+    if (canales && !CANALES_RECORDATORIO.some((c) => canales[c])) return avisar('Deja al menos un canal prendido.', 'error');
     setGuardando(true);
     try {
+      if (canalesCambiados && canales) await guardarCanalesRecordatorio(companyId, canales);
       await guardarAjustesRecordatorio(companyId, {
         modo,
         dias,
@@ -151,12 +167,20 @@ export default function RecordatoriosAjustes({
         : 'Cada día, desde las 9 a. m.'
       : `Cada día, desde las ${textoHora(horaFinal)}`;
 
+  const prendidos = canales ? CANALES_RECORDATORIO.filter((c) => canales[c]) : (['whatsapp'] as const);
+  const nombreCanal = (c: (typeof CANALES_RECORDATORIO)[number]) =>
+    c === 'tarjeta' ? 'a su tarjeta' : c === 'correo' ? 'a su correo' : 'por WhatsApp';
+  const porDonde =
+    prendidos.length === 1
+      ? nombreCanal(prendidos[0])
+      : prendidos.map((c, i) => (i === 0 ? nombreCanal(c) : `${i > 1 ? 'si tampoco' : prendidos[0] === 'tarjeta' ? 'si no la tiene' : 'si no lo tiene'}, ${nombreCanal(c)}`)).join('; ');
+
   const resumen =
     modo === 'apagado'
       ? 'No se le escribe a nadie.'
       : modo === 'toque'
         ? `Cada día, en el CRM, verás a quién le toca volver (a los ${textoDias(dias)} de su última visita, o el plazo de su servicio). Tú revisas el mensaje y lo envías.`
-        : `${cuando}, le escribimos solos por WhatsApp a quien le toca volver (a los ${textoDias(dias)} de su última visita, o el plazo de su servicio). Hasta ${tope} mensajes al día; los demás salen al día siguiente.`;
+        : `${cuando}, le escribimos solos ${porDonde} a quien le toca volver (a los ${textoDias(dias)} de su última visita, o el plazo de su servicio).${porWhatsapp ? ` Por WhatsApp, hasta ${tope} al día; los demás salen al día siguiente.` : ''}`;
 
   return (
     <div className={enFideliza ? 'rec rec--fz' : 'card panel active rec'}>
@@ -226,9 +250,30 @@ export default function RecordatoriosAjustes({
               {ejemplo}
             </div>
 
+            {canales && (
+              <>
+                <p className="rec__titulo"><span className="rec__paso">4</span> ¿Por dónde le llega?</p>
+                <div className="opciones opciones--3" role="group" aria-label="Por dónde le llega">
+                  {CANALES_RECORDATORIO.map((c, i) => (
+                    <button key={c} type="button" className={`opcion ${canales[c] ? 'on' : ''}`} aria-pressed={canales[c]}
+                      disabled={!puede || guardando} onClick={() => setCanales((x) => (x ? { ...x, [c]: !x[c] } : x))}>
+                      <b>{i + 1}. {TEXTO_CANAL[c].titulo}</b>
+                      <small>{TEXTO_CANAL[c].detalle}</small>
+                    </button>
+                  ))}
+                </div>
+                <small className="muted rec__ayuda">
+                  A cada cliente le llega por uno solo: el primero de estos que tenga. La tarjeta y el correo no cuestan;
+                  apaga el que no quieras usar.
+                  {datos.con_reserva === false &&
+                    ' Si publicas tu página de reservas, el aviso y el correo llevan el botón «Reservar».'}
+                </small>
+              </>
+            )}
+
             {modo === 'automatico' && (
               <>
-                <p className="rec__titulo"><span className="rec__paso">4</span> ¿A qué hora y cuántos al día?</p>
+                <p className="rec__titulo"><span className="rec__paso">{canales ? 5 : 4}</span> {porWhatsapp ? '¿A qué hora y cuántos al día?' : '¿A qué hora?'}</p>
                 {conHora && (
                   <div className="rec__chips" role="radiogroup" aria-label="Hora del envío">
                     <span className="rec__prefijo">Salen</span>
@@ -257,7 +302,9 @@ export default function RecordatoriosAjustes({
                   <small className="muted rec__ayuda">
                     {conHorario
                       ? `Según tu horario de atención (de ${textoMinutos(datos.abre!)} a ${textoMinutos(datos.cierra!)}): salen cuando abres y solo mientras estás abierto. Los días que cierras, no sale nada.`
-                      : 'Aún no tienes tu horario de atención: mientras tanto salen a las 9 a. m. Cárgalo en «Horario de atención», en esta misma pestaña.'}
+                      : enFideliza
+                        ? <>Aún no tienes tu horario de atención: mientras tanto salen a las 9 a. m. Cárgalo en <Link href="/panel/configuracion#recordatorios">Ajustes › Horario de atención</Link>.</>
+                        : 'Aún no tienes tu horario de atención: mientras tanto salen a las 9 a. m. Cárgalo en «Horario de atención», en esta misma pestaña.'}
                   </small>
                 )}
                 {conHora && hora != null && horaFueraDeAtencion(hora, datos.abre, datos.cierra) && (
@@ -267,6 +314,7 @@ export default function RecordatoriosAjustes({
                     te recomendamos «{conAbrir ? 'Al abrir' : 'A las 9 a. m.'}».
                   </p>
                 )}
+                {porWhatsapp && (<>
                 <div className="rec__chips" role="radiogroup" aria-label="Máximo al día" style={{ marginTop: conHora ? 10 : 0 }}>
                   <span className="rec__prefijo">Hasta</span>
                   {TOPES.map((t) => (
@@ -282,12 +330,13 @@ export default function RecordatoriosAjustes({
                         onChange={(e) => setTope(Number(e.target.value))} aria-label="Mensajes al día" />
                     </label>
                   )}
-                  <span className="rec__prefijo">mensajes al día</span>
+                  <span className="rec__prefijo">{canales ? 'por WhatsApp al día' : 'mensajes al día'}</span>
                 </div>
                 <small className="muted rec__ayuda">
-                  Salen por el WhatsApp del negocio. El máximo cuida tu número: enviar muchos de golpe puede hacer
-                  que WhatsApp lo bloquee.
+                  {canales ? 'Solo cuenta los de WhatsApp, que salen por el número del negocio' : 'Salen por el WhatsApp del negocio'}. El máximo
+                  cuida tu número: enviar muchos de golpe puede hacer que WhatsApp lo bloquee.
                 </small>
+                </>)}
               </>
             )}
           </>
@@ -314,6 +363,15 @@ export default function RecordatoriosAjustes({
               )}
               {datos.enviados_hoy != null && datos.enviados_hoy > 0 && <> · Enviados hoy: <b>{datos.enviados_hoy}</b></>}
               {' · '}En los últimos 7 días: <b>{datos.enviados_7d}</b>
+              {datos.enviados_7d > 0 && datos.por_canal_7d && Object.keys(datos.por_canal_7d).length > 1 && (
+                <>
+                  {' ('}
+                  {CANALES_RECORDATORIO.filter((c) => datos.por_canal_7d?.[c])
+                    .map((c) => `${datos.por_canal_7d![c]} por ${TEXTO_CANAL[c].corto}`)
+                    .join(' · ')}
+                  {')'}
+                </>
+              )}
             </p>
             {verLista && (
               <ul className="rec__lista">
@@ -323,6 +381,7 @@ export default function RecordatoriosAjustes({
                   lista.map((r) => (
                     <li key={`${r.appointment_id}:${r.catalog_id}`}>
                       <b>{r.nombre || r.telefono}</b> · {r.servicio} · vino {haceCuanto(r.visita)}
+                      {r.canal !== undefined && <> · {r.canal ? `por ${TEXTO_CANAL[r.canal].corto}` : 'sin canal'}</>}
                     </li>
                   ))
                 )}

@@ -277,3 +277,71 @@ export async function pedirResena(p: PedidoResena): Promise<{ push: boolean; cor
   }
   return hecho;
 }
+
+/**
+ * 8-dic-2026 (datos 0049): el recordatorio de mantenimiento por la TARJETA. Aviso al celular (si
+ * aceptó los avisos) y mensaje en su pase de Google Wallet (si lo guardó). Al tocar el aviso se abre
+ * la página de reservas del negocio, si la tiene. Lo encola la base (loyalty_outbox,
+ * 'aviso.directo') y lo manda el worker. Devuelve por dónde salió.
+ */
+export async function avisoDirecto(
+  companyId: string,
+  memberId: string,
+  titulo: string,
+  cuerpo: string,
+  url?: string | null,
+): Promise<{ push: boolean; wallet: boolean; sinDestino: boolean }> {
+  const sb = servidor();
+  const d = await rpc<DatosAviso>(sb, 'loyalty_srv_aviso_datos', { p_company: companyId, p_member: memberId });
+  if (d.status !== 'ok') return { push: false, wallet: false, sinDestino: true };
+  const t = titulo.trim() || d.negocio || 'Tu negocio';
+  const hecho = { push: false, wallet: false, sinDestino: false };
+  if (d.subscriptions?.length && pushConfigurado()) {
+    const r = await enviarPush(d.subscriptions, { title: t, body: cuerpo, icon: d.logo ?? undefined, url: url || undefined, tipo: 'recordatorio' });
+    hecho.push = r.aceptados > 0;
+    if (r.caducados.length || r.error) {
+      await rpc(sb, 'loyalty_srv_push_result', { p_member: memberId, p_campaign: null, p_accepted: 0, p_gone: r.caducados.length ? r.caducados : null, p_error: r.error });
+    }
+  }
+  if (d.wallet_object_id) {
+    try {
+      await mensajeWallet(d.wallet_object_id, t, cuerpo);
+      hecho.wallet = true;
+    } catch (e) {
+      log('recordatorio_wallet_fallo', { mensaje: e instanceof Error ? e.message.slice(0, 160) : 'x' });
+    }
+  }
+  hecho.sinDestino = !d.subscriptions?.length && !d.wallet_object_id;
+  return hecho;
+}
+
+/**
+ * 8-dic-2026 (datos 0049): el recordatorio de mantenimiento por CORREO, con un botón a la página de
+ * reservas si el negocio la tiene. Lo encola la base ('correo.directo') y lo manda el worker.
+ */
+export interface CorreoRecordatorio {
+  email: string;
+  negocio: string;
+  asunto: string;
+  texto: string;
+  url?: string | null;
+}
+
+export async function correoRecordatorio(c: CorreoRecordatorio): Promise<boolean> {
+  const negocio = escHtml(c.negocio || 'tu negocio');
+  const boton = c.url
+    ? `<a href="${escHtml(c.url)}" style="display:inline-block;background:#1b1a17;color:#fff;text-decoration:none;font-weight:700;padding:13px 20px;border-radius:12px">Reservar mi cita</a>`
+    : '';
+  return enviarCorreo({
+    para: c.email,
+    nombre: `${c.negocio || 'Tu negocio'} vía Vendemia`,
+    asunto: c.asunto,
+    texto: `${c.texto}${c.url ? `\n\nReservar mi cita: ${c.url}` : ''}\n\nTe escribimos porque eres cliente de ${c.negocio}.`,
+    html: `<div style="font-family:system-ui,-apple-system,'Segoe UI',sans-serif;max-width:480px;margin:0 auto;padding:24px 16px;color:#1b1a17">
+<p style="font-size:13px;color:#6b6c66;margin:0 0 8px">${negocio}</p>
+<p style="font-size:16px;line-height:1.5;margin:0 0 20px">${escHtml(c.texto)}</p>
+${boton}
+<p style="font-size:12px;color:#8a8983;margin:24px 0 0">Te escribimos porque eres cliente de ${negocio}.</p>
+</div>`,
+  });
+}

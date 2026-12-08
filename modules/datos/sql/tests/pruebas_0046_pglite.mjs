@@ -1,5 +1,6 @@
 /**
- * Prueba de modules/datos/sql/0046_recordatorios.sql, 0047_recordatorios_hora.sql y 0048_recordatorios_al_abrir.sql contra PGlite.
+ * Prueba de modules/datos/sql/0046_recordatorios.sql, 0047_recordatorios_hora.sql, 0048_recordatorios_al_abrir.sql
+ * y 0049_recordatorios_por_tarjeta_y_correo.sql contra PGlite.
  * rol_en y auth.uid() simulados con ajustes de la sesión; el día y la hora de Lima, fijos.
  *
  *   mkdir <tmp> && cd <tmp> && npm i @electric-sql/pglite@0.2.17
@@ -269,6 +270,142 @@ async function main() {
   await ex(sql47);
   await ex(sql48);
   ok('14b y se puede volver a aplicar', (await uno(`select count(*)::int n from pg_tables where tablename like 'recordatorio%'`)).n === 3);
+
+  // ── Por la tarjeta y por el correo (0049) ──
+  // Lo mínimo de Fideliza (0001, 0003, 0017, 0023) y de Mi página para probarlo.
+  await ex(`
+  create function public.v2_telefono(p text) returns text language sql immutable as $$
+      select case when d ~ '^9\\d{8}$' then '51' || d else d end
+        from (select regexp_replace(coalesce(p, ''), '\\D', '', 'g') as d) x $$;
+  alter table leads add column customer_email text;
+  create table loyalty_members (id uuid primary key, company_id text, status text default 'active', parent_member_id uuid);
+  create table loyalty_contacts (company_id text, member_id uuid, kind text, value text);
+  create table loyalty_consents (id serial, member_id uuid, channel text, granted boolean);
+  create function public.loyalty_consents_now(p_member uuid, p_channel text) returns boolean language sql stable as $$
+      select coalesce((select c.granted from public.loyalty_consents c where c.member_id = p_member and c.channel = p_channel
+                        order by c.id desc limit 1), false) $$;
+  create table loyalty_push_subscriptions (member_id uuid, revoked_at timestamptz);
+  create table loyalty_wallet_passes (member_id uuid, state text);
+  create table loyalty_outbox (id bigint generated always as identity primary key, company_id text,
+      kind text not null check (kind in ('wallet.class.sync', 'wallet.object.sync', 'push.send')),
+      payload jsonb not null default '{}'::jsonb, dedupe_key text, status text not null default 'pending',
+      next_attempt_at timestamptz not null default now());
+  create table loyalty_campaigns (id uuid primary key, company_id text, template text, status text);
+  create table loyalty_campaign_events (id bigint generated always as identity primary key, company_id text, campaign_id uuid,
+      member_id uuid, stage text, detail text, created_at timestamptz default now());
+  create table tu_pagina (company_id text, slug text, publicada boolean, secciones jsonb);
+  `);
+  const sql49 = readFileSync(`${repo}/modules/datos/sql/0049_recordatorios_por_tarjeta_y_correo.sql`, 'utf8');
+  const deshacer49 = readFileSync(`${repo}/modules/datos/sql/0049_recordatorios_por_tarjeta_y_correo_deshacer.sql`, 'utf8');
+  await ex(sql49);
+  await ex(sql49); // idempotente
+  const M_ANA = 'aaaaaaaa-0000-0000-0000-000000000001';
+  const M_GABI = 'aaaaaaaa-0000-0000-0000-000000000003';
+  const VOLVER = 'cccccccc-0000-0000-0000-000000000001';
+  await ex(`
+  update memberships set role = 'owner' where auth_user_id = '${DUENO}';
+  update companies set schedule = null where id = 'demo';
+  delete from commands; delete from recordatorios;
+  -- Ana tiene la tarjeta con avisos (su celular escrito de otra forma: 999000001 sin el 51).
+  insert into loyalty_members values ('${M_ANA}', 'demo', 'active', null);
+  insert into loyalty_contacts values ('demo', '${M_ANA}', 'phone', '+51 999 000 001');
+  insert into loyalty_consents (member_id, channel, granted) values ('${M_ANA}', 'push', true);
+  insert into loyalty_push_subscriptions values ('${M_ANA}', null);
+  -- Beto no tiene tarjeta, pero sí correo. Gabi, solo WhatsApp.
+  update leads set customer_email = 'Beto@Correo.pe' where id = 'beto';
+  insert into leads values ('gabi', 'demo', '51999000007', 'Gabi Soto', null);
+  insert into appointments values ('k1', 'demo', 'gabi', 'Color', '2026-10-31 15:00', 'completed');
+  insert into appointment_services values ('s11', 'k1', 'demo', 'col', 'Color');
+  -- «¿Te toca volver?» prendida en Fideliza.
+  insert into loyalty_campaigns values ('${VOLVER}', 'demo', 'return_reminder', 'active');
+  `);
+  como('dueno');
+  await reloj('2026-12-15', 9);
+  let l9 = (await uno(`select public.recordatorios_ajustes_guardar('demo', 'automatico', 45, '', 1, null) as r`)).r;
+  await uno(`select public.recordatorio_servicio_guardar('demo', 'ext', 42, false)`);
+  ok('17 de serie salen los tres canales; sin página de reservas',
+     l9.canales.tarjeta === true && l9.canales.correo === true && l9.canales.whatsapp === true && l9.con_reserva === false, JSON.stringify(l9));
+  ok('17b el mensaje de serie ya no pide responder', !l9.mensaje_serie.includes('Respóndenos') && l9.mensaje_serie.includes('¿Te reservamos tu próxima cita?'), l9.mensaje_serie);
+  let h9 = await hoy();
+  const canales = Object.fromEntries(h9.map((x) => [x.lead_id, x.canal]));
+  ok('17c la lista dice el canal de cada uno', canales.ana === 'tarjeta' && canales.beto === 'correo' && canales.gabi === 'whatsapp', JSON.stringify(canales));
+
+  r = (await uno(`select public.recordatorios_encolar_cron() as r`)).r;
+  ok('18 el tope (1) es solo para WhatsApp: salen los tres', r.encolados === 3 && r.por_canal.tarjeta === 1 && r.por_canal.correo === 1 && r.por_canal.whatsapp === 1, JSON.stringify(r));
+  const cola = (await db.query(`select kind, payload, dedupe_key from loyalty_outbox order by id`)).rows;
+  const aviso = cola.find((x) => x.kind === 'aviso.directo');
+  const correo = cola.find((x) => x.kind === 'correo.directo');
+  ok('18b a la tarjeta de Ana: aviso con el negocio de título y su mensaje',
+     aviso && aviso.payload.member_id === M_ANA && aviso.payload.titulo === 'Saray Hair' && aviso.payload.cuerpo.startsWith('Hola Ana') && aviso.payload.url === null,
+     JSON.stringify(aviso));
+  ok('18c al correo de Beto (en minúsculas)', correo && correo.payload.email === 'beto@correo.pe' && correo.payload.asunto === 'Tu próxima visita a Saray Hair', JSON.stringify(correo));
+  const wa = (await db.query(`select payload from commands`)).rows;
+  ok('18d por WhatsApp solo Gabi', wa.length === 1 && wa[0].payload.lead_id === 'gabi', JSON.stringify(wa));
+  const porCanal = (await db.query(`select lead_id, canal from recordatorios order by lead_id`)).rows.map((x) => `${x.lead_id}:${x.canal}`).join(',');
+  ok('18e cada recordatorio guarda su canal', porCanal === 'ana:tarjeta,beto:correo,gabi:whatsapp', porCanal);
+  const ev = (await db.query(`select stage from loyalty_campaign_events where member_id = '${M_ANA}' order by id`)).rows.map((x) => x.stage).join(',');
+  ok('18f «¿Te toca volver?» no le llega encima a Ana', ev === 'eligible,skipped', ev);
+  r = (await uno(`select public.recordatorios_encolar_cron() as r`)).r;
+  ok('18g otra corrida no repite nada', r.encolados === 0 && (await uno(`select count(*)::int n from loyalty_outbox`)).n === 2, JSON.stringify(r));
+  l9 = (await uno(`select public.recordatorios_ajustes_leer('demo') as r`)).r;
+  ok('18h la lectura cuenta por canal', l9.por_canal_7d.tarjeta === 1 && l9.por_canal_7d.correo === 1 && l9.por_canal_7d.whatsapp === 1, JSON.stringify(l9));
+
+  // Canales
+  await espera('19 al menos un canal', () => uno(`select public.recordatorios_canales_guardar('demo', false, false, false)`), /al menos un canal/);
+  como('empleado', EMPLEADO);
+  await espera('19b un empleado no cambia los canales', () => uno(`select public.recordatorios_canales_guardar('demo', true, true, true)`), /Solo el dueño/);
+  como('dueno');
+  await ex(`delete from recordatorios; delete from commands; delete from loyalty_outbox; delete from loyalty_campaign_events;`);
+  l9 = (await uno(`select public.recordatorios_canales_guardar('demo', false, false, true) as r`)).r;
+  ok('19c solo WhatsApp', l9.canales.tarjeta === false && l9.canales.correo === false && l9.canales.whatsapp === true, JSON.stringify(l9));
+  r = (await uno(`select public.recordatorios_encolar_cron() as r`)).r;
+  ok('19d solo WhatsApp: vuelve a mandar el tope (1)', r.encolados === 1 && r.por_canal.whatsapp === 1, JSON.stringify(r));
+  await ex(`delete from recordatorios; delete from commands;`);
+  await uno(`select public.recordatorios_canales_guardar('demo', true, false, false)`);
+  r = (await uno(`select public.recordatorios_encolar_cron() as r`)).r;
+  ok('19e solo la tarjeta: a quien no la tiene no le sale nada', r.encolados === 1 && r.por_canal.tarjeta === 1, JSON.stringify(r));
+  ok('19f y siguen pendientes para cuando prendan otro canal', (await hoy()).length === 2);
+
+  // Con un toque
+  await ex(`delete from recordatorios; delete from loyalty_outbox; delete from loyalty_campaign_events;`);
+  await uno(`select public.recordatorios_ajustes_guardar('demo', 'toque', 45, '', 30, null)`);
+  await espera('20 sin canal para Gabi', () => uno(`select public.recordatorio_enviar('demo', 'k1', 'col', 'Hola')`), /ningún canal/);
+  await espera('20b mensaje vacío', () => uno(`select public.recordatorio_enviar('demo', 'a1', 'ext', '  ')`), /Escribe el mensaje/);
+  let c9 = (await uno(`select public.recordatorio_enviar('demo', 'a1', 'ext', 'Hola Ana, te toca') as r`)).r;
+  ok('20c con un toque por la tarjeta', c9 === 'tarjeta' && (await uno(`select count(*)::int n from loyalty_outbox where kind = 'aviso.directo'`)).n === 1, c9);
+  c9 = (await uno(`select public.recordatorio_enviar('demo', 'a1', 'ext', 'Hola Ana, te toca') as r`)).r;
+  ok('20d dos toques: un solo aviso', (await uno(`select count(*)::int n from loyalty_outbox`)).n === 1);
+  await uno(`select public.recordatorios_canales_guardar('demo', true, true, true)`);
+  c9 = (await uno(`select public.recordatorio_enviar('demo', 'k1', 'col', 'Hola Gabi') as r`)).r;
+  ok('20e WhatsApp: no se guarda nada (lo manda el panel)', c9 === 'whatsapp' && (await uno(`select count(*)::int n from recordatorios where lead_id = 'gabi'`)).n === 0, c9);
+  await uno(`select public.recordatorio_marcar('demo', 'k1', 'col', 'enviado', 'Hola Gabi')`);
+  ok('20f al marcarlo queda como WhatsApp', (await uno(`select canal from recordatorios where lead_id = 'gabi'`)).canal === 'whatsapp');
+
+  // Wallet sin avisos también es la tarjeta; la página de reservas va en el aviso.
+  await ex(`
+  delete from recordatorios; delete from loyalty_outbox;
+  insert into loyalty_members values ('${M_GABI}', 'demo', 'active', null);
+  insert into loyalty_contacts values ('demo', '${M_GABI}', 'phone', '51999000007');
+  insert into loyalty_wallet_passes values ('${M_GABI}', 'active');
+  insert into tu_pagina values ('demo', 'saray', true, '{"reservar": true}');
+  `);
+  l9 = (await uno(`select public.recordatorios_ajustes_leer('demo') as r`)).r;
+  ok('21 con página de reservas', l9.con_reserva === true, JSON.stringify(l9));
+  c9 = (await uno(`select public.recordatorio_enviar('demo', 'k1', 'col', 'Hola Gabi') as r`)).r;
+  const av = await uno(`select payload from loyalty_outbox`);
+  ok('21b con el pase de Wallet (sin avisos) también va a la tarjeta, con el enlace para reservar',
+     c9 === 'tarjeta' && av.payload.url === 'https://agenda.vendemias.com/saray/reservar', JSON.stringify(av));
+
+  // Deshacer la 0049
+  await ex(deshacer49);
+  await ex(sql);
+  await ex(sql47);
+  await ex(sql48);
+  ok('22 deshacer la 0049 quita los canales', (await uno(`select count(*)::int n from information_schema.columns where table_name = 'recordatorios_ajustes' and column_name like 'canal%'`)).n === 0);
+  await espera('22b y la cola vuelve a sus tipos', () => ex(`insert into loyalty_outbox (company_id, kind) values ('demo', 'aviso.directo')`), /check/);
+  ok('22c el mensaje de serie de antes', (await uno(`select public.recordatorio_mensaje_serie() as m`)).m.includes('Respóndenos'));
+  await ex(sql49);
+  ok('22d y se puede volver a aplicar', (await uno(`select count(*)::int n from information_schema.columns where table_name = 'recordatorios_ajustes' and column_name like 'canal%'`)).n === 3);
 
   console.log(fallos ? `\n${fallos} FALLO(S)` : '\nTodo bien');
   process.exit(fallos ? 1 : 0);
