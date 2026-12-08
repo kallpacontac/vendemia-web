@@ -1040,29 +1040,31 @@ export const USE_CASES = {
  */
 export const PRICING = {
   h2: 'Sin costos ocultos. Sin sorpresas.',
+  // 8-dic-2026 (Alvaro): precios de fundador, con el de lista tachado; dos planes (Starter sale:
+  // Seller quedó a su precio) y «más IGV», como en las propuestas. No decir que el precio sube.
   subtitle:
-    'Desde S/89 al mes — menos de lo que pierdes en dos días sin responder a tiempo. Sin instalación, sin permanencia y con 30 días de garantía.',
+    'Precio de fundador desde S/89 + IGV al mes — menos de lo que pierdes en dos días sin responder a tiempo. Sin instalación, sin permanencia y con 30 días de garantía.',
   currencies: [
     { code: 'PEN', symbol: 'S/', rate: 1 },
     { code: 'USD', symbol: '$', rate: 0.27 },
   ],
-  period: '/ mes',
+  period: '+ IGV / mes',
+  /** Lo que se dice junto al precio tachado. */
+  etiquetaFundador: 'Precio de fundador',
   // Respaldo por si algun dia entra un plan sin `cta` propio. Decia "Empezar
   // ahora": generico, imperativo y sin decir que se lleva quien pulsa.
   cta: 'Quiero este plan',
   plans: [
     {
-      header: 'Starter · para el que atiende solo',
+      header: 'Seller · para vender sin perder a nadie',
       price: 89,
-      featured: false,
-      cta: 'Empiezo con Starter',
-      // EL BOTON DE PRECIOS YA NO MANDA AL PIE DE LA PAGINA.
-      // Llevaba a #final-cta: el lector elegia plan, bajaba, y se encontraba
-      // OTRO boton que tenia que volver a pulsar. Dos clics para una sola
-      // decision, y entre uno y otro un scroll entero para arrepentirse.
-      // Ahora abre WhatsApp con el plan ya nombrado, asi que la conversacion
-      // empieza en "quiero Starter" y no en "hola, informacion".
-      waMessage: 'Hola 👋 Quiero el plan Starter de Vendemia (S/89 al mes) para mi negocio.',
+      /** El precio de lista, tachado al lado del de fundador. */
+      listPrice: 149,
+      featured: true,
+      cta: 'Empiezo con Seller',
+      // EL BOTON DE PRECIOS YA NO MANDA AL PIE DE LA PAGINA: abre WhatsApp con
+      // el plan ya nombrado, asi que la conversacion empieza en "quiero Seller".
+      waMessage: 'Hola 👋 Quiero el plan Seller de Vendemia (precio de fundador, S/89 + IGV al mes) para mi negocio.',
       // ⚠️ specs[0] SIEMPRE es el tope de conversaciones: PlanJourney.tsx lo
       // enseña solo, como resumen del plan elegido.
       //
@@ -1072,14 +1074,26 @@ export const PRICING = {
       // el tope entero no se come más de la mitad del precio. Por eso
       // Best Seller dejó de ser "ilimitado": un solo número con spam lo
       // ponía en pérdida.
+      //
+      // Desde el 8-dic-2026 Seller lleva lo que era Starter y lo suyo.
       specs: [
-        { icon: 'chat', label: `Hasta ${miles(PLANES.starter.tope)} conversaciones/mes` },
+        { icon: 'chat', label: `Hasta ${miles(PLANES.seller.tope)} conversaciones/mes` },
         { icon: 'shield', label: 'Vende y maneja objeciones 24/7' },
         { icon: 'calendar', label: 'Agenda citas, reservas y pedidos' },
-        { icon: 'chart', label: 'Resumen diario en tu WhatsApp', tooltip: 'Llega cada mañana a las 8, con lo que pasó ayer.' },
-        { icon: 'check', label: 'Entiende audios y fotos' },
-        { icon: 'check', label: 'Te pasa la conversación cuando hace falta' },
-        { icon: 'check', label: 'Tu catálogo en un enlace para Instagram' },
+        { icon: 'check', label: 'CRM incluido: WhatsApp y correo en una bandeja', tooltip: 'Con tablero, próximo paso y responsable. Sin cobro por usuario.' },
+        { icon: 'check', label: 'Entiende audios y fotos, y te pasa la conversación cuando hace falta' },
+        { icon: 'check', label: 'Verifica pagos de Yape y Plin', tooltip: 'Revisa la foto del voucher antes de confirmar.' },
+        { icon: 'calendar', label: 'Adelanto para reservar', tooltip: 'Por Yape, Plin o transferencia.' },
+        // Decía "Remarketing automático", y la regla del bot es la contraria:
+        // nada sale a WhatsApp sin que lo mande una persona. Hoy lo trabaja
+        // nuestro equipo a mano, y eso es lo que se promete.
+        { icon: 'shield', label: 'Seguimiento y remarketing a quien no compró', tooltip: 'Detectamos a quién escribirle y con qué mensaje, y lo trabajamos contigo.' },
+        { icon: 'calendar', label: 'Recordatorios de mantenimiento por servicio', tooltip: 'Le escribimos cuando le toca volver: el retoque, el control, la recarga. Con un toque o solos, a la hora que elijas.' },
+        { icon: 'shield', label: 'Tarjeta de sellos, cumpleaños y reseñas en Google' },
+        { icon: 'check', label: 'Avisa cuando se libera un cupo o vuelve el stock' },
+        { icon: 'chart', label: 'Métricas y resumen diario en tu WhatsApp', tooltip: 'De dónde vienen y cuánto vendes; el resumen llega cada mañana a las 8.' },
+        { icon: 'check', label: 'Tu agenda o tu catálogo en un enlace para Instagram' },
+        { icon: 'chart', label: 'Exportar a Excel para tu contador', tooltip: 'Ventas, gastos, caja y clientes en un solo archivo.' },
       ],
       // LO QUE VIENE SE ENSEÑA SEPARADO Y CON SU ETIQUETA. Mezclarlo con lo que
       // ya funciona es prometer algo que un cliente de hoy no recibe.
@@ -1092,40 +1106,15 @@ export const PRICING = {
       ],
     },
     {
-      header: 'Seller · para el que ya no da abasto',
-      price: 149,
-      featured: true,
-      cta: 'Empiezo con Seller',
-      waMessage: 'Hola 👋 Quiero el plan Seller de Vendemia (S/149 al mes) para mi negocio.',
-      incluye: 'Todo lo de Starter, y además:',
-      specs: [
-        { icon: 'chat', label: `Hasta ${miles(PLANES.seller.tope)} conversaciones/mes` },
-        { icon: 'shield', label: 'Seguimiento a quien dejó de responder' },
-        // Decía "Remarketing automático", y la regla del bot es la contraria:
-        // nada sale a WhatsApp sin que lo mande una persona. Hoy lo trabaja
-        // nuestro equipo a mano, y eso es lo que se promete.
-        { icon: 'calendar', label: 'Remarketing a quien no compró', tooltip: 'Detectamos a quién escribirle y con qué mensaje, y lo trabajamos contigo.' },
-        { icon: 'check', label: 'Verifica pagos de Yape y Plin', tooltip: 'Revisa la foto del voucher antes de confirmar.' },
-        { icon: 'check', label: 'Avisa cuando se libera un cupo o vuelve el stock' },
-        { icon: 'chart', label: 'Métricas: de dónde vienen y cuánto vendes' },
-        { icon: 'check', label: 'Lo que Mia no supo contestar, para completarlo' },
-        { icon: 'calendar', label: 'Adelanto para reservar', tooltip: 'Por Yape, Plin o transferencia.' },
-        { icon: 'shield', label: 'Tarjeta de sellos, cumpleaños y reseñas en Google' },
-        { icon: 'chart', label: 'Exportar a Excel para tu contador', tooltip: 'Ventas, gastos, caja y clientes en un solo archivo.' },
-      ],
-      // «Lista de espera para horarios llenos» salió: es el «Avisa cuando se
-      // libera un cupo» de arriba.
-      pronto: [],
-    },
-    {
       // Decía "para el que tiene más de un local" cuando varias sedes no
       // existía. Desde nov-2026 sí (agenda, caja y métricas por sede), pero el
       // plan sigue nombrándose por el equipo, que es lo que más pesa.
       header: 'Best Seller · para el que ya tiene equipo',
-      price: 229,
+      price: 199,
+      listPrice: 229,
       featured: false,
       cta: 'Empiezo con Best Seller',
-      waMessage: 'Hola 👋 Quiero el plan Best Seller de Vendemia (S/229 al mes) para mi negocio.',
+      waMessage: 'Hola 👋 Quiero el plan Best Seller de Vendemia (precio de fundador, S/199 + IGV al mes) para mi negocio.',
       incluye: 'Todo lo de Seller, y además:',
       specs: [
         { icon: 'chat', label: `Hasta ${miles(PLANES.best_seller.tope)} conversaciones/mes` },
@@ -1133,9 +1122,9 @@ export const PRICING = {
         { icon: 'check', label: 'Comisiones por profesional' },
         { icon: 'chart', label: 'Caja del día con gastos' },
         { icon: 'shield', label: 'Avisos al dueño y al administrador' },
-        { icon: 'check', label: 'Onboarding a medida', tooltip: 'Cargamos tu catálogo y tus horarios contigo.' },
         { icon: 'chart', label: 'Varias sedes en un solo panel' },
-        { icon: 'check', label: 'Boletas y facturas electrónicas' },
+        { icon: 'check', label: 'Boletas y facturas electrónicas', tooltip: 'Con proveedor autorizado por SUNAT: hasta 200 comprobantes al mes incluidos.' },
+        { icon: 'check', label: 'Onboarding a medida', tooltip: 'Cargamos tu catálogo, tus horarios y tus clientes contigo.' },
       ],
       pronto: [
         'Instagram y Messenger con la misma Mia',
@@ -1146,7 +1135,7 @@ export const PRICING = {
   prontoLabel: 'Próximamente',
   // Los números salen de lib/planes.ts, que también lee el panel.
   recargas: `¿Te quedas corto? Recargas de ${RECARGAS.map((r, i) => `+${miles(r.conversaciones)}${i === 0 ? ' conversaciones' : ''} por S/${r.precio}`).join(', ').replace(/, ([^,]*)$/, ' o $1')}. Mia nunca corta una venta a medias.`,
-  footnote: 'Garantía de reembolso 30 días · Sin costo de instalación · Cancela cuando quieras',
+  footnote: 'Precios más IGV · Garantía de reembolso 30 días · Sin costo de instalación · Cancela cuando quieras',
 } as const;
 
 /* ── 9 · FAQ ──────────────────────────────────────────────── */
@@ -1310,7 +1299,7 @@ export const RELATED = {
       // ahorro que no se puede comprobar se lee como un ahorro inventado, y
       // encima tapaba el dato bueno, que es sencillo y verificable: aqui la
       // instalacion no se cobra.
-      body: 'Otros cobran S/500 de instalación antes de que vendas nada. Aquí ese cobro no existe: el primer mes te cuesta S/89 y ni un sol más.',
+      body: 'Otros cobran S/500 de instalación antes de que vendas nada. Aquí ese cobro no existe: el primer mes te cuesta S/89 + IGV y nada más.',
     },
     {
       icon: 'clock',

@@ -141,7 +141,7 @@ export default function Pricing({ startPath = '/empezar', directContact = false 
           {PRICING.subtitle}
         </p>
 
-        <div ref={root} className="mt-14 grid grid-cols-1 items-stretch gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <div ref={root} className={`mt-14 grid grid-cols-1 items-stretch gap-6 md:grid-cols-2 ${PRICING.plans.length === 2 ? 'mx-auto max-w-[880px]' : 'lg:grid-cols-3'}`}>
           {PRICING.plans.map((plan, i) => (
             <div
               key={plan.header}
@@ -160,7 +160,19 @@ export default function Pricing({ startPath = '/empezar', directContact = false 
                 {plan.header}
               </p>
 
-              <p className="mt-4 text-center">
+              {/* Precio de fundador: el de lista tachado encima, para que se lea el ahorro. */}
+              {'listPrice' in plan && plan.listPrice && (
+                <p className="mt-4 flex items-center justify-center gap-2 text-[13px]" style={{ color: 'var(--text-mid)' }}>
+                  <s aria-label={`Precio normal ${cur.symbol}${(plan.listPrice * cur.rate).toFixed(0)}`}>
+                    {cur.symbol}
+                    {(plan.listPrice * cur.rate).toFixed(0)}
+                  </s>
+                  <span className="rounded-full border px-2 py-[2px] text-[12px] font-medium" style={{ borderColor: 'var(--orange-cta)', color: 'var(--text-hi)' }}>
+                    {PRICING.etiquetaFundador}
+                  </span>
+                </p>
+              )}
+              <p className="mt-2 text-center">
                 <span
                   ref={(n) => {
                     priceRefs.current[i] = n;
@@ -251,7 +263,7 @@ export default function Pricing({ startPath = '/empezar', directContact = false 
                 <a
                   {...whatsappLink(
                     `Consultar el plan ${planName(i)}`,
-                    `Hola, quiero consultar por el plan ${planName(i)} de Mia (${cur.symbol}${(plan.price * cur.rate).toFixed(0)} al mes) para mi negocio.`,
+                    `Hola, quiero consultar por el plan ${planName(i)} de Mia (${cur.symbol}${(plan.price * cur.rate).toFixed(0)} + IGV al mes) para mi negocio.`,
                   )}
                   className="mt-3 inline-flex min-h-11 items-center justify-center rounded-btn border border-[var(--border-dark)] px-3 text-center text-[14px] font-medium text-[var(--text-hi)] hover:border-[var(--orange-cta)] hover:bg-white/5 motion-safe:transition motion-safe:active:scale-[.96]"
                 >

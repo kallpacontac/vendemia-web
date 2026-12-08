@@ -1,11 +1,12 @@
 import { PRICING } from '@/lib/content';
 
-export const PLAN_SLUGS = ['starter', 'seller', 'best-seller'] as const;
+// Desde el 8-dic-2026 son dos planes; un enlace viejo con ?plan=starter cae en Seller.
+export const PLAN_SLUGS = ['seller', 'best-seller'] as const;
 export type PlanSlug = (typeof PLAN_SLUGS)[number];
 
 export function resolvePlan(value?: string) {
   const index = PLAN_SLUGS.findIndex((slug) => slug === value);
-  return index < 0 ? 1 : index;
+  return index < 0 ? 0 : index;
 }
 
 export const BUSINESS_OPTIONS = [

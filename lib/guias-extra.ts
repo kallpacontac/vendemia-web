@@ -70,7 +70,7 @@ export const AUTOMATICO = {
       ],
     },
     {
-      h: '4 · Una IA que conversa (desde S/89 al mes)',
+      h: '4 · Una IA que conversa (desde S/89 + IGV al mes)',
       p: [
         'No sigue un guion: entiende lo que le escriben. Contesta con tus precios y tus horarios reales, sostiene la objeción cuando el cliente dice "déjame pensarlo", propone una hora concreta de tu agenda, confirma y vuelve a los que no respondieron.',
         'Lo que resuelven: el trabajo de contestar bien, entero, a cualquier hora. Lo que no: no sustituye a una persona cuando hace falta criterio, y lo correcto es que lo sepa — ante una urgencia o algo que no cuadra, pasar la conversación es la respuesta buena, no un fallo.',

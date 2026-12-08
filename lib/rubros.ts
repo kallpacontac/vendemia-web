@@ -63,7 +63,7 @@ export const RUBROS: Rubro[] = [
     slug: 'barberias',
     metaTitulo: 'Agendar citas por WhatsApp para barberías · Vendemia',
     metaDescripcion:
-      'Mia contesta el WhatsApp de tu barbería en 30 segundos, propone los cupos libres, confirma la cita y rellena el hueco cuando alguien cancela. Desde S/89 al mes.',
+      'Mia contesta el WhatsApp de tu barbería en 30 segundos, propone los cupos libres, confirma la cita y rellena el hueco cuando alguien cancela. Desde S/89 + IGV al mes.',
     h1: 'Tu barbería deja de perder cortes por no contestar a tiempo',
     bajada:
       'El cliente pregunta un precio a las nueve de la noche, tú lo ves al día siguiente, y para entonces ya se cortó en otro lado. Mia contesta en el momento, propone los cupos que te quedan y confirma.',
@@ -120,7 +120,7 @@ export const RUBROS: Rubro[] = [
     slug: 'clinicas-dentales',
     metaTitulo: 'Agendar citas por WhatsApp para clínicas dentales · Vendemia',
     metaDescripcion:
-      'Mia responde el WhatsApp de tu clínica, filtra el motivo de consulta, agenda con el especialista correcto y confirma para reducir inasistencias. Desde S/89 al mes.',
+      'Mia responde el WhatsApp de tu clínica, filtra el motivo de consulta, agenda con el especialista correcto y confirma para reducir inasistencias. Desde S/89 + IGV al mes.',
     h1: 'Tu clínica contesta a la primera, aunque el consultorio esté lleno',
     bajada:
       'Quien pregunta por una limpieza compara tres clínicas el mismo día y agenda en la que le contesta antes. Mia responde en el momento, filtra el motivo y deja la cita puesta con el especialista que toca.',
@@ -177,7 +177,7 @@ export const RUBROS: Rubro[] = [
     slug: 'tiendas-online',
     metaTitulo: 'Vender por WhatsApp en tu tienda online · Vendemia',
     metaDescripcion:
-      'Mia responde stock, tallas y envíos al instante, sostiene el "está caro" y cobra por Yape o Plin dentro de la conversación. Para tiendas online en Perú, desde S/89 al mes.',
+      'Mia responde stock, tallas y envíos al instante, sostiene el "está caro" y cobra por Yape o Plin dentro de la conversación. Para tiendas online en Perú, desde S/89 + IGV al mes.',
     h1: 'Tu tienda responde stock y cobra sin que tú abras el chat',
     bajada:
       'En Perú la venta online se cierra por WhatsApp, no en el carrito. Mia responde talla y stock al instante, sostiene el "está caro" sin regalar descuento y cobra por Yape o Plin en la misma conversación.',
@@ -234,7 +234,7 @@ export const RUBROS: Rubro[] = [
     slug: 'gimnasios',
     metaTitulo: 'WhatsApp automático para gimnasios y estudios · Vendemia',
     metaDescripcion:
-      'Mia responde precios de membresía, agenda la clase de prueba y reactiva al socio que dejó de venir antes de que se dé de baja. Desde S/89 al mes.',
+      'Mia responde precios de membresía, agenda la clase de prueba y reactiva al socio que dejó de venir antes de que se dé de baja. Desde S/89 + IGV al mes.',
     h1: 'Tu gimnasio agenda la clase de prueba mientras tú das clase',
     bajada:
       'El que pregunta por una membresía está decidiendo esta semana, y el que dejó de venir se da de baja en silencio. Mia contesta al primero en el momento y va a buscar al segundo antes de que sea tarde.',

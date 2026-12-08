@@ -158,7 +158,7 @@ export default async function Pagina({ params }: { params: Promise<{ rubro: stri
               Lo que cuesta
             </h2>
             <p className="mt-3 text-[15px] leading-[1.7]" style={{ color: 'var(--text-mid)' }}>
-              Desde S/89 al mes, sin costo de instalación, sin permanencia y con treinta días de
+              Desde S/89 + IGV al mes, sin costo de instalación, sin permanencia y con treinta días de
               devolución. Si quieres la comparación completa con lo que cobra el resto del mercado
               peruano, está en{' '}
               <a

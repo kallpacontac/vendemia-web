@@ -27,7 +27,7 @@ export default function PlanJourney({ initialPlan, initialCurrency, homePath = '
   const currency = PRICING.currencies[initialCurrency];
   const price = `${currency.symbol}${(selectedPlan.price * currency.rate).toFixed(0)}`;
   const firstName = name.trim().split(/\s+/)[0];
-  const message = `Hola 👋 Soy ${name.trim()}, de ${businessName.trim()}.\nQuiero el plan ${planName(plan)} de Vendemia (${price} al mes).\nRubro: ${currentBusiness?.label}.\nMe gustaría conocer cómo configurar Mia para mi negocio.`;
+  const message = `Hola 👋 Soy ${name.trim()}, de ${businessName.trim()}.\nQuiero el plan ${planName(plan)} de Vendemia (precio de fundador, ${price} + IGV al mes).\nRubro: ${currentBusiness?.label}.\nMe gustaría conocer cómo configurar Mia para mi negocio.`;
 
   useEffect(() => {
     if (previousStep.current === step) return;
@@ -70,7 +70,7 @@ export default function PlanJourney({ initialPlan, initialCurrency, homePath = '
             </div>
           </div>
           <div className="journey-plan">
-            <div className="journey-plan-top"><div><span className="journey-caption">PLAN ELEGIDO</span><h2>{planName(plan)}</h2></div><p>{price}<span> / mes</span></p></div>
+            <div className="journey-plan-top"><div><span className="journey-caption">PLAN ELEGIDO</span><h2>{planName(plan)}</h2></div><p>{price}<span> + IGV / mes</span></p></div>
             <p className="journey-plan-feature"><Check size={16} /> {selectedPlan.specs[0].label}</p>
             <p className="journey-plan-note">S/0 de instalación · Garantía de reembolso 30 días</p>
           </div>
@@ -98,7 +98,7 @@ export default function PlanJourney({ initialPlan, initialCurrency, homePath = '
             <div className="journey-fields">
               <fieldset><legend>¿Qué tipo de negocio tienes?</legend><div className="journey-business-grid">{BUSINESS_OPTIONS.map((item, index) => { const Icon = BUSINESS_ICONS[index]; return <label key={item.id} className={`journey-choice ${item.id === businessId ? 'is-selected' : ''}`}><input id={`rubro-${item.id}`} type="radio" name="businessId" value={item.id} checked={item.id === businessId} onChange={() => setBusinessId(item.id)} /><Icon size={21} /><span>{item.label}</span>{item.id === businessId && <Check size={14} className="journey-choice-check" />}</label>; })}</div></fieldset>
             </div>
-            <details className="journey-change-plan"><summary>Cambiar mi plan</summary><label htmlFor="chosen-plan" className="sr-only">Tu plan</label><select id="chosen-plan" value={plan} onChange={(e) => { const next = Number(e.target.value); setPlan(next); window.history.replaceState(null, '', `?plan=${PLAN_SLUGS[next]}&moneda=${currency.code}`); }}>{PRICING.plans.map((item, index) => <option key={item.header} value={index}>{planName(index)} · {currency.symbol}{(item.price * currency.rate).toFixed(0)}/mes</option>)}</select></details>
+            <details className="journey-change-plan"><summary>Cambiar mi plan</summary><label htmlFor="chosen-plan" className="sr-only">Tu plan</label><select id="chosen-plan" value={plan} onChange={(e) => { const next = Number(e.target.value); setPlan(next); window.history.replaceState(null, '', `?plan=${PLAN_SLUGS[next]}&moneda=${currency.code}`); }}>{PRICING.plans.map((item, index) => <option key={item.header} value={index}>{planName(index)} · {currency.symbol}{(item.price * currency.rate).toFixed(0)} + IGV/mes</option>)}</select></details>
             {currentBusiness && <div className="journey-ready"><MessageCircle size={16} /><p>Listo, {firstName}. Llevamos el contexto de {businessName.trim()} a la conversación.</p></div>}
             <div className="journey-actions"><button type="button" className="journey-back" onClick={() => setStep(0)}><ArrowLeft size={17} /> Atrás</button>{currentBusiness ? <a {...whatsappLink('Continuar por WhatsApp', message)} className="journey-primary">Continuar por WhatsApp<ArrowRight size={18} /></a> : <button type="button" disabled className="journey-primary">Continuar por WhatsApp<ArrowRight size={18} /></button>}</div>
             <p className="journey-handoff-note">Tu mensaje estará listo en WhatsApp. Tú decides cuándo enviarlo.</p>

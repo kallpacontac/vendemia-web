@@ -51,7 +51,7 @@ export const metadata: Metadata = {
   // el lector se reconozca antes de entrar. Se recortó a ~157 caracteres para
   // que Google no la corte a mitad.
   description:
-    'Mia atiende tu WhatsApp en 30 segundos, resuelve objeciones, agenda citas y cobra por Yape. Para barberías, clínicas, tiendas y gimnasios. Desde S/89 al mes.',
+    'Mia atiende tu WhatsApp en 30 segundos, resuelve objeciones, agenda citas y cobra por Yape. Para barberías, clínicas, tiendas y gimnasios. Desde S/89 + IGV al mes.',
   /**
    * El canonical deja por escrito cuál de los dos nombres de host es el bueno.
    *
