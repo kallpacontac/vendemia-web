@@ -7,10 +7,15 @@
  *
  *   · El vale se ve aquí igual que le llega al amigo por WhatsApp.
  *   · Un botón: WhatsApp con el mensaje escrito; solo hay que elegir a quién.
+ *     8-dic-2026 (Alvaro): en el celular va como FOTO (el vale con su QR, /n/<slug>/vale?envio=1) y
+ *     el enlace con qué hacer en el texto, por el menú de compartir: no se depende de que WhatsApp
+ *     arme la vista previa del enlace. La foto se baja antes (al ver el bloque) para compartirla al
+ *     toque: el navegador solo deja compartir justo después de tocar. Sin compartir archivos
+ *     (computadora), el WhatsApp de siempre con el texto.
  *   · «Está aquí conmigo»: el QR del mismo enlace, para el amigo que está al lado.
  *   · Sus amigos, con «Recordarle» a los que aún no vienen. Solo nombre de pila y si vino.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, Gift, QrCode } from 'lucide-react';
 import { fotoEnCirculo } from '@/modules/fideliza/dominio/encuadre';
 import { ValeWeb, colorValeValido } from '@/modules/fideliza/dominio/vale';
@@ -36,12 +41,24 @@ const plural = (n: number, uno: string, varios: string) => (n === 1 ? uno : vari
 /** Sin la 0033 solo se sabe si hay un sello. */
 export const regaloDe = (a: Amigos): string | null => a.regalo_texto ?? (a.regalo ? '1 sello para empezar' : null);
 
-export function mensajeRegalo(a: Amigos, negocio: string, enlace: string) {
+export function mensajeRegalo(a: Amigos, negocio: string, enlace: string, conFoto = false) {
   const r = regaloDe(a);
+  const qr = conFoto ? '\n(o escanea el QR de la foto)' : '';
   return r
-    ? `Te regalo esto en ${negocio}: *${r}* 🎁 Ábrelo y queda guardado para tu primera visita: ${enlace}`
-    : `Te invito a ${negocio}. Saca tu tarjeta con mi enlace y junta premios: ${enlace}`;
+    ? `Te regalo *${r}* en ${negocio} 🎁\nSaca tu tarjeta aquí y queda guardado para tu primera visita 👉 ${enlace}${qr}`
+    : `Te invito a ${negocio} 🙌\nSaca tu tarjeta aquí y junta premios 👉 ${enlace}${qr}`;
 }
+
+/** La foto que se manda: el vale con el QR de la misma invitación (servidor/rutas/vale.tsx). */
+function urlFoto(enlace: string, version: string) {
+  try {
+    const u = new URL(enlace);
+    return `${u.pathname.replace(/\/unirse$/, '/vale')}?de=${u.searchParams.get('de') ?? ''}&envio=1&v=${version}`;
+  } catch {
+    return null;
+  }
+}
+const huella = (t: string) => Array.from(t).reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
 
 export default function RegalaVisita({ a, enlace, negocio, logo, marca, quien }: {
   a: Amigos; enlace: string; negocio: string; logo: string | null; marca: string; quien: string;
@@ -49,6 +66,8 @@ export default function RegalaVisita({ a, enlace, negocio, logo, marca, quien }:
   const [copiado, setCopiado] = useState(false);
   const [aqui, setAqui] = useState(false);
   const [qr, setQr] = useState('');
+  const [foto, setFoto] = useState<File | null>(null);
+  const raiz = useRef<HTMLElement>(null);
   const regalo = regaloDe(a);
   const faltan = Math.max(a.cada - a.avance, 0);
   const enCamino = Math.max(a.invitados - a.vinieron, 0);
@@ -59,6 +78,39 @@ export default function RegalaVisita({ a, enlace, negocio, logo, marca, quien }:
     void import('qrcode').then((q) => q.default.toString(enlace, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' })).then((s) => vivo && setQr(s)).catch(() => {});
     return () => { vivo = false; };
   }, [aqui, qr, enlace]);
+
+  // La foto se baja cuando el bloque se ve, solo si el teléfono sabe compartir archivos.
+  const fotoUrl = urlFoto(enlace, huella(`${quien}|${regalo}|${a.regalo_dias}|${a.vale_color}|${marca}|${negocio}`));
+  useEffect(() => {
+    if (!fotoUrl || !raiz.current || typeof navigator.canShare !== 'function' || typeof IntersectionObserver === 'undefined') return;
+    let vivo = true;
+    const io = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) return;
+      io.disconnect();
+      fetch(fotoUrl)
+        .then((r) => (r.ok ? r.blob() : null))
+        .then((b) => {
+          if (!vivo || !b) return;
+          const f = new File([b], 'regalo.png', { type: 'image/png' });
+          if (navigator.canShare({ files: [f] })) setFoto(f);
+        })
+        .catch(() => {}); // sin foto: el WhatsApp de siempre
+    }, { rootMargin: '200px' });
+    io.observe(raiz.current);
+    return () => { vivo = false; io.disconnect(); };
+  }, [fotoUrl]);
+
+  /** Con foto: el menú de compartir (WhatsApp sale ahí). Sin ella, el enlace a WhatsApp hace lo suyo. */
+  async function regalar(e: React.MouseEvent<HTMLAnchorElement>) {
+    if (!foto) return;
+    e.preventDefault();
+    try {
+      await navigator.share({ files: [foto], text: mensajeRegalo(a, negocio, enlace, true) });
+    } catch (err) {
+      // Cerró el menú: no pasa nada. Otro fallo: el WhatsApp de siempre.
+      if ((err as DOMException)?.name !== 'AbortError') window.open(wa(mensajeRegalo(a, negocio, enlace)), '_blank', 'noopener');
+    }
+  }
 
   async function copiar() {
     try {
@@ -72,7 +124,7 @@ export default function RegalaVisita({ a, enlace, negocio, logo, marca, quien }:
   const wa = (texto: string) => `https://wa.me/?text=${encodeURIComponent(texto)}`;
 
   return (
-    <section className="fz-caja fz-caja--flujo fz-amigos" aria-label="Regálale a un amigo">
+    <section ref={raiz} className="fz-caja fz-caja--flujo fz-amigos" aria-label="Regálale a un amigo">
       <p className="fz-amigos__titulo"><Gift size={19} aria-hidden="true" /> {regalo ? 'Regálale a un amigo' : 'Invita a un amigo'}</p>
       {/* 7-dic-2026: los dos lados del trato de entrada, antes del vale: el regalo y lo que gana quien lo manda. */}
       <p className="fz-amigos__trato">
@@ -80,9 +132,10 @@ export default function RegalaVisita({ a, enlace, negocio, logo, marca, quien }:
         Tú ganas <b>{a.premio}</b> {a.cada === 1 ? 'cuando venga' : `por cada ${a.cada} amigos que vengan`}.
       </p>
       <ValeWeb d={{ negocio, logo: logo ? fotoEnCirculo(logo) : null, quien, regalo, dias: a.regalo_dias, marca, color: colorValeValido(a.vale_color) }} className="fz-amigos__vale" />
-      <a className="fz-btn fz-amigos__wa" href={wa(mensajeRegalo(a, negocio, enlace))} target="_blank" rel="noopener noreferrer">
+      <a className="fz-btn fz-amigos__wa" href={wa(mensajeRegalo(a, negocio, enlace))} target="_blank" rel="noopener noreferrer" onClick={(e) => void regalar(e)}>
         {regalo ? 'Regalar por WhatsApp' : 'Invitar por WhatsApp'}
       </a>
+      {foto && <p className="fz-mini fz-amigos__como">Le llega el vale como foto, con un QR y el enlace para sacar su tarjeta.</p>}
       <div className="fz-amigos__mas">
         <button type="button" className="fz-btn" aria-expanded={aqui} onClick={() => setAqui(!aqui)}><QrCode size={17} aria-hidden="true" /> Está aquí conmigo</button>
         <button type="button" className="fz-btn" onClick={() => void copiar()}>

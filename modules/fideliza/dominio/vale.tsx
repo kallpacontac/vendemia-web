@@ -76,3 +76,34 @@ export function ValeWeb({ d, className = '' }: { d: DatosVale; className?: strin
     </div>
   );
 }
+
+/**
+ * 8-dic-2026 · lo que se MANDA por WhatsApp (1080×1080): el vale y, debajo, su QR con qué hacer.
+ * Va como foto, no como vista previa del enlace: llega siempre, se ve grande y se puede escanear
+ * desde otro teléfono (o con la cámara del local). El QR abre la misma invitación que el enlace:
+ * al sacar la tarjeta queda anotado quién lo invitó y cuenta en su primera visita.
+ */
+export function ValeEnvio({ d, qr, u }: { d: DatosVale; qr: string; u: (n: number) => string }) {
+  const p = paletaVale(d.marca, d.color);
+  const fila = { display: 'flex' } as const;
+  return (
+    <div style={{ ...fila, flexDirection: 'column', width: u(1080), height: u(1080), background: p.fondo, fontFamily: "Jakarta, 'Plus Jakarta Sans', system-ui, sans-serif", fontWeight: 600 }}>
+      <Vale d={d} u={(n) => u(n * 0.9)} />
+      <div style={{ ...fila, alignItems: 'center', gap: u(40), margin: `0 ${u(40)} ${u(40)}`, padding: u(36), flexGrow: 1, borderRadius: u(43), background: p.papel, color: p.tinta }}>
+        <div style={{ ...fila, padding: u(16), borderRadius: u(28), background: '#FFFFFF', flexShrink: 0 }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={qr} alt="" width={330} height={330} style={{ width: u(330), height: u(330) }} />
+        </div>
+        <div style={{ ...fila, flexDirection: 'column', width: u(520) }}>
+          <div style={{ ...fila, fontSize: u(54), fontWeight: 800, lineHeight: 1.1, color: p.acento }}>Escanéalo</div>
+          <div style={{ ...fila, marginTop: u(14), fontSize: u(36), lineHeight: 1.3 }}>
+            {d.regalo ? 'Sacas tu tarjeta con tu regalo ya guardado.' : 'Sacas tu tarjeta y empiezas a juntar premios.'}
+          </div>
+          <div style={{ ...fila, marginTop: u(18), fontSize: u(30), lineHeight: 1.3, color: p.suave }}>
+            {d.regalo ? 'O toca el enlace del mensaje. Lo usas en tu primera visita.' : 'O toca el enlace del mensaje.'}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

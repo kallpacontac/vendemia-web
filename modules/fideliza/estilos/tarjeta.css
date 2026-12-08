@@ -272,3 +272,4 @@
 @keyframes fz-campana{0%,55%,100%{transform:none}10%{transform:rotate(16deg)}20%{transform:rotate(-14deg)}30%{transform:rotate(9deg)}40%{transform:rotate(-5deg)}}
 @media(max-width:360px){.fz-aviso-app__ico{width:36px;height:36px}.fz-aviso-app__ico svg{width:19px;height:19px}}
 @media(prefers-reduced-motion:reduce){.fz-aviso-app__ico,.fz-aviso-app__ico--campana svg{animation:none}}
+.fz-amigos__como{margin:-6px 0 0;text-align:center}
