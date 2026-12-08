@@ -19,6 +19,7 @@
 import { useMemo, useState } from 'react';
 import { CalendarCheck, Send, Target, Users, Wallet, ShoppingBag } from 'lucide-react';
 import Topbar from '@/components/panel/Topbar';
+import ExportarNegocio from '@/components/panel/ExportarNegocio';
 import MetricasPorSede from '@/components/panel/MetricasPorSede';
 import { useSesion } from '@/components/panel/Sesion';
 import { useCargar } from '@/components/panel/useCargar';
@@ -65,7 +66,7 @@ const HORAS = Array.from({ length: 12 }, (_, i) => 9 + i);
 const COLORES = ['#FF4900', '#0E7C86', '#FBB040', '#0FA968', '#7C5CFF'];
 
 export default function Metricas() {
-  const { companyId, compania, canchas } = useSesion();
+  const { companyId, compania, canchas, rol } = useSesion();
 
   /**
    * El periodo lo elige quien mira, y el grano por defecto lo trae el propio
@@ -227,9 +228,13 @@ export default function Metricas() {
     <main className="main">
       <div className="wrap">
         <Topbar titulo="Métricas" sub="Cómo trabaja Mia para tu negocio" accionesTitulo={
-          <button className="btn btn-primary btn-sm" onClick={resumenWhatsApp}>
-            <Send size={16} /> Resumen por WhatsApp
-          </button>
+          <div className="metricas-acciones">
+            {/* Todo el negocio a Excel (ventas, gastos, clientes): reportes, no la caja del día. Dueño y admin. */}
+            {companyId && (rol === 'dueno' || rol === 'admin') && <ExportarNegocio companyId={companyId} negocio={compania?.nombre ?? ''} />}
+            <button className="btn btn-primary btn-sm" onClick={resumenWhatsApp}>
+              <Send size={16} /> Resumen por WhatsApp
+            </button>
+          </div>
         } />
 
         {/*

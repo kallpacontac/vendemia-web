@@ -58,7 +58,6 @@ import { useCargar } from '@/components/panel/useCargar';
 import { useVocabulario } from '@/components/panel/useVocabulario';
 import { BotonCobrar } from '@/components/panel/BotonCobrar';
 import CorregirCobro from '@/components/panel/CorregirCobro';
-import ExportarNegocio from '@/components/panel/ExportarNegocio';
 import ComprobantesDelDia from '@/components/panel/ComprobantesDelDia';
 import PagosDelCelular from '@/components/panel/PagosDelCelular';
 import YapeEnVivo from '@/components/panel/YapeEnVivo';
@@ -137,7 +136,7 @@ export default function CajaPagina() {
 }
 
 function Caja() {
-  const { companyId, rol, session, canchas, compania } = useSesion();
+  const { companyId, rol, session, canchas } = useSesion();
   // Cobros hechos sin conexión en este celular, aún sin subir (components/panel/SinConexion.tsx).
   const { ops: anotadas } = useSinConexion();
   const anotadasIds = useMemo(() => new Set(anotadas.map((o) => o.citaId).filter((x): x is string => !!x)), [anotadas]);
@@ -536,8 +535,7 @@ function Caja() {
       <div className="wrap">
         {/* Lo que se hace en la Caja (17-nov-2026): cobrar, escanear la tarjeta de fidelidad y cerrar
             el día. La Agenda dice quién viene y si vino; el dinero, aquí. */}
-        <Topbar titulo="Caja" sub={cierre ? 'Lo que entró, con qué, y lo que salió' : 'Cobra, escanea tarjetas y apunta gastos'}
-          accionesTitulo={companyId && veCorrecciones ? <ExportarNegocio companyId={companyId} negocio={compania?.nombre ?? ''} /> : undefined} />
+        <Topbar titulo="Caja" sub={cierre ? 'Lo que entró, con qué, y lo que salió' : 'Cobra, escanea tarjetas y apunta gastos'} />
         <SubnavCaja />
 
         {/* La sede se elige arriba, en la cabecera (SedeGlobal). */}

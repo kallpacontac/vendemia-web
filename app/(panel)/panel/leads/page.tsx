@@ -24,6 +24,7 @@ import Link from 'next/link';
 import { Download, MessageCircle, Search } from 'lucide-react';
 import Topbar from '@/components/panel/Topbar';
 import ComboPanel from '@/components/panel/ComboPanel';
+import ImportarClientes from '@/components/panel/ImportarClientes';
 import { useSesion } from '@/components/panel/Sesion';
 import { useCargar } from '@/components/panel/useCargar';
 import { getConversaciones } from '@/lib/supabase/queries';
@@ -34,14 +35,14 @@ import type { LeadIntent, LeadStatus } from '@/lib/supabase/types';
 const POR_PAGINA = 8;
 
 export default function Leads() {
-  const { companyId } = useSesion();
+  const { companyId, rol } = useSesion();
   /**
    * getConversaciones y no getLeads: trae el último mensaje de cada lead, que
    * es la columna «Último mensaje» (antes leía `last_message`, que no existe en
    * Supabase, y salía siempre «—»). Se reordena por alta porque esta tabla es
    * el registro de leads, no la bandeja: su orden es el de siempre.
    */
-  const { datos, cargando } = useCargar(
+  const { datos, cargando, releer } = useCargar(
     async () =>
       companyId
         ? (await getConversaciones(companyId)).sort(
@@ -111,9 +112,13 @@ export default function Leads() {
     <main className="main main--leads">
       <div className="wrap">
         <Topbar titulo="Clientes" sub="Todos tus clientes y contactos" accionesTitulo={
-          <button type="button" className="btn btn-ghost leads-exportar" onClick={exportarCsv} disabled={!filtrados.length}>
-            <Download size={16} /> Exportar
-          </button>
+          <div className="leads-acciones">
+            {/* Subir su Excel de clientes (datos 0045). Dueño y admin: escribe en toda la base. */}
+            {companyId && (rol === 'dueno' || rol === 'admin') && <ImportarClientes companyId={companyId} alTerminar={releer} />}
+            <button type="button" className="btn btn-ghost leads-exportar" onClick={exportarCsv} disabled={!filtrados.length}>
+              <Download size={16} /> Exportar
+            </button>
+          </div>
         } />
 
         <div className="leads-herramientas">

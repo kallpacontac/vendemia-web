@@ -1,6 +1,7 @@
-/* «Exportar a Excel» de la Caja (ExportarNegocio.tsx). En el celular, hoja desde abajo como los
+/* «Exportar a Excel» de Métricas (ExportarNegocio.tsx). En el celular, hoja desde abajo como los
    demás menús del panel (barra-contacto.css). */
 .exn { position: relative; }
+.metricas-acciones { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .exn__boton { display: inline-flex; align-items: center; gap: 6px; }
 .exn__corto { display: none; }
 .exn__menu {

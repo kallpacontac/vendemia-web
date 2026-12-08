@@ -1,8 +1,11 @@
 'use client';
 
 /**
- * «Exportar a Excel» de la Caja: ventas, otros ingresos, gastos y clientes en un solo archivo
+ * «Exportar a Excel» de Métricas: ventas, otros ingresos, gastos y clientes en un solo archivo
  * (lib/panel/exportar.ts). Solo dueño y admin: es todo el dinero del negocio.
+ *
+ * En Métricas y no en la Caja (7-dic, Alvaro): la Caja es la pantalla del día y del cajero;
+ * sacar el periodo entero para el contador es un reporte.
  *
  * El periodo, con lo más común en botones y «Otro…» para elegir fechas (regla 3-dic).
  */
