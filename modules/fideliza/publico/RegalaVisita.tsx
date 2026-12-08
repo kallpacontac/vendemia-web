@@ -43,7 +43,7 @@ export const regaloDe = (a: Amigos): string | null => a.regalo_texto ?? (a.regal
 
 export function mensajeRegalo(a: Amigos, negocio: string, enlace: string, conFoto = false) {
   const r = regaloDe(a);
-  const qr = conFoto ? '\n(o escanea el QR de la foto)' : '';
+  const qr = conFoto ? '\n(o solo enseña la foto al llegar)' : '';
   return r
     ? `Te regalo *${r}* en ${negocio} 🎁\nSaca tu tarjeta aquí y queda guardado para tu primera visita 👉 ${enlace}${qr}`
     : `Te invito a ${negocio} 🙌\nSaca tu tarjeta aquí y junta premios 👉 ${enlace}${qr}`;
@@ -135,7 +135,7 @@ export default function RegalaVisita({ a, enlace, negocio, logo, marca, quien }:
       <a className="fz-btn fz-amigos__wa" href={wa(mensajeRegalo(a, negocio, enlace))} target="_blank" rel="noopener noreferrer" onClick={(e) => void regalar(e)}>
         {regalo ? 'Regalar por WhatsApp' : 'Invitar por WhatsApp'}
       </a>
-      {foto && <p className="fz-mini fz-amigos__como">Le llega el vale como foto, con un QR y el enlace para sacar su tarjeta.</p>}
+      {foto && <p className="fz-mini fz-amigos__como">Le llega el vale como foto: lo enseña al llegar y se lo escanean, o saca su tarjeta con el enlace.</p>}
       <div className="fz-amigos__mas">
         <button type="button" className="fz-btn" aria-expanded={aqui} onClick={() => setAqui(!aqui)}><QrCode size={17} aria-hidden="true" /> Está aquí conmigo</button>
         <button type="button" className="fz-btn" onClick={() => void copiar()}>

@@ -23,7 +23,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Camera, CameraOff, Check, Gift, Minus, MonitorSmartphone, Plus, ShoppingBag, Undo2, UserRound } from 'lucide-react';
 import { useFideliza } from '@/modules/fideliza/ui/Contexto';
-import AltaCliente from '@/modules/fideliza/ui/AltaCliente';
+import AltaCliente, { type Invitacion } from '@/modules/fideliza/ui/AltaCliente';
 import CobrarConPremio from '@/modules/fideliza/ui/CobrarConPremio';
 import CumpleCliente from '@/modules/fideliza/ui/CumpleCliente';
 import ProblemasTarjeta from '@/modules/fideliza/ui/ProblemasTarjeta';
@@ -36,6 +36,7 @@ import { accion, ErrorFideliza, lecturas, mensaje, nuevaClave, sincronizarEnSegu
 import { aCentimos, soles, unidades, type TipoRegla } from '@/modules/fideliza/dominio/formato';
 import { selloValido, trazoSello } from '@/modules/fideliza/dominio/sellos';
 import type { Estilo } from '@/modules/fideliza/dominio/estilo';
+import { leerInvitacion } from '@/modules/fideliza/dominio/tarjetaOpciones';
 
 interface MiembroCaja {
   id: string;
@@ -151,7 +152,7 @@ export default function Caja() {
   const [pendiente, setPendiente] = useState<Pendiente>(null);
   const [ultimo, setUltimo] = useState<{ texto: string; tono: 'ok' | 'info' } | null>(null);
   const [camara, setCamara] = useState(false);
-  const [alta, setAlta] = useState<null | { alias: string; phone: string; clave: string }>(null);
+  const [alta, setAlta] = useState<null | { alias: string; phone: string; clave: string; invitacion?: Invitacion }>(null);
   const video = useRef<HTMLVideoElement>(null);
   /**
    * MODO MOSTRADOR: la pantalla de la caja pensada para el mostrador (tableta o
@@ -325,6 +326,10 @@ export default function Caja() {
 
   async function buscar(texto = q) {
     if (!texto.trim()) return;
+    // 8-dic-2026: el vale que un cliente le mandó a un amigo. El amigo llega con la foto y aquí se
+    // escanea: se le crea la tarjeta con la invitación ya anotada (antes: «No hay ninguna tarjeta»).
+    const inv = leerInvitacion(texto);
+    if (inv) return abrirInvitacion(inv);
     setBuscando(true);
     setCandidatos([]);
     try {
@@ -347,6 +352,32 @@ export default function Caja() {
       if (r.length === 1) elegir(r[0]);
       else if (r.length === 0) avisar('No hay ninguna tarjeta con ese código, celular o nombre en este negocio.', 'espera');
       else setCandidatos(r);
+    } catch (e) {
+      avisar(mensaje(e), 'error');
+    } finally {
+      setBuscando(false);
+    }
+  }
+
+  async function abrirInvitacion(inv: { slug: string; codigo: string }) {
+    setQ('');
+    setM(null);
+    setSugeridos([]);
+    setBuscando(true);
+    try {
+      const r = await accion<{ status: string; invita?: string; regalo_texto?: string | null }>('amigos.invitacion', { companyId, ...inv });
+      if (r.status !== 'ok') {
+        avisar(
+          r.status === 'otro_negocio'
+            ? 'Ese vale es de otro negocio.'
+            : r.status === 'apagado'
+              ? '«Regala una visita» está apagado: créale su tarjeta con «Nuevo cliente».'
+              : 'Ese vale ya no vale (quien lo mandó ya no tiene tarjeta). Créale su tarjeta con «Nuevo cliente».',
+          'espera',
+        );
+        return;
+      }
+      setAlta({ alias: '', phone: '', clave: nuevaClave(), invitacion: { codigo: inv.codigo, invita: r.invita ?? 'Un cliente', regalo_texto: r.regalo_texto ?? null } });
     } catch (e) {
       avisar(mensaje(e), 'error');
     } finally {
@@ -764,6 +795,7 @@ export default function Caja() {
           companyId={companyId}
           via="caja"
           inicial={alta}
+          invitacion={alta.invitacion}
           alCrear={(codigo) => void abrirTarjeta(codigo)}
           alAnotar={(codigo) => void abrirTarjeta(codigo)}
           abrir={(t) => { setAlta(null); setQ(t.alias ?? t.public_code); void abrirTarjeta(t.public_code); }}

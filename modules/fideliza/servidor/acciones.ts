@@ -481,10 +481,12 @@ export const ACCIONES = {
       verified: z.boolean().default(false),
       creationKey: idem,
       via: z.enum(['panel', 'caja']),
+      /** 8-dic-2026: la Caja escaneó el vale de un amigo (?de= de su QR). Se anota al crearla. */
+      codigoAmigo: z.string().regex(/^[A-HJKMNP-Z2-9]{6}$/).optional(),
     }),
     limite: ['alta', 30],
-    ejecutar: (d, { sb }) =>
-      rpc(sb, 'loyalty_member_create', {
+    ejecutar: async (d, { sb }) => {
+      const r = await rpc<{ member_id?: string; public_code: string; card_token: string | null }>(sb, 'loyalty_member_create', {
         p_company: d.companyId,
         p_alias: d.alias ?? null,
         p_phone: d.phone || null,
@@ -492,7 +494,16 @@ export const ACCIONES = {
         p_verified_in_person: d.verified,
         p_creation_key: d.creationKey,
         p_via: d.via,
-      }),
+      });
+      // Lo mismo que hace el alta pública con ?de= (rutas/unirse): con el token recién salido, que
+      // solo existe en esta respuesta. Si la tarjeta ya existía (reintento), no hay token: no se anota.
+      if (!d.codigoAmigo || !r.card_token) return r;
+      const amigo = await rpc<{ status: string; regalo_texto?: string | null }>(servidor(), 'loyalty_srv_amigo_anotar', {
+        p_card_token: r.card_token,
+        p_codigo: d.codigoAmigo,
+      }).catch(() => ({ status: 'error' }));
+      return { ...r, amigo };
+    },
   }),
   'miembro.buscar': accion({
     esquema: z.object({
@@ -979,6 +990,27 @@ export const ACCIONES = {
     limite: ['alta', 30],
     ejecutar: (d, { sb }) =>
       rpc(sb, 'loyalty_amigo_anotar_panel', { p_company: d.companyId, p_member: d.memberId, p_invitador: d.invitadorId }),
+  }),
+  /**
+   * 8-dic-2026 · la Caja escaneó el vale que un cliente le mandó a un amigo: ¿quién lo invita y qué
+   * regalo trae? Solo si el vale es de ESTE negocio (el slug de su QR contra el de sus ajustes).
+   */
+  'amigos.invitacion': accion({
+    esquema: z.object({
+      companyId: compania,
+      slug: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/),
+      codigo: z.string().regex(/^[A-HJKMNP-Z2-9]{6}$/),
+    }),
+    limite: ['buscar', 120],
+    ejecutar: async (d, { sb }) => {
+      const { data } = await (sb as SupabaseClient).from('loyalty_settings').select('slug').eq('company_id', d.companyId).maybeSingle();
+      if (!data || data.slug !== d.slug) return { status: 'otro_negocio' };
+      const r = await rpc<{ status: string; invita?: string; regalo_texto?: string | null }>(servidor(), 'loyalty_srv_amigos_invita', {
+        p_slug: d.slug,
+        p_codigo: d.codigo,
+      });
+      return r.status === 'ok' ? { status: 'ok', invita: r.invita ?? 'Un cliente', regalo_texto: r.regalo_texto ?? null } : { status: r.status };
+    },
   }),
   'amigos.resumen': accion({
     esquema: z.object({ companyId: compania, desde: z.string().datetime(), hasta: z.string().datetime() }),

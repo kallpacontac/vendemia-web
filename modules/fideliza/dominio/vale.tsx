@@ -80,8 +80,8 @@ export function ValeWeb({ d, className = '' }: { d: DatosVale; className?: strin
 /**
  * 8-dic-2026 · lo que se MANDA por WhatsApp (1080×1080): el vale y, debajo, su QR con qué hacer.
  * Va como foto, no como vista previa del enlace: llega siempre, se ve grande y se puede escanear
- * desde otro teléfono (o con la cámara del local). El QR abre la misma invitación que el enlace:
- * al sacar la tarjeta queda anotado quién lo invitó y cuenta en su primera visita.
+ * en la Caja del local: el amigo la enseña al llegar y la Caja le crea la tarjeta con la invitación
+ * anotada (Caja.abrirInvitacion). Con el enlace del mensaje la saca él antes.
  */
 export function ValeEnvio({ d, qr, u }: { d: DatosVale; qr: string; u: (n: number) => string }) {
   const p = paletaVale(d.marca, d.color);
@@ -95,12 +95,12 @@ export function ValeEnvio({ d, qr, u }: { d: DatosVale; qr: string; u: (n: numbe
           <img src={qr} alt="" width={330} height={330} style={{ width: u(330), height: u(330) }} />
         </div>
         <div style={{ ...fila, flexDirection: 'column', width: u(520) }}>
-          <div style={{ ...fila, fontSize: u(54), fontWeight: 800, lineHeight: 1.1, color: p.acento }}>Escanéalo</div>
+          <div style={{ ...fila, fontSize: u(54), fontWeight: 800, lineHeight: 1.1, color: p.acento }}>Muéstralo en caja</div>
           <div style={{ ...fila, marginTop: u(14), fontSize: u(36), lineHeight: 1.3 }}>
-            {d.regalo ? 'Sacas tu tarjeta con tu regalo ya guardado.' : 'Sacas tu tarjeta y empiezas a juntar premios.'}
+            {d.regalo ? 'Te lo escanean al llegar y tu regalo queda guardado.' : 'Te lo escanean al llegar y empiezas a juntar premios.'}
           </div>
           <div style={{ ...fila, marginTop: u(18), fontSize: u(30), lineHeight: 1.3, color: p.suave }}>
-            {d.regalo ? 'O toca el enlace del mensaje. Lo usas en tu primera visita.' : 'O toca el enlace del mensaje.'}
+            O saca tu tarjeta antes con el enlace del mensaje.
           </div>
         </div>
       </div>

@@ -117,3 +117,19 @@ export const conAvisosEnTarjeta = (o: OpcionesTarjeta | null | undefined) => o?.
 
 /** El token que lleva el QR de la tarjeta (sql/0003: 'vq' + 24 caracteres). Ni el código impreso ni un nombre. */
 export const esTokenQr = (q: string) => /^vq[A-Za-z0-9_-]{16,}$/.test(q.trim());
+
+/**
+ * El QR del vale de «Regala una visita» (…/n/<slug>/unirse?de=ABC234). 8-dic-2026: el amigo llega
+ * con la foto y quien la escanea es la Caja, no él; así se sabe en qué negocio y quién lo invitó.
+ */
+export function leerInvitacion(q: string): { slug: string; codigo: string } | null {
+  let u: URL;
+  try {
+    u = new URL(q.trim());
+  } catch {
+    return null;
+  }
+  const m = u.pathname.match(/^\/n\/([a-z0-9][a-z0-9-]{1,38}[a-z0-9])\/(?:unirse|vale)\/?$/i);
+  const codigo = (u.searchParams.get('de') ?? '').toUpperCase();
+  return m && /^[A-HJKMNP-Z2-9]{6}$/.test(codigo) ? { slug: m[1].toLowerCase(), codigo } : null;
+}
