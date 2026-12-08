@@ -4,7 +4,7 @@
  * nombre de pila de quien invita, el regalo y la marca. Sin código válido, 404.
  *
  * `&envio=1` (8-dic-2026): la foto que se MANDA por WhatsApp desde la tarjeta (1080×1080), el vale con
- * el QR de la invitación debajo (dominio/vale.tsx, ValeEnvio). La tarjeta la comparte como archivo.
+ * cómo reclamarlo debajo (dominio/vale.tsx, ValeEnvio). La tarjeta la comparte como archivo.
  *
  * Se guarda una hora; `v` cambia con el regalo y el color (versionVale), así que un vale nuevo no se
  * queda con la imagen vieja.
@@ -13,9 +13,7 @@ import 'server-only';
 import { createHash } from 'crypto';
 import { ImageResponse } from 'next/og';
 import sharp from 'sharp';
-import QRCode from 'qrcode';
 import { fotoEnCirculo } from '@/modules/fideliza/dominio/encuadre';
-import { FIDELIZA_URL } from '@/modules/fideliza/dominio/config';
 import { Vale, ValeEnvio, colorValeValido, type DatosVale } from '@/modules/fideliza/dominio/vale';
 import { descargarLogo } from '@/modules/fideliza/servidor/logo';
 import { huellaIp, limitar, log } from '@/modules/fideliza/servidor/http';
@@ -66,7 +64,7 @@ export async function GET(req: Request, { params }: { params: { slug: string } }
     const d = datosVale(n, i);
     const envio = new URL(req.url).searchParams.get('envio') === '1';
     // El mismo enlace que el botón «Copiar enlace» de la tarjeta.
-    const png = envio ? await imagenEnvio(d, `${FIDELIZA_URL}/n/${slug}/unirse?de=${codigo}`) : await imagenVale(d);
+    const png = envio ? await imagenEnvio(d) : await imagenVale(d);
     return new Response(png, {
       headers: {
         'Content-Type': 'image/png',
@@ -96,12 +94,8 @@ export async function imagenVale(d: DatosVale): Promise<ArrayBuffer> {
   return r.arrayBuffer();
 }
 
-export async function imagenEnvio(d: DatosVale, enlace: string): Promise<ArrayBuffer> {
-  const [limpio, qr] = await Promise.all([
-    limpiar(d),
-    QRCode.toDataURL(enlace, { margin: 1, width: 660, errorCorrectionLevel: 'M', color: { dark: '#171412', light: '#FFFFFF' } }),
-  ]);
-  const r = new ImageResponse(<ValeEnvio d={limpio} qr={qr} u={(n) => `${n}px`} />, { width: 1080, height: 1080, fonts: fuentesVale() });
+export async function imagenEnvio(d: DatosVale): Promise<ArrayBuffer> {
+  const r = new ImageResponse(<ValeEnvio d={await limpiar(d)} u={(n) => `${n}px`} />, { width: 1080, height: 1080, fonts: fuentesVale() });
   return r.arrayBuffer();
 }
 

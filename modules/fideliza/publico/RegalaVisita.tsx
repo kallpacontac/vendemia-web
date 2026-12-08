@@ -7,7 +7,7 @@
  *
  *   · El vale se ve aquí igual que le llega al amigo por WhatsApp.
  *   · Un botón: WhatsApp con el mensaje escrito; solo hay que elegir a quién.
- *     8-dic-2026 (Alvaro): en el celular va como FOTO (el vale con su QR, /n/<slug>/vale?envio=1) y
+ *     8-dic-2026 (Alvaro): en el celular va como FOTO (el vale con «Para reclamarlo: toca el enlace…», /n/<slug>/vale?envio=1; sin QR desde el 8-dic) y
  *     el enlace con qué hacer en el texto, por el menú de compartir: no se depende de que WhatsApp
  *     arme la vista previa del enlace. La foto se baja antes (al ver el bloque) para compartirla al
  *     toque: el navegador solo deja compartir justo después de tocar. Sin compartir archivos
@@ -41,15 +41,14 @@ const plural = (n: number, uno: string, varios: string) => (n === 1 ? uno : vari
 /** Sin la 0033 solo se sabe si hay un sello. */
 export const regaloDe = (a: Amigos): string | null => a.regalo_texto ?? (a.regalo ? '1 sello para empezar' : null);
 
-export function mensajeRegalo(a: Amigos, negocio: string, enlace: string, conFoto = false) {
+export function mensajeRegalo(a: Amigos, negocio: string, enlace: string) {
   const r = regaloDe(a);
-  const qr = conFoto ? '\n(o solo enseña la foto al llegar)' : '';
   return r
-    ? `Te regalo *${r}* en ${negocio} 🎁\nSaca tu tarjeta aquí y queda guardado para tu primera visita 👉 ${enlace}${qr}`
-    : `Te invito a ${negocio} 🙌\nSaca tu tarjeta aquí y junta premios 👉 ${enlace}${qr}`;
+    ? `Te regalo *${r}* en ${negocio} 🎁\nPara reclamarlo, saca tu tarjeta aquí 👉 ${enlace}`
+    : `Te invito a ${negocio} 🙌\nSaca tu tarjeta aquí y junta premios 👉 ${enlace}`;
 }
 
-/** La foto que se manda: el vale con el QR de la misma invitación (servidor/rutas/vale.tsx). */
+/** La foto que se manda: el vale con cómo reclamarlo (servidor/rutas/vale.tsx). */
 function urlFoto(enlace: string, version: string) {
   try {
     const u = new URL(enlace);
@@ -105,7 +104,7 @@ export default function RegalaVisita({ a, enlace, negocio, logo, marca, quien }:
     if (!foto) return;
     e.preventDefault();
     try {
-      await navigator.share({ files: [foto], text: mensajeRegalo(a, negocio, enlace, true) });
+      await navigator.share({ files: [foto], text: mensajeRegalo(a, negocio, enlace) });
     } catch (err) {
       // Cerró el menú: no pasa nada. Otro fallo: el WhatsApp de siempre.
       if ((err as DOMException)?.name !== 'AbortError') window.open(wa(mensajeRegalo(a, negocio, enlace)), '_blank', 'noopener');
@@ -135,7 +134,7 @@ export default function RegalaVisita({ a, enlace, negocio, logo, marca, quien }:
       <a className="fz-btn fz-amigos__wa" href={wa(mensajeRegalo(a, negocio, enlace))} target="_blank" rel="noopener noreferrer" onClick={(e) => void regalar(e)}>
         {regalo ? 'Regalar por WhatsApp' : 'Invitar por WhatsApp'}
       </a>
-      {foto && <p className="fz-mini fz-amigos__como">Le llega el vale como foto: lo enseña al llegar y se lo escanean, o saca su tarjeta con el enlace.</p>}
+      {foto && <p className="fz-mini fz-amigos__como">Le llega el vale como foto, con el enlace para reclamarlo.</p>}
       <div className="fz-amigos__mas">
         <button type="button" className="fz-btn" aria-expanded={aqui} onClick={() => setAqui(!aqui)}><QrCode size={17} aria-hidden="true" /> Está aquí conmigo</button>
         <button type="button" className="fz-btn" onClick={() => void copiar()}>
