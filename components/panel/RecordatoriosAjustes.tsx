@@ -17,7 +17,7 @@ import {
   DIAS_GENERALES,
   HORAS,
   HORAS_POSIBLES,
-  esHoraDeNoche,
+  horaFueraDeAtencion,
   MARCAS_MENSAJE,
   MODOS_RECORDATORIO,
   TEXTO_MODO_RECORDATORIO,
@@ -28,6 +28,7 @@ import {
   recordatoriosDeHoy,
   textoDias,
   textoHora,
+  textoMinutos,
   type ModoRecordatorio,
   type RecordatorioDeHoy,
 } from '@/lib/panel/recordatorios';
@@ -42,7 +43,7 @@ export default function RecordatoriosAjustes({ companyId, negocio }: { companyId
   const [mensaje, setMensaje] = useState('');
   const [tope, setTope] = useState(30);
   const [otroTope, setOtroTope] = useState(false);
-  const [hora, setHora] = useState(9);
+  const [hora, setHora] = useState<number | null>(9);
   const [otraHora, setOtraHora] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [verLista, setVerLista] = useState(false);
@@ -56,13 +57,17 @@ export default function RecordatoriosAjustes({ companyId, negocio }: { companyId
     setMensaje(datos.mensaje || datos.mensaje_serie);
     setTope(datos.tope_diario);
     setOtroTope(!TOPES.includes(datos.tope_diario));
-    setHora(datos.hora ?? 9);
-    setOtraHora(!HORAS.includes(datos.hora ?? 9));
+    // undefined = falta la 0047 (las 9); null = al abrir (0048).
+    const h = datos.hora === undefined ? 9 : datos.hora;
+    setHora(h);
+    setOtraHora(h != null && !HORAS.includes(h));
     setLista(null);
     setVerLista(false);
   }, [datos]);
 
-  const conHora = datos?.hora != null;
+  const conHora = datos != null && datos.hora !== undefined;
+  /** Con la 0048 se puede elegir «Al abrir», según el horario de atención. */
+  const conAbrir = datos != null && datos.abre !== undefined;
   const cambiado = useMemo(() => {
     if (!datos) return false;
     const msg = mensaje.trim() === datos.mensaje_serie ? '' : mensaje.trim();
@@ -101,7 +106,7 @@ export default function RecordatoriosAjustes({ companyId, negocio }: { companyId
           ? 'Recordatorios apagados.'
           : modo === 'toque'
             ? 'Listo: cada día verás en el CRM a quién le toca.'
-            : `Listo: salen solos cada día a las ${textoHora(conHora ? hora : 9)}.`,
+            : `Listo: salen solos ${hora == null ? 'cada día que abres, al abrir' : `cada día a las ${textoHora(conHora ? hora : 9)}`}.`,
         'ok',
       );
       releer();
@@ -127,13 +132,20 @@ export default function RecordatoriosAjustes({ companyId, negocio }: { companyId
 
   const ponerMarca = (m: string) => setMensaje((t) => (t.endsWith(' ') || !t ? t + m : `${t} ${m}`));
   const horaFinal = conHora ? hora : 9;
+  const conHorario = datos.abre != null && datos.cierra != null;
+  const cuando =
+    horaFinal == null
+      ? conHorario
+        ? 'Cada día que abres, apenas abres y mientras sigas abierto'
+        : 'Cada día, desde las 9 a. m.'
+      : `Cada día, desde las ${textoHora(horaFinal)}`;
 
   const resumen =
     modo === 'apagado'
       ? 'No se le escribe a nadie.'
       : modo === 'toque'
         ? `Cada día, en el CRM, verás a quién le toca volver (a los ${textoDias(dias)} de su última visita, o el plazo de su servicio). Tú revisas el mensaje y lo envías.`
-        : `Cada día, desde las ${textoHora(horaFinal)}, le escribimos solos por WhatsApp a quien le toca volver (a los ${textoDias(dias)} de su última visita, o el plazo de su servicio). Hasta ${tope} mensajes al día; los demás salen al día siguiente.`;
+        : `${cuando}, le escribimos solos por WhatsApp a quien le toca volver (a los ${textoDias(dias)} de su última visita, o el plazo de su servicio). Hasta ${tope} mensajes al día; los demás salen al día siguiente.`;
 
   return (
     <div className="card panel active rec">
@@ -207,25 +219,40 @@ export default function RecordatoriosAjustes({ companyId, negocio }: { companyId
                 <p className="rec__titulo"><span className="rec__paso">4</span> ¿A qué hora y cuántos al día?</p>
                 {conHora && (
                   <div className="rec__chips" role="radiogroup" aria-label="Hora del envío">
-                    <span className="rec__prefijo">Desde las</span>
+                    <span className="rec__prefijo">Salen</span>
+                    {conAbrir && (
+                      <button type="button" className={`fpill ${!otraHora && hora == null ? 'active' : ''}`} disabled={!puede}
+                        onClick={() => { setOtraHora(false); setHora(null); }}>
+                        Al abrir
+                      </button>
+                    )}
                     {HORAS.map((h) => (
                       <button key={h} type="button" className={`fpill ${!otraHora && hora === h ? 'active' : ''}`} disabled={!puede}
                         onClick={() => { setOtraHora(false); setHora(h); }}>
-                        {textoHora(h)}
+                        A las {textoHora(h)}
                       </button>
                     ))}
-                    <button type="button" className={`fpill ${otraHora ? 'active' : ''}`} disabled={!puede} onClick={() => setOtraHora(true)}>Otra…</button>
+                    <button type="button" className={`fpill ${otraHora ? 'active' : ''}`} disabled={!puede}
+                      onClick={() => { setOtraHora(true); setHora((h) => h ?? 9); }}>Otra hora…</button>
                     {otraHora && (
-                      <select className="input rec__hora" value={hora} disabled={!puede} onChange={(e) => setHora(Number(e.target.value))} aria-label="Hora">
+                      <select className="input rec__hora" value={hora ?? 9} disabled={!puede} onChange={(e) => setHora(Number(e.target.value))} aria-label="Hora">
                         {HORAS_POSIBLES.map((h) => <option key={h} value={h}>{textoHora(h)}</option>)}
                       </select>
                     )}
                   </div>
                 )}
-                {conHora && esHoraDeNoche(hora) && (
+                {conHora && hora == null && (
+                  <small className="muted rec__ayuda">
+                    {conHorario
+                      ? `Según tu horario de atención (de ${textoMinutos(datos.abre!)} a ${textoMinutos(datos.cierra!)}): salen cuando abres y solo mientras estás abierto. Los días que cierras, no sale nada.`
+                      : 'Aún no tienes tu horario de atención: mientras tanto salen a las 9 a. m. Cárgalo en «Horario de atención», en esta misma pestaña.'}
+                  </small>
+                )}
+                {conHora && hora != null && horaFueraDeAtencion(hora, datos.abre, datos.cierra) && (
                   <p className="rec__noche" role="note">
-                    🌙 A las {textoHora(hora)} algunos clientes lo pueden tomar como invasivo. Si tu negocio atiende a esa hora
-                    (un bar, una licorería), está bien; si no, te recomendamos de día, entre 8 a. m. y 6 p. m.
+                    🌙 {conHorario ? `A las ${textoHora(hora)} tu negocio está cerrado.` : hora >= 19 ? `A las ${textoHora(hora)} ya es de noche.` : `A las ${textoHora(hora)} todavía es muy temprano.`}{' '}
+                    Algunos clientes lo pueden tomar como invasivo. Si a tu negocio le funciona (un bar, una licorería), adelante; si no,
+                    te recomendamos «{conAbrir ? 'Al abrir' : 'A las 9 a. m.'}».
                   </p>
                 )}
                 <div className="rec__chips" role="radiogroup" aria-label="Máximo al día" style={{ marginTop: conHora ? 10 : 0 }}>

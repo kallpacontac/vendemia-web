@@ -1,5 +1,5 @@
 /**
- * Prueba de modules/datos/sql/0046_recordatorios.sql y 0047_recordatorios_hora.sql contra PGlite.
+ * Prueba de modules/datos/sql/0046_recordatorios.sql, 0047_recordatorios_hora.sql y 0048_recordatorios_al_abrir.sql contra PGlite.
  * rol_en y auth.uid() simulados con ajustes de la sesión; el día y la hora de Lima, fijos.
  *
  *   mkdir <tmp> && cd <tmp> && npm i @electric-sql/pglite@0.2.17
@@ -17,6 +17,8 @@ async function main() {
   const deshacer = readFileSync(`${repo}/modules/datos/sql/0046_recordatorios_deshacer.sql`, 'utf8');
   const sql47 = readFileSync(`${repo}/modules/datos/sql/0047_recordatorios_hora.sql`, 'utf8');
   const deshacer47 = readFileSync(`${repo}/modules/datos/sql/0047_recordatorios_hora_deshacer.sql`, 'utf8');
+  const sql48 = readFileSync(`${repo}/modules/datos/sql/0048_recordatorios_al_abrir.sql`, 'utf8');
+  const deshacer48 = readFileSync(`${repo}/modules/datos/sql/0048_recordatorios_al_abrir_deshacer.sql`, 'utf8');
   const db = new PGlite();
   const ex = (s) => db.exec(s);
   let fallos = 0;
@@ -201,6 +203,46 @@ async function main() {
   ok('15g cuenta los enviados de hoy', lh.enviados_hoy === 2 && lh.hora === 11, JSON.stringify(lh));
   await uno(`select public.recordatorios_ajustes_guardar('demo', 'automatico', 45, '', 30)`);
   ok('15h la firma vieja (sin hora) no toca la hora', (await uno(`select hora from recordatorios_ajustes`)).hora === 11);
+
+  // ── Al abrir, según el horario de atención (0048) ──
+  await ex(`alter table companies add column schedule text`);
+  await ex(sql48);
+  await ex(sql48); // idempotente
+  const encolar = async (dia, hora) => { await reloj(dia, hora); return (await uno(`select public.recordatorios_encolar_cron() as r`)).r; };
+  const limpiar = () => ex(`delete from recordatorios; delete from commands;`);
+  let l8 = (await uno(`select public.recordatorios_ajustes_leer('demo') as r`)).r;
+  ok('16 la hora fija elegida se respeta (11)', l8.hora === 11 && l8.abre === null, JSON.stringify(l8));
+  l8 = (await uno(`select public.recordatorios_ajustes_guardar('demo', 'automatico', 45, '', 30, null) as r`)).r;
+  ok('16b null = al abrir', l8.hora === null, JSON.stringify(l8));
+  await espera('16c la hora sigue de 0 a 23', () => uno(`select public.recordatorios_ajustes_guardar('demo', 'automatico', 45, '', 30, 24)`), /0 a 23/);
+  await limpiar();
+  r = await encolar('2026-12-16', 8);
+  ok('16d sin horario cargado: antes de las 9 no sale', r.negocios === 0, JSON.stringify(r));
+  r = await encolar('2026-12-16', 9);
+  ok('16e sin horario cargado: a las 9 sale', r.negocios === 1 && r.encolados === 2, JSON.stringify(r));
+  await limpiar();
+  // Miércoles de 10 a 20; jueves de 18 a 02 (cruza la medianoche); el resto, cerrado.
+  await ex(`update companies set schedule = '{"wednesday":{"open":"10:00","close":"20:00"},"thursday":{"open":"18:00","close":"02:00"},"friday":{"closed":true,"open":"09:00","close":"18:00"}}' where id = 'demo'`);
+  l8 = (await uno(`select public.recordatorios_ajustes_leer('demo') as r`)).r;
+  ok('16f el panel recibe su horario (10:00 a 02:00)', l8.abre === 600 && l8.cierra === 1560, JSON.stringify(l8));
+  r = await encolar('2026-12-16', 9);
+  ok('16g antes de abrir no sale', r.negocios === 0, JSON.stringify(r));
+  r = await encolar('2026-12-16', 20);
+  ok('16h ya cerró: no sale', r.negocios === 0, JSON.stringify(r));
+  r = await encolar('2026-12-16', 10);
+  ok('16i al abrir sale', r.negocios === 1 && r.encolados === 2, JSON.stringify(r));
+  await limpiar();
+  r = await encolar('2026-12-17', 23);
+  ok('16j abierto hasta pasada la medianoche: a las 23 sale', r.negocios === 1 && r.encolados === 2, JSON.stringify(r));
+  await limpiar();
+  r = await encolar('2026-12-18', 12);
+  ok('16k el día que cierra no sale', r.negocios === 0, JSON.stringify(r));
+  await uno(`select public.recordatorios_ajustes_guardar('demo', 'automatico', 45, '', 30, 7)`);
+  r = await encolar('2026-12-18', 7);
+  ok('16l una hora fija no mira el horario', r.negocios === 1 && r.encolados === 2, JSON.stringify(r));
+  await ex(`update companies set schedule = 'no es json' where id = 'demo'`);
+  l8 = (await uno(`select public.recordatorios_ajustes_leer('demo') as r`)).r;
+  ok('16m un horario ilegible cuenta como sin horario', l8.abre === null && l8.hora === 7, JSON.stringify(l8));
   await reloj('2026-12-16', 9);
 
   // Guardar otro texto no cambia quién firma; si el dueño deja de serlo, se para.
@@ -216,12 +258,16 @@ async function main() {
   ok('13c apagar borra el autor', (await uno(`select autor from recordatorios_ajustes`)).autor === null);
 
   // ── Deshacer ──
+  await ex(`update recordatorios_ajustes set hora = null`);
+  await ex(deshacer48);
+  ok('14c deshacer la 0048: «al abrir» vuelve a las 9', (await uno(`select hora from recordatorios_ajustes`)).hora === 9);
   await ex(deshacer47);
   ok('14a deshacer la 0047 quita la hora', (await uno(`select count(*)::int n from information_schema.columns where table_name = 'recordatorios_ajustes' and column_name = 'hora'`)).n === 0);
   await ex(deshacer);
   ok('14 deshacer borra todo', (await uno(`select count(*)::int n from pg_tables where tablename like 'recordatorio%'`)).n === 0);
   await ex(sql);
   await ex(sql47);
+  await ex(sql48);
   ok('14b y se puede volver a aplicar', (await uno(`select count(*)::int n from pg_tables where tablename like 'recordatorio%'`)).n === 3);
 
   console.log(fallos ? `\n${fallos} FALLO(S)` : '\nTodo bien');

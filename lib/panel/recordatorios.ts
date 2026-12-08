@@ -34,9 +34,23 @@ export function textoHora(h: number): string {
   return h < 12 ? `${h} a. m.` : `${h - 12} p. m.`;
 }
 
-/** Fuera de 8 a. m.–7 p. m.: se puede, pero se avisa con una nota suave (no se impide). */
-export function esHoraDeNoche(h: number): boolean {
-  return h < 8 || h >= 19;
+/** 600 → «10 a. m.», 570 → «9:30 a. m.», 1560 → «2 a. m.» (minutos desde la medianoche; pasa de 1440 si cierra al día siguiente). */
+export function textoMinutos(min: number): string {
+  const h = Math.floor(min / 60) % 24;
+  const m = min % 60;
+  if (!m) return textoHora(h);
+  const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
+  return `${h12}:${String(m).padStart(2, '0')} ${h < 12 ? 'a. m.' : 'p. m.'}`;
+}
+
+/**
+ * ¿La hora fija cae fuera de lo que atiende el negocio? Se puede, pero se avisa con una nota
+ * suave (no se impide). Sin horario cargado, se toma de noche lo de antes de las 8 o desde las 19.
+ */
+export function horaFueraDeAtencion(h: number, abre: number | null | undefined, cierra: number | null | undefined): boolean {
+  if (abre == null || cierra == null) return h < 8 || h >= 19;
+  const min = h * 60;
+  return !((min >= abre && min < cierra) || min + 1440 < cierra);
 }
 
 export const MARCAS_MENSAJE = ['{nombre}', '{servicio}', '{negocio}'];
@@ -56,8 +70,14 @@ export interface AjustesRecordatorio {
   mensaje: string;
   mensaje_serie: string;
   tope_diario: number;
-  /** Hora del envío automático (0 a 23). undefined = falta la 0047 (sale a las 9). */
-  hora?: number;
+  /**
+   * Hora del envío automático (0 a 23). null = al abrir, según el horario de atención (datos 0048).
+   * undefined = falta la 0047 (sale a las 9).
+   */
+  hora?: number | null;
+  /** Lo más temprano que abre y lo más tarde que cierra en la semana, en minutos. null = sin horario; undefined = falta la 0048. */
+  abre?: number | null;
+  cierra?: number | null;
   puede: boolean;
   /** Cuántos tocan hoy (solo dueño o administrador, y con el modo encendido). */
   pendientes: number;
@@ -97,7 +117,7 @@ export async function leerAjustesRecordatorio(companyId: string): Promise<Ajuste
 
 export async function guardarAjustesRecordatorio(
   companyId: string,
-  a: { modo: ModoRecordatorio; dias: number; mensaje: string; tope_diario: number; hora?: number },
+  a: { modo: ModoRecordatorio; dias: number; mensaje: string; tope_diario: number; hora?: number | null },
 ): Promise<AjustesRecordatorio> {
   const { data, error } = await supabase().rpc('recordatorios_ajustes_guardar', {
     p_company: companyId,
@@ -105,8 +125,8 @@ export async function guardarAjustesRecordatorio(
     p_dias: a.dias,
     p_mensaje: a.mensaje,
     p_tope: a.tope_diario,
-    // Sin la 0047 la función no tiene p_hora: solo se manda si la base ya la conoce.
-    ...(a.hora != null ? { p_hora: a.hora } : {}),
+    // Sin la 0047 la función no tiene p_hora: solo se manda si la base ya la conoce (null = al abrir, 0048).
+    ...(a.hora !== undefined ? { p_hora: a.hora } : {}),
   });
   if (error) throw new Error(error.message);
   return data as AjustesRecordatorio;
