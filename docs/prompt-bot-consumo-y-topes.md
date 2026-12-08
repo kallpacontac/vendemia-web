@@ -14,11 +14,14 @@ nada). El cálculo de lo que se enseña vive en `lib/panel/consumo.ts`; los núm
 
 | Plan | Precio | Tope/mes |
 |---|---|---|
-| `starter` | S/89 | 300 |
-| `seller` | S/149 | 700 |
-| `best_seller` | S/189 | 1.000 |
+| `starter` | (retirado el 8-dic-2026) | 300 |
+| `seller` | S/89 + IGV (fundador; lista S/149) | **450** |
+| `best_seller` | S/199 + IGV (fundador; lista S/229) | 1.000 |
 
-- **Gracia:** 10 % del tope, sin cobro (30 · 70 · 100).
+> **8-dic-2026:** Seller baja de 700 a **450**. Con el precio de fundador (S/89), 700 conversaciones en
+> el caso malo costaban S/70 de IA, el 79 % del precio. Si el bot ya tiene su copia, cámbiala a 450.
+
+- **Gracia:** 10 % del tope, sin cobro (30 · 45 · 100).
 - **Avisos al dueño:** al 80 % y al 100 % del tope, una vez cada uno por mes.
 - **Recargas:** +100 S/19 · +300 S/49 · +1.000 S/129. Caducan a los 90 días de pagarlas.
 - **Orden en que se gasta:** plan → recargas (la que vence antes, primero) → gracia → derivar.

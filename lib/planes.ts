@@ -14,13 +14,16 @@
  * DE DÓNDE SALEN LOS NÚMEROS. Una conversación (un cliente, un día) cuesta de
  * IA ~S/0,05 de media y S/0,10 en el caso malo (usage_log, sep-2026). Regla:
  * con el caso malo, el tope entero no se come más de la mitad del precio.
+ *
+ * 8-dic-2026: Seller bajó de 700 a 450 al pasar a S/89 de fundador (700 × S/0,10
+ * = S/70, el 79 % del precio; 450 × S/0,10 = S/45, la mitad).
  */
 
 export type PlanId = 'starter' | 'seller' | 'best_seller';
 
 export const PLANES: Record<PlanId, { nombre: string; tope: number }> = {
   starter: { nombre: 'Starter', tope: 300 },
-  seller: { nombre: 'Seller', tope: 700 },
+  seller: { nombre: 'Seller', tope: 450 },
   best_seller: { nombre: 'Best Seller', tope: 1000 },
 };
 
