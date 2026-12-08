@@ -1,5 +1,5 @@
 /**
- * Prueba de modules/datos/sql/0046_recordatorios.sql contra PGlite.
+ * Prueba de modules/datos/sql/0046_recordatorios.sql y 0047_recordatorios_hora.sql contra PGlite.
  * rol_en y auth.uid() simulados con ajustes de la sesión; el día y la hora de Lima, fijos.
  *
  *   mkdir <tmp> && cd <tmp> && npm i @electric-sql/pglite@0.2.17
@@ -15,6 +15,8 @@ async function main() {
   const repo = process.argv[2];
   const sql = readFileSync(`${repo}/modules/datos/sql/0046_recordatorios.sql`, 'utf8');
   const deshacer = readFileSync(`${repo}/modules/datos/sql/0046_recordatorios_deshacer.sql`, 'utf8');
+  const sql47 = readFileSync(`${repo}/modules/datos/sql/0047_recordatorios_hora.sql`, 'utf8');
+  const deshacer47 = readFileSync(`${repo}/modules/datos/sql/0047_recordatorios_hora_deshacer.sql`, 'utf8');
   const db = new PGlite();
   const ex = (s) => db.exec(s);
   let fallos = 0;
@@ -76,6 +78,8 @@ async function main() {
   `);
   await ex(sql);
   await ex(sql); // idempotente
+  await ex(sql47);
+  await ex(sql47); // idempotente (sin pg_cron: solo avisa)
   await reloj('2026-12-15');
 
   // ── Permisos y validación ──
@@ -159,7 +163,7 @@ async function main() {
 
   await uno(`select public.recordatorios_ajustes_guardar('demo', 'automatico', 45, '', 1)`);
   ok('11 automático: firma quien lo activó', (await uno(`select autor::text a from recordatorios_ajustes`)).a === DUENO);
-  await reloj('2026-12-15', 7);
+  await reloj('2026-12-15', 6);
   r = (await uno(`select public.recordatorios_srv_encolar() as r`)).r;
   ok('11b fuera de horario no encola', !!r.omitido, JSON.stringify(r));
   await reloj('2026-12-15', 9);
@@ -176,6 +180,29 @@ async function main() {
   r = (await uno(`select public.recordatorios_srv_encolar() as r`)).r;
   ok('12e al día siguiente sale el que faltaba', r.encolados === 1 && (await uno(`select count(*)::int n from commands`)).n === 2, JSON.stringify(r));
 
+  // ── La hora (0047) ──
+  await ex(`delete from recordatorios; delete from commands;`);
+  await espera('15 hora fuera de rango', () => uno(`select public.recordatorios_ajustes_guardar('demo', 'automatico', 45, '', 30, 6)`), /7:00 a 18:00/);
+  const gh = (await uno(`select public.recordatorios_ajustes_guardar('demo', 'automatico', 45, '', 30, 11) as r`)).r;
+  ok('15b guarda la hora y la devuelve', gh.hora === 11 && gh.modo === 'automatico' && gh.tope_diario === 30, JSON.stringify(gh));
+  await reloj('2026-12-16', 9);
+  r = (await uno(`select public.recordatorios_srv_encolar() as r`)).r;
+  ok('15c antes de su hora no sale nada', r.negocios === 0 && r.encolados === 0, JSON.stringify(r));
+  await reloj('2026-12-16', 11);
+  r = (await uno(`select public.recordatorios_encolar_cron() as r`)).r;
+  ok('15d a su hora sale (cron de pg_cron)', r.negocios === 1 && r.encolados === 2, JSON.stringify(r));
+  await reloj('2026-12-16', 14);
+  r = (await uno(`select public.recordatorios_encolar_cron() as r`)).r;
+  ok('15e las horas siguientes no repiten', r.encolados === 0, JSON.stringify(r));
+  await reloj('2026-12-16', 19);
+  r = (await uno(`select public.recordatorios_encolar_cron() as r`)).r;
+  ok('15f desde las 19:00 no sale nada', !!r.omitido, JSON.stringify(r));
+  const lh = (await uno(`select public.recordatorios_ajustes_leer('demo') as r`)).r;
+  ok('15g cuenta los enviados de hoy', lh.enviados_hoy === 2 && lh.hora === 11, JSON.stringify(lh));
+  await uno(`select public.recordatorios_ajustes_guardar('demo', 'automatico', 45, '', 30)`);
+  ok('15h la firma vieja (sin hora) no toca la hora', (await uno(`select hora from recordatorios_ajustes`)).hora === 11);
+  await reloj('2026-12-16', 9);
+
   // Guardar otro texto no cambia quién firma; si el dueño deja de serlo, se para.
   como('admin', EMPLEADO);
   await uno(`select public.recordatorios_ajustes_guardar('demo', 'automatico', 45, 'Hola', 5)`);
@@ -189,9 +216,12 @@ async function main() {
   ok('13c apagar borra el autor', (await uno(`select autor from recordatorios_ajustes`)).autor === null);
 
   // ── Deshacer ──
+  await ex(deshacer47);
+  ok('14a deshacer la 0047 quita la hora', (await uno(`select count(*)::int n from information_schema.columns where table_name = 'recordatorios_ajustes' and column_name = 'hora'`)).n === 0);
   await ex(deshacer);
   ok('14 deshacer borra todo', (await uno(`select count(*)::int n from pg_tables where tablename like 'recordatorio%'`)).n === 0);
   await ex(sql);
+  await ex(sql47);
   ok('14b y se puede volver a aplicar', (await uno(`select count(*)::int n from pg_tables where tablename like 'recordatorio%'`)).n === 3);
 
   console.log(fallos ? `\n${fallos} FALLO(S)` : '\nTodo bien');

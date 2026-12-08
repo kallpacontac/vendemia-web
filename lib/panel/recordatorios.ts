@@ -14,7 +14,7 @@ export const MODOS_RECORDATORIO: ModoRecordatorio[] = ['apagado', 'toque', 'auto
 export const TEXTO_MODO_RECORDATORIO: Record<ModoRecordatorio, { titulo: string; detalle: string }> = {
   apagado: { titulo: 'Apagado', detalle: 'No se recuerda a nadie.' },
   toque: { titulo: 'Con un toque', detalle: 'En el CRM ves a quién le toca hoy y lo mandas tú, revisando el mensaje.' },
-  automatico: { titulo: 'Automático', detalle: 'Salen solos cada mañana, con un tope diario y en horario de atención.' },
+  automatico: { titulo: 'Automático', detalle: 'Salen solos cada día a la hora que elijas, sin que tengas que hacer nada.' },
 };
 
 /** Plazos comunes del ajuste general (regla «opciones comunes + Otro»). */
@@ -23,6 +23,15 @@ export const DIAS_GENERALES = [30, 45, 60, 90];
 export const DIAS_SERVICIO = [15, 30, 42, 60];
 /** Topes diarios comunes del modo automático. */
 export const TOPES = [20, 30, 50];
+/** Horas comunes del envío automático (datos 0047). «Otro…» deja elegir de 7 a 18. */
+export const HORAS = [9, 11, 15];
+export const HORAS_POSIBLES = Array.from({ length: 12 }, (_, i) => i + 7);
+
+/** 9 → «9 a. m.», 15 → «3 p. m.» (como se dice en Perú). */
+export function textoHora(h: number): string {
+  if (h === 12) return '12 m.';
+  return h < 12 ? `${h} a. m.` : `${h - 12} p. m.`;
+}
 
 export const MARCAS_MENSAJE = ['{nombre}', '{servicio}', '{negocio}'];
 
@@ -41,9 +50,13 @@ export interface AjustesRecordatorio {
   mensaje: string;
   mensaje_serie: string;
   tope_diario: number;
+  /** Hora del envío automático (7 a 18). undefined = falta la 0047 (sale a las 9). */
+  hora?: number;
   puede: boolean;
   /** Cuántos tocan hoy (solo dueño o administrador, y con el modo encendido). */
   pendientes: number;
+  /** undefined = falta la 0047. */
+  enviados_hoy?: number;
   enviados_7d: number;
 }
 
@@ -78,7 +91,7 @@ export async function leerAjustesRecordatorio(companyId: string): Promise<Ajuste
 
 export async function guardarAjustesRecordatorio(
   companyId: string,
-  a: { modo: ModoRecordatorio; dias: number; mensaje: string; tope_diario: number },
+  a: { modo: ModoRecordatorio; dias: number; mensaje: string; tope_diario: number; hora?: number },
 ): Promise<AjustesRecordatorio> {
   const { data, error } = await supabase().rpc('recordatorios_ajustes_guardar', {
     p_company: companyId,
@@ -86,6 +99,8 @@ export async function guardarAjustesRecordatorio(
     p_dias: a.dias,
     p_mensaje: a.mensaje,
     p_tope: a.tope_diario,
+    // Sin la 0047 la función no tiene p_hora: solo se manda si la base ya la conoce.
+    ...(a.hora != null ? { p_hora: a.hora } : {}),
   });
   if (error) throw new Error(error.message);
   return data as AjustesRecordatorio;
