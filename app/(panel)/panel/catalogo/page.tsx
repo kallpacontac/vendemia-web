@@ -77,6 +77,7 @@ import { AvisoStock } from '@/components/panel/AvisoStock';
 import { DatosDeCompra } from '@/components/panel/DatosDeCompra';
 import { useLoQueHaceLaPagina, type LoQueHaceLaPagina } from '@/modules/tu-pagina/ui/secciones';
 import Mayorista from '@/modules/tu-pagina/ui/Mayorista';
+import RecordarServicio from '@/components/panel/RecordarServicio';
 import { soloLeeLoDelDueno } from '@/lib/panel/roles';
 import { useAvisar, useGuardar } from '@/components/panel/Avisos';
 import { useCargar } from '@/components/panel/useCargar';
@@ -1023,6 +1024,8 @@ function Ficha({
                     title={comisionDelDueno ? 'Solo la cambia el dueño' : undefined}
                   />
                 </div>
+                {/* Recordatorio de mantenimiento (datos 0046): se guarda al tocar, aparte. */}
+                {companyId && item.id && <RecordarServicio companyId={companyId} catalogId={item.id} />}
               </>
             ) : (
               <>

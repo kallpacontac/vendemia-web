@@ -1,0 +1,42 @@
+/* Recordatorios de mantenimiento (datos 0046): Ajustes, ficha del catálogo y lista del CRM. */
+.rec { margin-top: 16px; }
+.rec .opciones--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 720px) { .rec .opciones--3 { grid-template-columns: 1fr; } }
+.rec__intro { display: block; margin: 2px 0 4px; line-height: 1.5; }
+.rec__nota { font-size: 12.5px; margin: 6px 0 0; }
+.rec__titulo { margin: 16px 0 8px; font-size: 13.5px; font-weight: 800; color: var(--ink); }
+.rec__chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rec__otro { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-soft); }
+.rec__otro .input { width: 84px; }
+.rec__ayuda { display: block; margin-top: 8px; line-height: 1.5; }
+.rec__mensaje { width: 100%; resize: vertical; min-height: 104px; margin-bottom: 8px; font: inherit; font-size: 13.5px; line-height: 1.5; }
+.rec__ejemplo { margin-top: 10px; padding: 10px 12px; border-radius: var(--r-sm); background: #e7f7ee; color: var(--ink);
+  font-size: 13px; line-height: 1.5; white-space: pre-wrap; }
+.rec__ejemplo span { display: block; font-size: 11.5px; font-weight: 700; color: var(--ink-soft); margin-bottom: 2px; }
+.rec__estado { margin: 14px 0 0; font-size: 13px; color: var(--ink-soft); }
+.rec__acciones { display: flex; justify-content: flex-end; margin-top: 14px; }
+@media (max-width: 720px) { .rec__acciones .btn { width: 100%; } }
+
+/* En la ficha del catálogo */
+.rec-srv { grid-column: 1 / -1; }
+.rec-srv__fila { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
+.rec-srv__ayuda { display: block; margin-top: 6px; font-size: 12px; color: var(--ink-soft); line-height: 1.45; }
+
+/* Lista de hoy en el CRM */
+.rdh { margin-bottom: 14px; border: 1px solid var(--line); border-radius: var(--r-md); background: #fff; }
+.rdh__cab { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px; background: none; border: 0;
+  cursor: pointer; text-align: left; font: inherit; color: var(--ink); }
+.rdh__cab svg { flex: none; color: var(--brand-d, #0a7); }
+.rdh__cab b { font-size: 14px; }
+.rdh__cab small { display: block; font-size: 12px; color: var(--ink-soft); }
+.rdh__num { margin-left: auto; min-width: 26px; padding: 2px 8px; border-radius: 99px; background: var(--brand-soft); color: var(--brand-txt);
+  font-weight: 800; font-size: 13px; text-align: center; }
+.rdh__lista { list-style: none; margin: 0; padding: 0 14px 12px; display: grid; gap: 10px; }
+.rdh__item { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 10px 12px; background: #fff; }
+.rdh__quien { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.rdh__quien b { font-size: 14px; }
+.rdh__quien small { font-size: 12px; color: var(--ink-soft); }
+.rdh__texto { width: 100%; margin-top: 8px; resize: vertical; min-height: 96px; font: inherit; font-size: 13px; line-height: 1.5; }
+.rdh__botones { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
+@media (max-width: 720px) { .rdh__botones .btn { flex: 1; } }
+.rdh__mas { padding: 0 14px 12px; font-size: 12.5px; color: var(--ink-soft); }

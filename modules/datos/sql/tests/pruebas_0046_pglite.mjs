@@ -1,0 +1,200 @@
+/**
+ * Prueba de modules/datos/sql/0046_recordatorios.sql contra PGlite.
+ * rol_en y auth.uid() simulados con ajustes de la sesión; el día y la hora de Lima, fijos.
+ *
+ *   mkdir <tmp> && cd <tmp> && npm i @electric-sql/pglite@0.2.17
+ *   cp <repo>/modules/datos/sql/tests/pruebas_0046_pglite.mjs . && node pruebas_0046_pglite.mjs <repo>
+ */
+import { PGlite } from '@electric-sql/pglite';
+import { readFileSync } from 'node:fs';
+
+const DUENO = '11111111-1111-1111-1111-111111111111';
+const EMPLEADO = '22222222-2222-2222-2222-222222222222';
+
+async function main() {
+  const repo = process.argv[2];
+  const sql = readFileSync(`${repo}/modules/datos/sql/0046_recordatorios.sql`, 'utf8');
+  const deshacer = readFileSync(`${repo}/modules/datos/sql/0046_recordatorios_deshacer.sql`, 'utf8');
+  const db = new PGlite();
+  const ex = (s) => db.exec(s);
+  let fallos = 0;
+  const ok = (n, c, extra = '') => { if (!c) fallos++; console.log(c ? 'ok  ' : 'MAL ', n, c ? '' : extra); };
+  const espera = async (n, f, patron) => {
+    try { await f(); console.log('MAL  (no lanzó)', n); fallos++; }
+    catch (e) { const b = patron.test(e.message); if (!b) fallos++; console.log(b ? 'ok  ' : 'MAL ', n, '→', e.message); }
+  };
+  const uno = async (s, p) => (await db.query(s, p)).rows[0];
+  const como = (rol, uid = DUENO) => ex(`select set_config('t.rol', '${rol}', false), set_config('t.uid', '${uid}', false)`);
+  const reloj = (dia, hora = 9) => ex(`
+    create or replace function public.recordatorio_hoy() returns date language sql stable as $$ select '${dia}'::date $$;
+    create or replace function public.recordatorio_hora() returns integer language sql stable as $$ select ${hora} $$;`);
+  const hoy = async () => (await uno(`select public.recordatorios_de_hoy('demo') as r`)).r;
+
+  await ex(`
+  create role anon; create role authenticated;
+  create schema auth;
+  create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('t.uid', true), '')::uuid $$;
+  create function public.rol_en(p text) returns text language sql stable as $$ select nullif(current_setting('t.rol', true), '') $$;
+  create function public.loyalty_srv_check() returns void language plpgsql as $$
+    begin if coalesce(current_setting('t.srv', true), '') <> '1' then raise exception 'forbidden'; end if; end $$;
+  create table companies (id text primary key, name text);
+  create table memberships (company_id text, auth_user_id text, role text);
+  create table leads (id text primary key, company_id text, phone text, name text);
+  create table catalog (id text, company_id text, name text);
+  create table appointments (id text primary key, company_id text, lead_id text, service text, slot_start text, status text);
+  create table appointment_services (id text, appointment_id text, company_id text, catalog_item_id text, name text);
+  create table commands (id uuid primary key default gen_random_uuid(), company_id text, type text, payload jsonb,
+                         created_by uuid, status text default 'pending');
+  insert into companies values ('demo', 'Saray Hair'), ('otro', 'Otro');
+  insert into memberships values ('demo', '${DUENO}', 'owner'), ('demo', '${EMPLEADO}', 'member');
+  insert into catalog values ('ext', 'demo', 'Extensiones'), ('col', 'demo', 'Color'), ('cor', 'demo', 'Corte'), ('x', 'otro', 'X');
+  insert into leads values
+    ('ana', 'demo', '51999000001', 'Ana Ruiz'),
+    ('beto', 'demo', '51999000002', 'Beto'),
+    ('caro', 'demo', '51999000003', 'Caro'),
+    ('dani', 'demo', '', 'Dani sin cel'),
+    ('eva', 'demo', '51999000005', 'Eva'),
+    ('fio', 'demo', '51999000006', 'Fio');
+  -- Hoy será 2026-12-15. Plazo general 45 días; Extensiones 42 (6 semanas); Corte no se recuerda.
+  insert into appointments values
+    ('a1', 'demo', 'ana',  'Extensiones', '2026-11-01 10:00', 'completed'),   -- 42 d → vence 12-13: sale
+    ('a0', 'demo', 'ana',  'Extensiones', '2026-09-01 10:00', 'completed'),   -- visita anterior: no cuenta
+    ('b1', 'demo', 'beto', 'Color',       '2026-10-31 11:00', 'confirmed'),   -- 45 d → vence 12-15: sale (confirmed pasada)
+    ('c1', 'demo', 'caro', 'Extensiones', '2026-11-01 12:00', 'completed'),
+    ('c2', 'demo', 'caro', 'Corte',       '2026-12-20 12:00', 'confirmed'),   -- tiene otra cita después: no sale
+    ('d1', 'demo', 'dani', 'Extensiones', '2026-11-01 12:00', 'completed'),   -- sin celular: no sale
+    ('e1', 'demo', 'eva',  'Corte',       '2026-10-01 12:00', 'completed'),   -- Corte apagado: no sale
+    ('e2', 'demo', 'eva',  'Extensiones', '2026-08-01 12:00', 'completed'),   -- venció hace > 30 días: no sale
+    ('f1', 'demo', 'fio',  'Color',       '2026-11-20 12:00', 'completed'),   -- aún no vence (01-04)
+    ('g1', 'demo', 'fio',  'Extensiones', '2026-11-02 12:00', 'no_show');      -- no vino: no es visita
+  -- Las líneas de servicio (como las crea la agenda); b1 no tiene: se casa por nombre.
+  insert into appointment_services values
+    ('s1', 'a1', 'demo', 'ext', 'Extensiones'), ('s0', 'a0', 'demo', 'ext', 'Extensiones'),
+    ('s3', 'c1', 'demo', 'ext', 'Extensiones'), ('s4', 'c2', 'demo', 'cor', 'Corte'),
+    ('s5', 'd1', 'demo', 'ext', 'Extensiones'), ('s6', 'e1', 'demo', 'cor', 'Corte'),
+    ('s7', 'e2', 'demo', 'ext', 'Extensiones'), ('s8', 'f1', 'demo', 'col', 'Color');
+  `);
+  await ex(sql);
+  await ex(sql); // idempotente
+  await reloj('2026-12-15');
+
+  // ── Permisos y validación ──
+  como('empleado', EMPLEADO);
+  await espera('1  un empleado no cambia los ajustes', () => uno(`select public.recordatorios_ajustes_guardar('demo', 'toque', 45, '', 30)`), /Solo el dueño/);
+  await espera('1b un empleado no ve la lista', () => hoy(), /Solo el dueño/);
+  const lee = (await uno(`select public.recordatorios_ajustes_leer('demo') as r`)).r;
+  ok('1c un empleado lee los ajustes, sin poder', lee.modo === 'apagado' && lee.puede === false && lee.pendientes === 0, JSON.stringify(lee));
+  como('');
+  await espera('1d alguien de fuera no lee', () => uno(`select public.recordatorios_ajustes_leer('demo')`), /No tienes acceso/);
+  como('dueno');
+  await espera('1e modo raro', () => uno(`select public.recordatorios_ajustes_guardar('demo', 'siempre', 45, '', 30)`), /Modo no válido/);
+  await espera('1f plazo 0', () => uno(`select public.recordatorios_ajustes_guardar('demo', 'toque', 0, '', 30)`), /1 a 730/);
+  await espera('1g tope 0', () => uno(`select public.recordatorios_ajustes_guardar('demo', 'toque', 45, '', 0)`), /1 a 500/);
+  await espera('1h servicio de otro negocio', () => uno(`select public.recordatorio_servicio_guardar('demo', 'x', 30, false)`), /no existe/);
+
+  // ── Apagado: nada ──
+  ok('2  apagado: la lista está vacía', (await hoy()).length === 0);
+
+  // ── Con un toque ──
+  const g = (await uno(`select public.recordatorios_ajustes_guardar('demo', 'toque', 45, '', 30) as r`)).r;
+  ok('3  guarda el modo con un toque, sin autor', g.modo === 'toque' && g.puede === true, JSON.stringify(g));
+  ok('3b sin autor en toque', (await uno(`select autor from recordatorios_ajustes where company_id = 'demo'`)).autor === null);
+  await uno(`select public.recordatorio_servicio_guardar('demo', 'ext', 42, false)`);
+  await uno(`select public.recordatorio_servicio_guardar('demo', 'cor', null, true)`);
+  const rs = (await uno(`select public.recordatorio_servicio_leer('demo', 'ext') as r`)).r;
+  ok('4  plazo propio del servicio', rs.dias === 42 && rs.apagado === false && rs.general_dias === 45 && rs.modo === 'toque', JSON.stringify(rs));
+  const rc = (await uno(`select public.recordatorio_servicio_leer('demo', 'cor') as r`)).r;
+  ok('4b servicio sin recordatorio', rc.apagado === true && rc.dias === null, JSON.stringify(rc));
+
+  let lista = await hoy();
+  const quien = lista.map((x) => `${x.lead_id}:${x.catalog_id}`).sort().join(',');
+  ok('5  salen Ana (extensiones, 42 d) y Beto (color por nombre, 45 d)', quien === 'ana:ext,beto:col', quien);
+  const ana = lista.find((x) => x.lead_id === 'ana');
+  ok('5b la última visita de Ana, con su vencimiento', ana.appointment_id === 'a1' && ana.vence === '2026-12-13' && ana.visita === '2026-11-01', JSON.stringify(ana));
+  ok('5c el mensaje de serie con nombre, servicio y negocio',
+     ana.texto.startsWith('Hola Ana 👋') && ana.texto.includes('tu visita a Saray Hair para extensiones.'), ana.texto);
+  const leeD = (await uno(`select public.recordatorios_ajustes_leer('demo') as r`)).r;
+  ok('5d el dueño ve cuántos tocan hoy', leeD.pendientes === 2, JSON.stringify(leeD));
+
+  // Mensaje propio; guardar el de serie lo deja vacío.
+  await uno(`select public.recordatorios_ajustes_guardar('demo', 'toque', 45, 'Hola {nombre}, toca tu {servicio}.', 30)`);
+  lista = await hoy();
+  ok('6  mensaje propio', lista.find((x) => x.lead_id === 'beto').texto === 'Hola Beto, toca tu color.', JSON.stringify(lista));
+  await uno(`select public.recordatorios_ajustes_guardar('demo', 'toque', 45, public.recordatorio_mensaje_serie(), 30)`);
+  ok('6b el de serie se guarda como vacío', (await uno(`select mensaje from recordatorios_ajustes`)).mensaje === '');
+
+  // Marcar
+  await espera('7  cita de otro negocio', () => uno(`select public.recordatorio_marcar('demo', 'zzz', 'ext', 'enviado', 'x')`), /no es de este negocio/);
+  await espera('7b estado raro', () => uno(`select public.recordatorio_marcar('demo', 'a1', 'ext', 'leido', 'x')`), /Estado no válido/);
+  await uno(`select public.recordatorio_marcar('demo', 'a1', 'ext', 'enviado', 'hola')`);
+  await uno(`select public.recordatorio_marcar('demo', 'a1', 'ext', 'enviado', 'hola')`); // dos veces: una fila
+  await uno(`select public.recordatorio_marcar('demo', 'b1', 'col', 'omitido')`);
+  ok('7c marcados: ya no salen', (await hoy()).length === 0);
+  ok('7d una fila por visita y servicio', (await uno(`select count(*)::int n from recordatorios`)).n === 2);
+  const leeE = (await uno(`select public.recordatorios_ajustes_leer('demo') as r`)).r;
+  ok('7e cuenta los enviados (no los omitidos)', leeE.enviados_7d === 1, JSON.stringify(leeE));
+
+  // Una visita nueva de Ana vuelve a dar recordatorio, a su plazo.
+  await ex(`insert into appointments values ('a2', 'demo', 'ana', 'Extensiones', '2026-12-16 10:00', 'completed');
+            insert into appointment_services values ('s9', 'a2', 'demo', 'ext', 'Extensiones');`);
+  await reloj('2027-01-27');
+  lista = (await hoy()).filter((x) => x.lead_id === 'ana');
+  ok('8  nueva visita, nuevo recordatorio', lista.length === 1 && lista[0].appointment_id === 'a2', JSON.stringify(lista));
+  await reloj('2026-12-15');
+  ok('8b mientras tanto, esa cita nueva frena el de la visita anterior', !(await hoy()).some((x) => x.lead_id === 'ana'));
+  await ex(`delete from appointments where id = 'a2'; delete from appointment_services where id = 's9';`);
+
+  // «Usa el general» borra la fila.
+  await uno(`select public.recordatorio_servicio_guardar('demo', 'cor', null, false)`);
+  ok('9  usar el general borra el plazo propio', (await uno(`select count(*)::int n from recordatorios_servicio where catalog_id = 'cor'`)).n === 0);
+  await uno(`select public.recordatorio_servicio_guardar('demo', 'cor', null, true)`);
+
+  // ── Automático ──
+  await ex(`delete from recordatorios`);
+  ok('9b sin la cita nueva, Ana y Beto vuelven a tocar', (await hoy()).length === 2);
+  await espera('10 el cron sin clave no entra', () => uno(`select public.recordatorios_srv_encolar()`), /forbidden/);
+  await ex(`select set_config('t.srv', '1', false)`);
+  let r = (await uno(`select public.recordatorios_srv_encolar() as r`)).r;
+  ok('10b en modo toque no encola nada', r.negocios === 0 && r.encolados === 0, JSON.stringify(r));
+
+  await uno(`select public.recordatorios_ajustes_guardar('demo', 'automatico', 45, '', 1)`);
+  ok('11 automático: firma quien lo activó', (await uno(`select autor::text a from recordatorios_ajustes`)).a === DUENO);
+  await reloj('2026-12-15', 7);
+  r = (await uno(`select public.recordatorios_srv_encolar() as r`)).r;
+  ok('11b fuera de horario no encola', !!r.omitido, JSON.stringify(r));
+  await reloj('2026-12-15', 9);
+  r = (await uno(`select public.recordatorios_srv_encolar() as r`)).r;
+  ok('12 respeta el tope diario (1)', r.encolados === 1, JSON.stringify(r));
+  const cmd = await uno(`select * from commands`);
+  ok('12b el comando: send_message al lead, firmado por el dueño, con clave de recordatorio',
+     cmd.type === 'send_message' && cmd.created_by === DUENO && cmd.payload.lead_id === 'ana' && cmd.payload.client_msg_id.startsWith('recordatorio-')
+       && cmd.payload.text.startsWith('Hola Ana'), JSON.stringify(cmd));
+  ok('12c el recordatorio guarda su comando', (await uno(`select comando_id = $1::uuid as b from recordatorios`, [cmd.id])).b === true);
+  r = (await uno(`select public.recordatorios_srv_encolar() as r`)).r;
+  ok('12d otra corrida el mismo día no pasa el tope', r.encolados === 0, JSON.stringify(r));
+  await reloj('2026-12-16', 9);
+  r = (await uno(`select public.recordatorios_srv_encolar() as r`)).r;
+  ok('12e al día siguiente sale el que faltaba', r.encolados === 1 && (await uno(`select count(*)::int n from commands`)).n === 2, JSON.stringify(r));
+
+  // Guardar otro texto no cambia quién firma; si el dueño deja de serlo, se para.
+  como('admin', EMPLEADO);
+  await uno(`select public.recordatorios_ajustes_guardar('demo', 'automatico', 45, 'Hola', 5)`);
+  ok('13 sigue firmando quien lo activó', (await uno(`select autor::text a from recordatorios_ajustes`)).a === DUENO);
+  await ex(`update memberships set role = 'member' where auth_user_id = '${DUENO}';
+            insert into appointments values ('h1', 'demo', 'beto', 'Extensiones', '2026-11-03 12:00', 'completed');
+            insert into appointment_services values ('s10', 'h1', 'demo', 'ext', 'Extensiones');`);
+  r = (await uno(`select public.recordatorios_srv_encolar() as r`)).r;
+  ok('13b si quien firma ya no es dueño ni admin, no se envía', r.negocios === 0 && r.encolados === 0, JSON.stringify(r));
+  await uno(`select public.recordatorios_ajustes_guardar('demo', 'apagado', 45, '', 5)`);
+  ok('13c apagar borra el autor', (await uno(`select autor from recordatorios_ajustes`)).autor === null);
+
+  // ── Deshacer ──
+  await ex(deshacer);
+  ok('14 deshacer borra todo', (await uno(`select count(*)::int n from pg_tables where tablename like 'recordatorio%'`)).n === 0);
+  await ex(sql);
+  ok('14b y se puede volver a aplicar', (await uno(`select count(*)::int n from pg_tables where tablename like 'recordatorio%'`)).n === 3);
+
+  console.log(fallos ? `\n${fallos} FALLO(S)` : '\nTodo bien');
+  process.exit(fallos ? 1 : 0);
+}
+main().catch((e) => { console.error(e); process.exit(1); });
