@@ -2,7 +2,8 @@
 -- 0047 · Recordatorios: la hora del envío automático la elige el negocio (8-dic-2026)
 --
 -- La 0046 los mandaba a las 9:00 porque el cron de Vercel corre una vez al día. Ahora:
---   · recordatorios_ajustes.hora (7 a 18, de serie 9): desde esa hora salen, hasta las 19:00.
+--   · recordatorios_ajustes.hora (0 a 23, de serie 9): desde esa hora salen. Sin horario de cierre:
+--     la hora la decide cada negocio.
 --   · pg_cron (ya activo por avisos 0001) corre cada hora `recordatorios_encolar_cron()`.
 --     El cron de Vercel de las 9:00 sigue llamando a recordatorios_srv_encolar(): si los dos
 --     corren, no se manda dos veces (tope del día + una fila por visita y servicio).
@@ -14,7 +15,7 @@
 
 alter table public.recordatorios_ajustes add column if not exists hora integer not null default 9;
 do $$ begin
-    alter table public.recordatorios_ajustes add constraint recordatorios_hora_chk check (hora between 7 and 18);
+    alter table public.recordatorios_ajustes add constraint recordatorios_hora_chk check (hora between 0 and 23);
 exception when duplicate_object then null; end $$;
 
 create or replace function public.recordatorios_ajustes_leer(p_company text)
@@ -49,7 +50,7 @@ create or replace function public.recordatorios_ajustes_guardar(p_company text, 
                                                                p_mensaje text, p_tope integer, p_hora integer)
 returns jsonb language plpgsql security definer set search_path = public as $$
 begin
-    if p_hora is null or p_hora < 7 or p_hora > 18 then raise exception 'La hora va de 7:00 a 18:00.'; end if;
+    if p_hora is null or p_hora < 0 or p_hora > 23 then raise exception 'La hora va de 0 a 23.'; end if;
     perform public.recordatorios_ajustes_guardar(p_company, p_modo, p_dias, p_mensaje, p_tope);
     update public.recordatorios_ajustes set hora = p_hora where company_id = p_company;
     return public.recordatorios_ajustes_leer(p_company);
@@ -68,10 +69,6 @@ declare
     v_total  integer := 0;
     v_negocios integer := 0;
 begin
-    if p_hora < 7 or p_hora >= 19 then
-        return jsonb_build_object('omitido', 'fuera de horario (hasta las 19:00 de Lima)');
-    end if;
-
     for a in
         select r.* from public.recordatorios_ajustes r
          where r.modo = 'automatico' and r.autor is not null

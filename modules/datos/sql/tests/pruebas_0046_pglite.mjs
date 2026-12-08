@@ -165,7 +165,7 @@ async function main() {
   ok('11 automático: firma quien lo activó', (await uno(`select autor::text a from recordatorios_ajustes`)).a === DUENO);
   await reloj('2026-12-15', 6);
   r = (await uno(`select public.recordatorios_srv_encolar() as r`)).r;
-  ok('11b fuera de horario no encola', !!r.omitido, JSON.stringify(r));
+  ok('11b antes de su hora (9 de serie) no encola', r.negocios === 0 && r.encolados === 0, JSON.stringify(r));
   await reloj('2026-12-15', 9);
   r = (await uno(`select public.recordatorios_srv_encolar() as r`)).r;
   ok('12 respeta el tope diario (1)', r.encolados === 1, JSON.stringify(r));
@@ -182,7 +182,7 @@ async function main() {
 
   // ── La hora (0047) ──
   await ex(`delete from recordatorios; delete from commands;`);
-  await espera('15 hora fuera de rango', () => uno(`select public.recordatorios_ajustes_guardar('demo', 'automatico', 45, '', 30, 6)`), /7:00 a 18:00/);
+  await espera('15 hora fuera de rango', () => uno(`select public.recordatorios_ajustes_guardar('demo', 'automatico', 45, '', 30, 24)`), /0 a 23/);
   const gh = (await uno(`select public.recordatorios_ajustes_guardar('demo', 'automatico', 45, '', 30, 11) as r`)).r;
   ok('15b guarda la hora y la devuelve', gh.hora === 11 && gh.modo === 'automatico' && gh.tope_diario === 30, JSON.stringify(gh));
   await reloj('2026-12-16', 9);
@@ -194,9 +194,9 @@ async function main() {
   await reloj('2026-12-16', 14);
   r = (await uno(`select public.recordatorios_encolar_cron() as r`)).r;
   ok('15e las horas siguientes no repiten', r.encolados === 0, JSON.stringify(r));
-  await reloj('2026-12-16', 19);
+  await reloj('2026-12-16', 22);
   r = (await uno(`select public.recordatorios_encolar_cron() as r`)).r;
-  ok('15f desde las 19:00 no sale nada', !!r.omitido, JSON.stringify(r));
+  ok('15f sin horario de cierre: a las 22 corre (y no repite)', r.negocios === 1 && r.encolados === 0 && !r.omitido, JSON.stringify(r));
   const lh = (await uno(`select public.recordatorios_ajustes_leer('demo') as r`)).r;
   ok('15g cuenta los enviados de hoy', lh.enviados_hoy === 2 && lh.hora === 11, JSON.stringify(lh));
   await uno(`select public.recordatorios_ajustes_guardar('demo', 'automatico', 45, '', 30)`);

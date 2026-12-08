@@ -23,12 +23,13 @@ export const DIAS_GENERALES = [30, 45, 60, 90];
 export const DIAS_SERVICIO = [15, 30, 42, 60];
 /** Topes diarios comunes del modo automático. */
 export const TOPES = [20, 30, 50];
-/** Horas comunes del envío automático (datos 0047). «Otro…» deja elegir de 7 a 18. */
+/** Horas comunes del envío automático (datos 0047). «Otra…» deja elegir cualquiera, de 0 a 23. */
 export const HORAS = [9, 11, 15];
-export const HORAS_POSIBLES = Array.from({ length: 12 }, (_, i) => i + 7);
+export const HORAS_POSIBLES = Array.from({ length: 24 }, (_, i) => i);
 
 /** 9 → «9 a. m.», 15 → «3 p. m.» (como se dice en Perú). */
 export function textoHora(h: number): string {
+  if (h === 0) return '12 a. m.';
   if (h === 12) return '12 m.';
   return h < 12 ? `${h} a. m.` : `${h - 12} p. m.`;
 }
@@ -50,7 +51,7 @@ export interface AjustesRecordatorio {
   mensaje: string;
   mensaje_serie: string;
   tope_diario: number;
-  /** Hora del envío automático (7 a 18). undefined = falta la 0047 (sale a las 9). */
+  /** Hora del envío automático (0 a 23). undefined = falta la 0047 (sale a las 9). */
   hora?: number;
   puede: boolean;
   /** Cuántos tocan hoy (solo dueño o administrador, y con el modo encendido). */

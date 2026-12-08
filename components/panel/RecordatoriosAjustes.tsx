@@ -239,7 +239,7 @@ export default function RecordatoriosAjustes({ companyId, negocio }: { companyId
                   <span className="rec__prefijo">mensajes al día</span>
                 </div>
                 <small className="muted rec__ayuda">
-                  Salen por el WhatsApp del negocio, hasta las 7 p. m. El máximo cuida tu número: enviar muchos de golpe puede hacer
+                  Salen por el WhatsApp del negocio. El máximo cuida tu número: enviar muchos de golpe puede hacer
                   que WhatsApp lo bloquee.
                 </small>
               </>
