@@ -44,6 +44,9 @@ export const GRACIA = 0.1;
 export const AVISOS = [0.8, 1] as const;
 
 /**
+ * Precios SIN IGV, como los planes (8-dic-2026: todo «+ IGV»). La «extensión
+ * promocional» de BC Group (+1.000 a S/99 + IGV) es la de 1.000 con descuento.
+ *
  * Más caras por conversación que el plan siguiente, a propósito: quien recarga
  * seguido descubre que subir de plan le sale mejor.
  */

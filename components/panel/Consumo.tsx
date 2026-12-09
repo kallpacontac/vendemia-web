@@ -78,12 +78,12 @@ export default function Consumo({ companyId, negocio }: { companyId: string | nu
               key={r.conversaciones}
               className="btn btn-sm btn-ghost"
               href={whatsappUrl(
-                `Hola 👋 Quiero recargar +${miles(r.conversaciones)} conversaciones (S/${r.precio})${negocio ? ` para ${negocio}` : ''}.`,
+                `Hola 👋 Quiero recargar +${miles(r.conversaciones)} conversaciones (S/${r.precio} + IGV)${negocio ? ` para ${negocio}` : ''}.`,
               )}
               target="_blank"
               rel="noopener noreferrer"
             >
-              +{miles(r.conversaciones)} · S/{r.precio}
+              +{miles(r.conversaciones)} · S/{r.precio} + IGV
             </a>
           ))}
         </div>

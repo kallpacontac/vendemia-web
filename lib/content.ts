@@ -1136,7 +1136,7 @@ export const PRICING = {
   ],
   prontoLabel: 'Próximamente',
   // Los números salen de lib/planes.ts, que también lee el panel.
-  recargas: `¿Te quedas corto? Recargas de ${RECARGAS.map((r, i) => `+${miles(r.conversaciones)}${i === 0 ? ' conversaciones' : ''} por S/${r.precio}`).join(', ').replace(/, ([^,]*)$/, ' o $1')}. Mia nunca corta una venta a medias.`,
+  recargas: `¿Te quedas corto? Recargas de ${RECARGAS.map((r, i) => `+${miles(r.conversaciones)}${i === 0 ? ' conversaciones' : ''} por S/${r.precio}`).join(', ').replace(/, ([^,]*)$/, ' o $1')}, más IGV. Mia nunca corta una venta a medias.`,
   footnote: 'Precios más IGV · Garantía de reembolso 30 días · Sin costo de instalación · Cancela cuando quieras',
 } as const;
 

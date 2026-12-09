@@ -23,7 +23,8 @@ nada). El cálculo de lo que se enseña vive en `lib/panel/consumo.ts`; los núm
 
 - **Gracia:** 10 % del tope, sin cobro (30 · 45 · 100).
 - **Avisos al dueño:** al 80 % y al 100 % del tope, una vez cada uno por mes.
-- **Recargas:** +100 S/19 · +300 S/49 · +1.000 S/129. Caducan a los 90 días de pagarlas.
+- **Recargas:** +100 S/19 · +300 S/49 · +1.000 S/129, **más IGV** como los planes (8-dic-2026).
+  Caducan a los 90 días de pagarlas.
 - **Orden en que se gasta:** plan → recargas (la que vence antes, primero) → gracia → derivar.
 - **La web dice «Mia nunca corta una venta a medias».** Eso es literal: ver §3.
 
@@ -175,7 +176,7 @@ transacción** y manda el aviso por `notify.service`. Así un reinicio no lo rep
 Textos propuestos (tuteo, como el resto):
 
 - **80 %:** «Mia ya atendió {n} de tus {tope} conversaciones de {mes}. Te quedan {quedan}. Si vas a
-  necesitar más, puedes recargar desde tu panel: vendemias.com/panel»
+  necesitar más, puedes recargar desde tu panel (desde S/19 + IGV): vendemias.com/panel»
 - **100 %:** «Mia usó las {tope} conversaciones de tu plan de {mes}. Sigue atendiendo {gracia} más sin
   costo, y después te pasará las nuevas a ti. Recarga desde tu panel y no se detiene:
   vendemias.com/panel»
