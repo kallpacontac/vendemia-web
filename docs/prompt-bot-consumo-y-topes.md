@@ -239,3 +239,31 @@ la recarga.
 - **Los mensajes que inicia el negocio** (recordatorios, campañas futuras) no se cuentan aquí. Cuando
   migremos a la Cloud API los cobra Meta por mensaje, y van a un saldo aparte, en soles, al precio de
   Meta más un margen. Eso es otro prompt.
+
+---
+
+## 8 · BC Group (Saray): la extensión de la adenda (8-dic-2026)
+
+BC Group (Business Consulting Group S.A.C., para su cliente Saray Hair Style) firmó Best Seller con
+una adenda que cambia tres cosas **solo para ellos**. Su empresa aún no existe en la base: se crea
+cuando paguen. Hasta entonces, nada de esto corre.
+
+1. **Las 1.000 suman todos los canales.** WhatsApp + Instagram + Messenger cuentan en la misma bolsa
+   (cliente × día por canal o por persona: decide al implementar IG/Messenger, pero UNA bolsa).
+2. **«Extensión promocional»: +1.000 por S/ 99 + IGV** (lista S/ 129), en vez de las recargas. Solo
+   el mes en que pasen de 1.000 y **con su aprobación previa**. Se registra con el script de §5:
+   `npm run recarga -- <company_id> 1000 "extensión BC S/99"`. Añade al script un precio opcional o un
+   paquete `extension_bc` (1.000 a S/99, vence a fin de mes, no a los 90 días). Sin aprobación, no se
+   registra nada.
+3. **A BC no se le habla de «recargas».** Los avisos al dueño de §4, para esta empresa:
+   - **80 %:** «Mia ya atendió {n} de sus 1.000 conversaciones de {mes}. Si van a pasar de 1.000,
+     podemos activar la extensión de +1.000 este mes. Respóndenos y la coordinamos.»
+   - **100 %:** «Mia llegó a las 1.000 conversaciones de {mes}. Las nuevas pasan a su equipo; las que
+     ya estaban en curso siguen atendidas. Si quieren la extensión, respóndenos.»
+   Lo de «derivada» (§3) es igual: nadie se queda sin respuesta, la conversación nueva pasa a una persona.
+4. **Tope duro: 2.000 al mes** (1.000 + extensión). Ni con la extensión se pasa de ahí ese mes.
+5. **Gracia:** la de siempre (10 %), sin cobro. No la menciones en los avisos a BC.
+
+Tests extra: (a) BC con 1.000 usadas y sin extensión → la 1.001 va a gracia y luego derivada, y el
+aviso de 100 % no dice «recarga»; (b) con la extensión registrada → hasta 2.000 y luego derivada;
+(c) la extensión vence a fin de mes; (d) una conversación por Instagram suma a la misma bolsa.
