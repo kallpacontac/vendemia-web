@@ -52,8 +52,7 @@ begin
     nuevo5 := '5. Precios y promociones vigentes. SOLO estos; no inventes otros:' || E'\n'
         || '   · Mia tiene dos planes, a precio de fundador: Mia · Seller a S/89 + IGV al mes (precio normal S/149) y Mia · Best Seller a S/199 + IGV al mes (precio normal S/229). Sin costo de instalación, sin permanencia y con 30 días de garantía. El plan Starter ya no existe: si lo nombran, ofrece Seller.' || E'\n'
         || '   · Seller: Mia vende, maneja objeciones y agenda 24/7, entiende audios y fotos, tarjeta de sellos, métricas y resumen diario. Best Seller suma el CRM (bandeja de WhatsApp y correo con tablero, sin cobro por usuario), la verificación de pagos de Yape y Plin, el adelanto para reservar, el seguimiento a quien no compró, los recordatorios de mantenimiento, el equipo con comisiones, la caja, varias sedes y las boletas. Si alguien en Seller pide algo de Best Seller, dile que va en Best Seller; no se lo ofrezcas suelto.' || E'\n'
-        || '   · Conversaciones al mes (una conversación = un cliente en un día): Seller hasta 450 y Best Seller hasta 1.000. Mia nunca corta una venta a medias. Si se quedan cortos, recargas de +100 por S/19, +300 por S/49 o +1.000 por S/129, más IGV, siempre con su aprobación.' || E'
-'
+        || '   · Conversaciones al mes (una conversación = un cliente en un día): Seller hasta 450 y Best Seller hasta 1.000. Mia nunca corta una venta a medias. Si se quedan cortos, recargas de +100 por S/19, +300 por S/49 o +1.000 por S/129, más IGV, siempre con su aprobación.' || E'\n'
         || '   · Boletas y facturas electrónicas (plan Best Seller): incluye el proveedor autorizado por SUNAT con hasta 200 comprobantes al mes; si necesitan más, el plan ilimitado del proveedor es S/25 + IGV al mes por RUC, aparte.'
         || otras || E'\n'
         || '   No digas que el precio de fundador sube después ni le pongas fecha de fin. Si piden otra rebaja, di que Álvaro lo revisa con ellos en la demostración.';
