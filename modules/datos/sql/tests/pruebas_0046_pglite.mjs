@@ -1,6 +1,6 @@
 /**
  * Prueba de modules/datos/sql/0046_recordatorios.sql, 0047_recordatorios_hora.sql, 0048_recordatorios_al_abrir.sql
- * y 0049_recordatorios_por_tarjeta_y_correo.sql contra PGlite.
+ * 0049_recordatorios_por_tarjeta_y_correo.sql y 0050_recordatorios_sucesivos.sql contra PGlite.
  * rol_en y auth.uid() simulados con ajustes de la sesión; el día y la hora de Lima, fijos.
  *
  *   mkdir <tmp> && cd <tmp> && npm i @electric-sql/pglite@0.2.17
@@ -406,6 +406,84 @@ async function main() {
   ok('22c el mensaje de serie de antes', (await uno(`select public.recordatorio_mensaje_serie() as m`)).m.includes('Respóndenos'));
   await ex(sql49);
   ok('22d y se puede volver a aplicar', (await uno(`select count(*)::int n from information_schema.columns where table_name = 'recordatorios_ajustes' and column_name like 'canal%'`)).n === 3);
+
+  // ── Recordatorios sucesivos (0050) ──
+  const sql50 = readFileSync(`${repo}/modules/datos/sql/0050_recordatorios_sucesivos.sql`, 'utf8');
+  const deshacer50 = readFileSync(`${repo}/modules/datos/sql/0050_recordatorios_sucesivos_deshacer.sql`, 'utf8');
+  await ex(sql50);
+  await ex(sql50); // idempotente
+  await ex(`delete from recordatorios; delete from commands; delete from loyalty_outbox; delete from loyalty_campaign_events;`);
+  como('dueno');
+  await uno(`select public.recordatorios_canales_guardar('demo', false, false, true)`);
+  await uno(`select public.recordatorios_ajustes_guardar('demo', 'automatico', 45, '', 100, 9)`);
+  let l50 = (await uno(`select public.recordatorios_ajustes_leer('demo') as r`)).r;
+  ok('23 de serie: hasta 3, cada 7 días', l50.repetir === 3 && l50.cada_dias === 7 && l50.mensaje_otra === '' && l50.mensaje_otra_serie.includes('{servicio}'), JSON.stringify(l50));
+  await espera('23b repetir 4 no', () => uno(`select public.recordatorios_sucesivos_guardar('demo', 4, 7, '')`), /1, 2, 3/);
+  await espera('23c cada 0 días no', () => uno(`select public.recordatorios_sucesivos_guardar('demo', 3, 0, '')`), /1 a 60/);
+  como('empleado', EMPLEADO);
+  await espera('23d un empleado no lo cambia', () => uno(`select public.recordatorios_sucesivos_guardar('demo', 2, 7, '')`), /Solo el dueño/);
+  como('dueno');
+
+  const anaWa = async () => (await db.query(`select r.intento, c.payload->>'text' as t from recordatorios r join commands c on c.id = r.comando_id
+                                              where r.lead_id = 'ana' order by r.intento`)).rows;
+  r = await encolar('2026-12-15', 9);
+  const n1 = r.encolados;
+  ok('24 el primero sale como siempre', n1 >= 2 && (await anaWa()).length === 1 && (await anaWa())[0].t.startsWith('Hola Ana 👋 Ya pasaron'), JSON.stringify(r));
+  r = await encolar('2026-12-21', 9);
+  ok('24b a los 6 días no sale el segundo', r.encolados === 0, JSON.stringify(r));
+  r = await encolar('2026-12-22', 9);
+  let aw = await anaWa();
+  ok('24c a los 7 días sale el 2.º, con su propio texto', r.encolados === n1 && aw.length === 2 && aw[1].intento === 2 && aw[1].t.startsWith('Hola Ana 👋 Seguimos'), JSON.stringify(aw));
+  r = await encolar('2026-12-22', 15);
+  ok('24d otra corrida el mismo día no repite', r.encolados === 0, JSON.stringify(r));
+  // Gabi reserva: se corta su cadena.
+  await ex(`insert into appointments values ('k2', 'demo', 'gabi', 'Color', '2027-01-10 15:00', 'confirmed')`);
+  r = await encolar('2026-12-29', 9);
+  aw = await anaWa();
+  const gabi3 = (await uno(`select count(*)::int n from recordatorios where lead_id = 'gabi' and intento = 3`)).n;
+  ok('24e a los 14 días sale el 3.º (y a Gabi, que reservó, no)', aw.length === 3 && aw[2].intento === 3 && gabi3 === 0 && r.encolados === n1 - 1, JSON.stringify(r));
+  r = await encolar('2027-01-05', 9);
+  ok('24f con el tope de 3, a Ana no le sale un 4.º', (await anaWa()).length === 3, JSON.stringify(r));
+
+  // Hasta que reserve: techo de 6.
+  await uno(`select public.recordatorios_sucesivos_guardar('demo', 0, 7, '')`);
+  for (const d of ['2027-01-05', '2027-01-12', '2027-01-19', '2027-01-26']) await encolar(d, 9);
+  ok('25 «hasta que reserve» para en 6', (await anaWa()).length === 6, JSON.stringify(await anaWa()));
+
+  // Solo uno; texto propio del 2.º; con un toque, doble toque y Omitir.
+  await ex(`delete from recordatorios; delete from commands;`);
+  await uno(`select public.recordatorios_sucesivos_guardar('demo', 1, 7, '')`);
+  await encolar('2026-12-15', 9);
+  r = await encolar('2026-12-22', 9);
+  ok('26 «solo uno»: no hay 2.º', r.encolados === 0 && (await anaWa()).length === 1, JSON.stringify(r));
+  l50 = (await uno(`select public.recordatorios_sucesivos_guardar('demo', 2, 3, 'Hola {nombre}, ¿agendamos tu {servicio}?') as r`)).r;
+  ok('26b guarda 2, cada 3 días y su texto', l50.repetir === 2 && l50.cada_dias === 3 && l50.mensaje_otra.startsWith('Hola {nombre}'), JSON.stringify(l50));
+  await uno(`select public.recordatorios_ajustes_guardar('demo', 'toque', 45, '', 100, 9)`);
+  await reloj('2026-12-18', 9);
+  h9 = await hoy();
+  const ana2 = h9.find((x) => x.lead_id === 'ana');
+  ok('26c con un toque: la lista trae el 2.º con el texto propio', ana2 && ana2.intento === 2 && ana2.texto === 'Hola Ana, ¿agendamos tu extensiones?', JSON.stringify(ana2));
+  await uno(`select public.recordatorio_marcar('demo', 'a1', 'ext', 'enviado', 'x')`);
+  await uno(`select public.recordatorio_marcar('demo', 'a1', 'ext', 'enviado', 'x')`);
+  ok('26d doble toque: una sola fila del 2.º', (await uno(`select count(*)::int n from recordatorios where lead_id = 'ana' and intento = 2`)).n === 1);
+  const otroLead = h9.find((x) => x.lead_id !== 'ana');
+  await uno(`select public.recordatorio_marcar('demo', $1, $2, 'omitido')`, [otroLead.appointment_id, otroLead.catalog_id]);
+  await uno(`select public.recordatorios_sucesivos_guardar('demo', 3, 3, '')`);
+  await reloj('2026-12-21', 9);
+  h9 = await hoy();
+  ok('26e Omitir corta la cadena; Ana sigue con el 3.º', !h9.some((x) => x.lead_id === otroLead.lead_id && x.catalog_id === otroLead.catalog_id)
+     && h9.some((x) => x.lead_id === 'ana' && x.intento === 3), JSON.stringify(h9));
+
+  // Deshacer la 0050 (y volver a correr la 0049).
+  await ex(deshacer50);
+  await ex(sql49);
+  ok('27 deshacer la 0050 quita el intento y deja solo los primeros',
+     (await uno(`select count(*)::int n from information_schema.columns where table_name = 'recordatorios' and column_name = 'intento'`)).n === 0
+       && (await uno(`select count(*)::int n from recordatorios where lead_id = 'ana'`)).n === 1);
+  await espera('27b vuelve la fila única de antes', () => ex(`insert into recordatorios (company_id, lead_id, catalog_id, appointment_id, vence, estado, modo)
+      select company_id, lead_id, catalog_id, appointment_id, vence, estado, modo from recordatorios where lead_id = 'ana'`), /duplicate|unique/);
+  await ex(sql50);
+  ok('27c y se puede volver a aplicar', (await uno(`select count(*)::int n from information_schema.columns where table_name = 'recordatorios' and column_name = 'intento'`)).n === 1);
 
   console.log(fallos ? `\n${fallos} FALLO(S)` : '\nTodo bien');
   process.exit(fallos ? 1 : 0);

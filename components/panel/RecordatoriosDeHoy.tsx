@@ -5,7 +5,8 @@
  * Plegado de serie para no abrumar; al abrirlo, cada cliente con su servicio, cuándo vino y el
  * mensaje editable. «Enviar» lo manda por donde le llega a ese cliente (datos 0049): su tarjeta
  * de Fideliza o su correo los encola el servidor (recordatorio_enviar); WhatsApp lo manda el panel
- * (send_message, sin duplicar) y lo marca. «Omitir» lo saca de la lista sin mandar nada.
+ * (send_message, sin duplicar) y lo marca. «Omitir» lo saca de la lista sin mandar nada y, si no
+ * reservó, deja de insistirle por esa visita (datos 0050: el 2.º y 3.º salen marcados como tales).
  * Solo dueño o administrador; sin la 0046, nada; sin la 0049, todo por WhatsApp.
  */
 import { useState } from 'react';
@@ -20,6 +21,7 @@ import {
   haceCuanto,
   leerAjustesRecordatorio,
   marcarRecordatorio,
+  ordinal,
   recordatoriosDeHoy,
   type CanalRecordatorio,
   type RecordatorioDeHoy,
@@ -116,6 +118,7 @@ export default function RecordatoriosDeHoy({ companyId }: { companyId: string })
                     <b>{r.nombre || telefono(r.telefono)}</b>
                     <small>
                       {r.servicio} · vino {haceCuanto(r.visita)}
+                      {r.intento != null && r.intento > 1 && ` · ${ordinal(r.intento)} recordatorio, aún no reserva`}
                       {canal == null && ' · no le llega por ningún canal prendido'}
                     </small>
                   </div>

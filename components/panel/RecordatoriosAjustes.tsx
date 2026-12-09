@@ -5,8 +5,9 @@
  * Promociones › «Para que vuelvan» (enFideliza) junto a «¿Te toca volver?», que ya no le llega a
  * quien recibe este (fideliza 0034). Sin club de Fideliza, en Ajustes (RecordatoriosEnAjustes).
  *
- * En pasos, como se piensa: 1 cómo se envían · 2 cuándo · 3 qué dice · 4 por dónde le llega
- * (datos 0049: su tarjeta, su correo o WhatsApp, el primero que tenga) · 5 a qué hora y cuántos
+ * En pasos, como se piensa: 1 cómo se envían · 2 cuándo · 3 qué dice · 4 y si no reserva (datos
+ * 0050: hasta 1, 2, 3 o hasta que reserve, cada tantos días, con su texto) · 5 por dónde le llega
+ * (datos 0049: su tarjeta, su correo o WhatsApp, el primero que tenga) · 6 a qué hora y cuántos
  * por WhatsApp (solo automático; la tarjeta y el correo no tienen tope). Abajo, en una frase,
  * cómo queda, y a quién le toca hoy. El plazo de cada
  * servicio va en el catálogo (RecordarServicio). Lo cambian el dueño y el administrador.
@@ -18,9 +19,14 @@ import { BellRing, ChevronDown, ChevronUp } from 'lucide-react';
 import { useAvisar } from '@/components/panel/Avisos';
 import { useCargar } from '@/components/panel/useCargar';
 import {
+  CADA_DIAS,
   CANALES_RECORDATORIO,
+  REPETIR,
   TEXTO_CANAL,
   guardarCanalesRecordatorio,
+  guardarSucesivosRecordatorio,
+  ordinal,
+  textoRepetir,
   type CanalesRecordatorio,
   DIAS_GENERALES,
   HORAS,
@@ -57,6 +63,11 @@ export default function RecordatoriosAjustes({
   const [otraHora, setOtraHora] = useState(false);
   /** null = falta la 0049: todo por WhatsApp y no se enseña el paso. */
   const [canales, setCanales] = useState<CanalesRecordatorio | null>(null);
+  /** Sucesivos (0050). repetir null = falta la 0050 y no se enseña el paso. */
+  const [repetir, setRepetir] = useState<number | null>(null);
+  const [cada, setCada] = useState(7);
+  const [otroCada, setOtroCada] = useState(false);
+  const [mensajeOtra, setMensajeOtra] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [verLista, setVerLista] = useState(false);
   const [lista, setLista] = useState<RecordatorioDeHoy[] | null>(null);
@@ -74,6 +85,10 @@ export default function RecordatoriosAjustes({
     setHora(h);
     setOtraHora(h != null && !HORAS.includes(h));
     setCanales(datos.canales ?? null);
+    setRepetir(datos.repetir ?? null);
+    setCada(datos.cada_dias ?? 7);
+    setOtroCada(datos.cada_dias != null && !CADA_DIAS.includes(datos.cada_dias));
+    setMensajeOtra(datos.mensaje_otra || datos.mensaje_otra_serie || '');
     setLista(null);
     setVerLista(false);
   }, [datos]);
@@ -90,14 +105,18 @@ export default function RecordatoriosAjustes({
   const conAbrir = datos != null && datos.abre !== undefined;
   const canalesCambiados =
     datos?.canales != null && canales != null && CANALES_RECORDATORIO.some((c) => canales[c] !== datos.canales![c]);
+  const sucesivosCambiados =
+    datos?.repetir != null && repetir != null &&
+    (repetir !== datos.repetir || cada !== datos.cada_dias ||
+      (mensajeOtra.trim() === datos.mensaje_otra_serie ? '' : mensajeOtra.trim()) !== (datos.mensaje_otra ?? ''));
   const cambiado = useMemo(() => {
     if (!datos) return false;
     const msg = mensaje.trim() === datos.mensaje_serie ? '' : mensaje.trim();
     return (
       modo !== datos.modo || dias !== datos.dias || msg !== datos.mensaje || tope !== datos.tope_diario || (conHora && hora !== datos.hora) ||
-      canalesCambiados
+      canalesCambiados || sucesivosCambiados
     );
-  }, [datos, modo, dias, mensaje, tope, hora, conHora, canalesCambiados]);
+  }, [datos, modo, dias, mensaje, tope, hora, conHora, canalesCambiados, sucesivosCambiados]);
   /** Sin la 0049, todo sale por WhatsApp. */
   const porWhatsapp = canales == null || canales.whatsapp;
 
@@ -110,17 +129,30 @@ export default function RecordatoriosAjustes({
     [mensaje, datos, negocio],
   );
 
+  const ejemploOtra = (mensajeOtra.trim() || datos?.mensaje_otra_serie || '')
+    .replaceAll('{nombre}', 'María')
+    .replaceAll('{servicio}', 'extensiones')
+    .replaceAll('{negocio}', negocio || 'tu negocio');
+
   if (!datos) return null;
   const puede = datos.puede;
+  const maxSinTope = datos.max_sin_tope ?? 6;
 
   async function guardar() {
     if (!dias || dias < 1 || dias > 730) return avisar('Los días van de 1 a 730.', 'error');
     if (!tope || tope < 1 || tope > 500) return avisar('El máximo al día va de 1 a 500 mensajes.', 'error');
     if (!mensaje.trim()) return avisar('Escribe el mensaje o usa el de serie.', 'error');
     if (canales && !CANALES_RECORDATORIO.some((c) => canales[c])) return avisar('Deja al menos un canal prendido.', 'error');
+    if (repetir != null && repetir !== 1) {
+      if (!cada || cada < 1 || cada > 60) return avisar('Entre uno y otro van de 1 a 60 días.', 'error');
+      if (!mensajeOtra.trim()) return avisar('Escribe el mensaje de los siguientes o usa el de serie.', 'error');
+    }
     setGuardando(true);
     try {
       if (canalesCambiados && canales) await guardarCanalesRecordatorio(companyId, canales);
+      if (sucesivosCambiados && repetir != null) {
+        await guardarSucesivosRecordatorio(companyId, { repetir, cada_dias: cada, mensaje_otra: mensajeOtra.trim() });
+      }
       await guardarAjustesRecordatorio(companyId, {
         modo,
         dias,
@@ -158,6 +190,15 @@ export default function RecordatoriosAjustes({
   }
 
   const ponerMarca = (m: string) => setMensaje((t) => (t.endsWith(' ') || !t ? t + m : `${t} ${m}`));
+  const ponerMarcaOtra = (m: string) => setMensajeOtra((t) => (t.endsWith(' ') || !t ? t + m : `${t} ${m}`));
+  const conSucesivos = repetir != null;
+  const pasoCanales = conSucesivos ? 5 : 4;
+  const pasoHora = (canales ? pasoCanales + 1 : pasoCanales);
+  /** «Si no reserva, otro a la semana, hasta 3 en total.» */
+  const insiste =
+    repetir == null || repetir === 1
+      ? ''
+      : ` Si no reserva, le llega otro ${cada % 7 === 0 ? `cada ${textoDias(cada)}` : `a los ${cada} días`}, ${repetir === 0 ? `hasta que reserve (máximo ${maxSinTope})` : `hasta ${repetir} en total`}.`;
   const horaFinal = conHora ? hora : 9;
   const conHorario = datos.abre != null && datos.cierra != null;
   const cuando =
@@ -179,8 +220,8 @@ export default function RecordatoriosAjustes({
     modo === 'apagado'
       ? 'No se le escribe a nadie.'
       : modo === 'toque'
-        ? `Cada día, en el CRM, verás a quién le toca volver (a los ${textoDias(dias)} de su última visita, o el plazo de su servicio). Tú revisas el mensaje y lo envías.`
-        : `${cuando}, le escribimos solos ${porDonde} a quien le toca volver (a los ${textoDias(dias)} de su última visita, o el plazo de su servicio).${porWhatsapp ? ` Por WhatsApp, hasta ${tope} al día; los demás salen al día siguiente.` : ''}`;
+        ? `Cada día, en el CRM, verás a quién le toca volver (a los ${textoDias(dias)} de su última visita, o el plazo de su servicio).${insiste} Tú revisas el mensaje y lo envías.`
+        : `${cuando}, le escribimos solos ${porDonde} a quien le toca volver (a los ${textoDias(dias)} de su última visita, o el plazo de su servicio).${insiste}${porWhatsapp ? ` Por WhatsApp, hasta ${tope} al día; los demás salen al día siguiente.` : ''}`;
 
   return (
     <div className={enFideliza ? 'rec rec--fz' : 'card panel active rec'}>
@@ -189,8 +230,8 @@ export default function RecordatoriosAjustes({
           <BellRing /> Recordatorios de mantenimiento
         </h4>
         <small className="muted rec__intro">
-          Le escribimos al cliente cuando le toca volver: el mantenimiento de extensiones, el retoque de color… Uno solo por visita, y
-          nada si ya tiene otra cita.
+          Le escribimos al cliente cuando le toca volver: el mantenimiento de extensiones, el retoque de color…{' '}
+          {conSucesivos ? 'Si no reserva, le insistimos las veces que elijas' : 'Uno solo por visita'}, y nada si ya tiene otra cita.
           {enFideliza && ' A quien le llega este ya no le llega además «¿Te toca volver?».'}
         </small>
         {!puede && <p className="muted rec__nota">Lo cambia el dueño o el administrador.</p>}
@@ -250,9 +291,64 @@ export default function RecordatoriosAjustes({
               {ejemplo}
             </div>
 
+            {conSucesivos && (
+              <>
+                <p className="rec__titulo"><span className="rec__paso">4</span> ¿Y si no reserva?</p>
+                <div className="rec__chips" role="radiogroup" aria-label="Cuántos recordatorios">
+                  {REPETIR.map((n) => (
+                    <button key={n} type="button" className={`fpill ${repetir === n ? 'active' : ''}`} disabled={!puede}
+                      onClick={() => setRepetir(n)}>
+                      {textoRepetir(n, maxSinTope)}
+                    </button>
+                  ))}
+                </div>
+                {repetir !== 1 && (
+                  <>
+                    <div className="rec__chips" role="radiogroup" aria-label="Días entre uno y otro" style={{ marginTop: 10 }}>
+                      <span className="rec__prefijo">El siguiente a los</span>
+                      {CADA_DIAS.map((d) => (
+                        <button key={d} type="button" className={`fpill ${!otroCada && cada === d ? 'active' : ''}`} disabled={!puede}
+                          onClick={() => { setOtroCada(false); setCada(d); }}>
+                          {textoDias(d)}
+                        </button>
+                      ))}
+                      <button type="button" className={`fpill ${otroCada ? 'active' : ''}`} disabled={!puede} onClick={() => setOtroCada(true)}>Otro…</button>
+                      {otroCada && (
+                        <label className="rec__otro">
+                          <input className="input" type="number" min={1} max={60} value={cada || ''} disabled={!puede} autoFocus
+                            onChange={(e) => setCada(Number(e.target.value))} aria-label="Días entre uno y otro" />
+                          días
+                        </label>
+                      )}
+                    </div>
+                    <textarea className="input rec__mensaje" rows={2} maxLength={1000} value={mensajeOtra} disabled={!puede}
+                      onChange={(e) => setMensajeOtra(e.target.value)} aria-label="Mensaje de los siguientes" style={{ marginTop: 10 }} />
+                    <div className="rec__chips">
+                      <span className="rec__prefijo">Agregar:</span>
+                      {MARCAS_MENSAJE.map((m) => (
+                        <button key={m} type="button" className="fpill" disabled={!puede} onClick={() => ponerMarcaOtra(m)}>
+                          {m === '{nombre}' ? 'su nombre' : m === '{servicio}' ? 'el servicio' : 'tu negocio'}
+                        </button>
+                      ))}
+                      {datos.mensaje_otra_serie && mensajeOtra.trim() !== datos.mensaje_otra_serie && (
+                        <button type="button" className="fpill" disabled={!puede} onClick={() => setMensajeOtra(datos.mensaje_otra_serie!)}>Volver al de serie</button>
+                      )}
+                    </div>
+                    <div className="rec__ejemplo">
+                      <span>El 2.º y los siguientes:</span>
+                      {ejemploOtra}
+                    </div>
+                  </>
+                )}
+                <small className="muted rec__ayuda">
+                  Apenas reserva, no le llega ninguno más. En el CRM, «Omitir» también deja de insistirle por esa visita.
+                </small>
+              </>
+            )}
+
             {canales && (
               <>
-                <p className="rec__titulo"><span className="rec__paso">4</span> ¿Por dónde le llega?</p>
+                <p className="rec__titulo"><span className="rec__paso">{pasoCanales}</span> ¿Por dónde le llega?</p>
                 <div className="opciones opciones--3" role="group" aria-label="Por dónde le llega">
                   {CANALES_RECORDATORIO.map((c, i) => (
                     <button key={c} type="button" className={`opcion ${canales[c] ? 'on' : ''}`} aria-pressed={canales[c]}
@@ -273,7 +369,7 @@ export default function RecordatoriosAjustes({
 
             {modo === 'automatico' && (
               <>
-                <p className="rec__titulo"><span className="rec__paso">{canales ? 5 : 4}</span> {porWhatsapp ? '¿A qué hora y cuántos al día?' : '¿A qué hora?'}</p>
+                <p className="rec__titulo"><span className="rec__paso">{pasoHora}</span> {porWhatsapp ? '¿A qué hora y cuántos al día?' : '¿A qué hora?'}</p>
                 {conHora && (
                   <div className="rec__chips" role="radiogroup" aria-label="Hora del envío">
                     <span className="rec__prefijo">Salen</span>
@@ -381,6 +477,7 @@ export default function RecordatoriosAjustes({
                   lista.map((r) => (
                     <li key={`${r.appointment_id}:${r.catalog_id}`}>
                       <b>{r.nombre || r.telefono}</b> · {r.servicio} · vino {haceCuanto(r.visita)}
+                      {r.intento != null && r.intento > 1 && <> · {ordinal(r.intento)} recordatorio</>}
                       {r.canal !== undefined && <> · {r.canal ? `por ${TEXTO_CANAL[r.canal].corto}` : 'sin canal'}</>}
                     </li>
                   ))

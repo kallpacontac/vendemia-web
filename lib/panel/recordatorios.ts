@@ -8,6 +8,9 @@
  * Canales (datos 0049): a cada cliente le llega por UNO, el primero que tenga de estos y esté
  * prendido: su tarjeta de Fideliza (aviso al celular o Google Wallet), su correo y, al final,
  * WhatsApp. Los dos primeros no cuestan; el tope diario solo cuenta los de WhatsApp.
+ *
+ * Sucesivos (datos 0050): si no reserva, le llega otro cada tantos días, hasta 1, 2, 3 o «hasta
+ * que reserve» (techo de 6). Se corta solo al reservar, o con «Omitir» en el CRM.
  */
 import { supabase } from '@/lib/supabase/client';
 
@@ -25,6 +28,19 @@ export const TEXTO_MODO_RECORDATORIO: Record<ModoRecordatorio, { titulo: string;
 export const DIAS_GENERALES = [30, 45, 60, 90];
 /** Plazos comunes de un servicio. */
 export const DIAS_SERVICIO = [15, 30, 42, 60];
+/** Cuántos en total por visita (datos 0050). 0 = hasta que reserve. */
+export const REPETIR = [1, 2, 3, 0];
+/** Días entre uno y el siguiente. */
+export const CADA_DIAS = [3, 7, 14];
+
+export function textoRepetir(n: number, max = 6): string {
+  if (n === 0) return `Hasta que reserve (máx. ${max})`;
+  return n === 1 ? 'Solo uno' : `Hasta ${n}`;
+}
+
+/** 1 → «1.º», 2 → «2.º». */
+export const ordinal = (n: number) => `${n}.º`;
+
 /** Topes diarios comunes del modo automático. */
 export const TOPES = [20, 30, 50];
 /** Horas comunes del envío automático (datos 0047). «Otra…» deja elegir cualquiera, de 0 a 23. */
@@ -106,6 +122,13 @@ export interface AjustesRecordatorio {
   /** ¿Tiene página de reservas publicada? El aviso y el correo llevan el botón «Reservar». */
   con_reserva?: boolean;
   por_canal_7d?: Partial<Record<CanalRecordatorio, number>>;
+  /** Cuántos en total por visita: 1, 2, 3 o 0 = hasta que reserve. undefined = falta la 0050. */
+  repetir?: number;
+  cada_dias?: number;
+  /** El texto del 2.º en adelante; '' = el de serie. */
+  mensaje_otra?: string;
+  mensaje_otra_serie?: string;
+  max_sin_tope?: number;
 }
 
 export interface PlazoServicio {
@@ -130,6 +153,8 @@ export interface RecordatorioDeHoy {
   texto: string;
   /** Por dónde le llegaría. null = por ninguno de los prendidos; undefined = falta la 0049. */
   canal?: CanalRecordatorio | null;
+  /** 1 = el primero; 2, 3… = sigue sin reservar (datos 0050). */
+  intento?: number;
 }
 
 /** null = falta la SQL 0046 (o no hay acceso). */
@@ -162,6 +187,20 @@ export async function guardarCanalesRecordatorio(companyId: string, c: CanalesRe
     p_tarjeta: c.tarjeta,
     p_correo: c.correo,
     p_whatsapp: c.whatsapp,
+  });
+  if (error) throw new Error(error.message);
+  return data as AjustesRecordatorio;
+}
+
+export async function guardarSucesivosRecordatorio(
+  companyId: string,
+  s: { repetir: number; cada_dias: number; mensaje_otra: string },
+): Promise<AjustesRecordatorio> {
+  const { data, error } = await supabase().rpc('recordatorios_sucesivos_guardar', {
+    p_company: companyId,
+    p_repetir: s.repetir,
+    p_cada_dias: s.cada_dias,
+    p_mensaje: s.mensaje_otra,
   });
   if (error) throw new Error(error.message);
   return data as AjustesRecordatorio;
