@@ -38,6 +38,7 @@ import { useSearchParams } from 'next/navigation';
 import AvisosCelular from '@/components/panel/AvisosCelular';
 import AvisosWhatsapp from '@/components/panel/AvisosWhatsapp';
 import GoogleCalendar from '@/components/panel/GoogleCalendar';
+import CanalesMeta from '@/components/panel/CanalesMeta';
 import RecordatoriosEnAjustes from '@/components/panel/RecordatoriosEnAjustes';
 import OrdenarRegla from '@/components/panel/OrdenarRegla';
 import LectorDePagos from '@/components/panel/LectorDePagos';
@@ -1324,6 +1325,8 @@ function Configuracion() {
 
           {/* Pegado al «WhatsApp de tu asistente»: es el estado de ESE número, no cómo habla el asistente. */}
           <ConexionWhatsApp necesita={necesitaEmparejar(salud)} asistente={form.bot_name || 'Mia'} />
+          {/* La API oficial (coexistencia), Instagram y Messenger: lo conecta el dueño en la ventana de Meta. */}
+          {gestiona && <CanalesMeta />}
             </div>
             {/* No es configuración del negocio sino de ESTE celular, y se guarda sola. */}
             <AvisosCelular />
