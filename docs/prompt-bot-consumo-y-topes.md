@@ -251,11 +251,12 @@ cuando paguen. Hasta entonces, nada de esto corre.
 
 1. **Las 1.000 suman todos los canales.** WhatsApp + Instagram + Messenger cuentan en la misma bolsa
    (cliente × día por canal o por persona: decide al implementar IG/Messenger, pero UNA bolsa).
-2. **«Extensión promocional»: +1.000 por S/ 99 + IGV** (lista S/ 129), en vez de las recargas. Solo
-   el mes en que pasen de 1.000 y **con su aprobación previa**. Se registra con el script de §5:
+2. **«Extensión promocional»: +1.000 por S/ 99 + IGV el primer mes; desde el segundo mes, S/ 129 +
+   IGV** (precio regular; así lo dice el contrato firmado, cláusula Quinta), en vez de las recargas.
+   Solo el mes en que pasen de 1.000 y **con su aprobación previa**. Se registra con el script de §5:
    `npm run recarga -- <company_id> 1000 "extensión BC S/99"`. Añade al script un precio opcional o un
-   paquete `extension_bc` (1.000 a S/99, vence a fin de mes, no a los 90 días). Sin aprobación, no se
-   registra nada.
+   paquete `extension_bc` (1.000 conversaciones, S/99 el primer mes y S/129 después, vence a fin de
+   mes, no a los 90 días). Sin aprobación, no se registra nada.
 3. **A BC no se le habla de «recargas».** Los avisos al dueño de §4, para esta empresa:
    - **80 %:** «Mia ya atendió {n} de sus 1.000 conversaciones de {mes}. Si van a pasar de 1.000,
      podemos activar la extensión de +1.000 este mes. Respóndenos y la coordinamos.»
