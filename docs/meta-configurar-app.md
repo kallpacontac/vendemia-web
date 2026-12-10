@@ -43,8 +43,8 @@ En **Facebook Login for Business › Settings**:
 
 ## 3. Webhooks
 
-URL: `https://<dominio final>/api/meta/webhook`. Tiene que ser el dominio que **no redirige**
-(si `vendemias.com` manda a `www.`, usar el de `www.`): Meta no sigue redirecciones.
+URL: `https://vendemias.com/api/meta/webhook` (sin `www`: el `www` redirige al dominio sin `www`
+y Meta no sigue redirecciones).
 Verify token: el valor de `META_WEBHOOK_VERIFY_TOKEN`.
 
 Suscribir estos campos:
@@ -61,12 +61,21 @@ Pedir acceso avanzado para: `whatsapp_business_management`, `whatsapp_business_m
 `pages_show_list`, `pages_manage_metadata`, `pages_messaging`, `instagram_basic`,
 `instagram_manage_messages`, `business_management`.
 
-Cada permiso pide un **video** corto. Se graba con el panel en producción y un negocio de prueba
-propio:
-1. Configuración › «Conectar WhatsApp» → ventana de Meta → conectado.
-2. Escribir al número → la respuesta sale por la API y aparece en la bandeja.
-3. «Pedir aprobación» de las plantillas y su estado.
-4. «Conectar Instagram y Messenger» → elegir página → mensaje que entra y respuesta.
+Cada permiso pide un **video** corto. Se graba con el panel en producción y un número propio
+conectado (Configuración › WhatsApp oficial). Los dos de WhatsApp, como los pide Meta:
+
+1. **`whatsapp_business_messaging`**: «un mensaje enviándose desde tu app a un número de WhatsApp,
+   con la app enviando y WhatsApp (web o celular) recibiéndolo». En pantalla dividida: el panel a un
+   lado, WhatsApp Web del celular que recibe al otro. Configuración › «Enviar un mensaje de prueba»
+   → número → Enviar → el mensaje aparece en WhatsApp. (Para «Mi texto», escribir antes «hola»
+   desde ese celular al número conectado; si no, usar «hello_world».)
+2. **`whatsapp_business_management`**: «la creación de una plantilla de mensaje». Configuración ›
+   las plantillas en «Sin pedir» → «Pedir aprobación» → pasan a «En revisión». (Al conectar ya no
+   se piden solas, justamente para que se vea este paso.) Opcional: abrir WhatsApp Manager ›
+   Plantillas y mostrar que aparecen ahí.
+
+Los de Instagram y Messenger: «Conectar Instagram y Messenger» → elegir página → un mensaje que
+entra y su respuesta.
 
 Aprobada la revisión: **Access Verification** como Tech Provider (en el panel de la app).
 

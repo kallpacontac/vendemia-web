@@ -136,6 +136,9 @@ export default function CanalesMeta() {
   const [conMessenger, setConMessenger] = useState(true);
   const [conInstagram, setConInstagram] = useState(true);
   const [numeroNuevo, setNumeroNuevo] = useState(false);
+  const [pruebaPara, setPruebaPara] = useState('');
+  const [pruebaTexto, setPruebaTexto] = useState('Hola, este es un mensaje de prueba de Vendemia.');
+  const [pruebaPlantilla, setPruebaPlantilla] = useState(false);
   const sesionWa = useRef<{ event?: string; data?: { waba_id?: string; phone_number_id?: string; current_step?: string; error_message?: string } } | null>(null);
 
   const leer = useCallback(async () => {
@@ -283,6 +286,15 @@ export default function CanalesMeta() {
     void leer();
   }
 
+  async function enviarPrueba() {
+    if (!companyId) return;
+    setOcupado('probar');
+    const r = await llamar<{ ok?: boolean }>('probar', { companyId, para: pruebaPara, texto: pruebaTexto, plantilla: pruebaPlantilla });
+    setOcupado(null);
+    if (!r.ok) return avisar(r.error ?? 'No se pudo enviar.', 'error');
+    avisar('Enviado por la API oficial. Revisa ese WhatsApp.');
+  }
+
   async function desconectar(canal: Canal, etiqueta: string) {
     if (!companyId || !window.confirm(`¿Desconectar ${etiqueta}? Los mensajes nuevos dejarán de entrar a Vendemia.`)) return;
     setOcupado(`fuera-${canal}`);
@@ -357,6 +369,31 @@ export default function CanalesMeta() {
                     <Unplug size={15} /> Desconectar
                   </button>
                 </div>
+                <details style={{ marginTop: 12 }}>
+                  <summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 600 }}>Enviar un mensaje de prueba</summary>
+                  <div style={{ display: 'grid', gap: 8, marginTop: 8, maxWidth: 420 }}>
+                    <label style={{ fontSize: 13 }}>
+                      A este WhatsApp (con código de país)
+                      <input className="input" inputMode="numeric" placeholder="51987654321" value={pruebaPara} onChange={(e) => setPruebaPara(e.target.value)} />
+                    </label>
+                    <label className="check-inline">
+                      <input type="radio" name="prueba-tipo" checked={!pruebaPlantilla} onChange={() => setPruebaPlantilla(false)} />
+                      Mi texto <span className="muted" style={{ fontSize: 12.5 }}>(llega si ese número te escribió en las últimas 24 h)</span>
+                    </label>
+                    <label className="check-inline">
+                      <input type="radio" name="prueba-tipo" checked={pruebaPlantilla} onChange={() => setPruebaPlantilla(true)} />
+                      Saludo de Meta «hello_world» <span className="muted" style={{ fontSize: 12.5 }}>(llega siempre, en inglés)</span>
+                    </label>
+                    {!pruebaPlantilla && (
+                      <textarea className="input" rows={2} maxLength={1000} value={pruebaTexto} onChange={(e) => setPruebaTexto(e.target.value)} />
+                    )}
+                    <div>
+                      <button type="button" className="btn btn-primary btn-sm" disabled={Boolean(ocupado) || pruebaPara.replace(/\D/g, '').length < 8} onClick={() => void enviarPrueba()}>
+                        {ocupado === 'probar' ? 'Enviando…' : 'Enviar'}
+                      </button>
+                    </div>
+                  </div>
+                </details>
               </>
             ) : (
               <>

@@ -9,6 +9,7 @@
  *     paginas      { code }  → { sello, paginas: [{ id, nombre, instagram? }] }
  *     elegir       { sello, pageId, messenger, instagram }
  *     plantillas   { pedir? }  → estado de las plantillas; con pedir, manda a revisión las que falten
+ *     probar       { para, texto }  un WhatsApp de prueba por la API (lo del día a día lo manda el bot)
  *     desconectar  { canal }
  *
  * Quién puede: lo decide Postgres (meta_panel → tu_pagina_autorizar) con la
@@ -116,6 +117,7 @@ export async function accion(req: Request, nombre: string) {
       case 'paginas': return await listarPaginas(a.b);
       case 'elegir': return await elegirPagina(a.jwt, a.companyId, a.b);
       case 'plantillas': return await plantillas(a.companyId, Boolean(a.b.pedir));
+      case 'probar': return await mensajePrueba(a.companyId, a.b);
       case 'desconectar': return await desconectar(a.companyId, String(a.b.canal ?? ''));
       default: return json({ error: 'No existe.' }, 404);
     }
@@ -198,8 +200,10 @@ async function conectarWhatsapp(jwt: string, companyId: string, b: Record<string
   if (r.status === 'de_otro') return json({ error: 'Ese número ya está conectado a otro negocio en Vendemia.' }, 409);
   if (r.status !== 'ok') return json({ error: 'No se pudo guardar la conexión.' }, 503);
 
-  // 5. Las plantillas, a revisión de una vez (si falla, se reintenta desde el panel).
-  const pl = await plantillas(companyId, true).then((x) => x.json()).catch(() => null);
+  // 5. Las plantillas NO se piden solas: el dueño pulsa «Pedir aprobación» y ve
+  //    cómo pasan a «En revisión» (es además lo que Meta quiere ver en el video
+  //    de whatsapp_business_management).
+  const pl = await plantillas(companyId, false).then((x) => x.json()).catch(() => null);
   return json({ ok: true, numero: numero.display_phone_number ?? null, plantillas: pl?.plantillas ?? null });
 }
 
@@ -322,6 +326,29 @@ async function plantillas(companyId: string, pedir: boolean) {
     p_error: null,
   }).catch(() => undefined);
   return json({ ok: true, plantillas: estado });
+}
+
+// ── Mensaje de prueba ───────────────────────────────────────────────────────
+// Para comprobar la conexión (y para el video de la revisión de Meta): el dueño
+// manda un WhatsApp a su propio celular desde el panel. El texto libre solo llega
+// si ese número escribió en las últimas 24 h, y si no, Meta lo acepta igual y
+// avisa del fallo después por el webhook (131047): por eso lo elige el dueño. La
+// plantilla «hello_world» la crea Meta en toda cuenta nueva y llega siempre.
+
+async function mensajePrueba(companyId: string, b: Record<string, unknown>) {
+  const para = String(b.para ?? '').replace(/\D/g, '');
+  const texto = String(b.texto ?? '').trim().slice(0, 1000) || 'Hola, este es un mensaje de prueba de Vendemia.';
+  if (!/^\d{8,15}$/.test(para)) return json({ error: 'Escribe el número con código de país, por ejemplo 51987654321.' }, 400);
+  const c = await rpc<{ status: string; cuenta_id?: string; token?: string }>(servidor(), 'meta_srv_canal', { p_company: companyId, p_canal: 'whatsapp' });
+  if (c.status !== 'ok' || !c.cuenta_id || !c.token) return json({ error: 'Primero conecta el WhatsApp.' }, 409);
+  const cuerpo = b.plantilla
+    ? { type: 'template', template: { name: 'hello_world', language: { code: 'en_US' } } }
+    : { type: 'text', text: { body: texto } };
+  const r = await graph<{ messages?: Array<{ id: string }> }>(`${c.cuenta_id}/messages`, {
+    token: descifrar(c.token), metodo: 'POST',
+    cuerpo: { messaging_product: 'whatsapp', recipient_type: 'individual', to: para, ...cuerpo },
+  });
+  return json({ ok: true, id: r.messages?.[0]?.id ?? null });
 }
 
 // ── Desconectar ─────────────────────────────────────────────────────────────
