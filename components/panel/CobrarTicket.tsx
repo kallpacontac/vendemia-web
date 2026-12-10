@@ -141,7 +141,7 @@ export default function CobrarTicket({
     setNombre(l.name ?? '');
     setModoCliente('elegido');
     setBusca('');
-    irA(pasoQueFalta(barbero, items.length, sede));
+    irA(pasoQueFalta(barbero, items, sede));
   };
   /** Las tarjetas que coinciden. Sin Fideliza, sin permiso o sin red: ninguna, y se sigue igual. */
   async function buscarTarjetas(t: string): Promise<{ id: string; alias: string | null; phone?: string | null }[]> {
@@ -192,8 +192,9 @@ export default function CobrarTicket({
    * con − y + en la línea del ticket, abajo.
    */
   const alternar = (id: string) => {
-    if (items.length === 0) irA(pasoQueFalta(barbero, 1, sede));
-    setItems((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id]));
+    const nueva = items.includes(id) ? items.filter((x) => x !== id) : [...items, id];
+    if (items.length === 0) irA(pasoQueFalta(barbero, nueva, sede));
+    setItems(nueva);
   };
   const stockDe = (id: string) => porId.get(id)?.stock ?? null;
   const quitarCliente = () => {
@@ -238,9 +239,15 @@ export default function CobrarTicket({
   const refItems = useRef<HTMLDivElement>(null);
   const refSede = useRef<HTMLDivElement>(null);
   const refPie = useRef<HTMLDivElement>(null);
-  const pasoQueFalta = (b: string, n: number, sd: string) =>
-    activos.length > 0 && !b ? 'barbero' : n === 0 ? 'items' : pideSede && !sd ? 'sede' : 'cobrar';
-  const ahora = pasoQueFalta(barbero, items.length, sede);
+  /**
+   * Una venta de mostrador (10-dic-2026: «no deja cobrar un producto solo sin colocar un barbero»):
+   * si el ticket es solo de productos, nadie tiene que haberlo atendido. Se puede elegir igual.
+   */
+  const soloProductos = (lista: string[]) => lista.length > 0 && lista.every((i) => porId.get(i)?.tipo === 'producto');
+  const pideBarbero = (b: string, lista: string[]) => activos.length > 0 && !b && !soloProductos(lista);
+  const pasoQueFalta = (b: string, lista: string[], sd: string) =>
+    pideBarbero(b, lista) ? 'barbero' : lista.length === 0 ? 'items' : pideSede && !sd ? 'sede' : 'cobrar';
+  const ahora = pasoQueFalta(barbero, items, sede);
   const irA = (paso: ReturnType<typeof pasoQueFalta>) =>
     paso === 'barbero' ? guiarA(refBarbero.current)
       : paso === 'items' ? guiarA(refItems.current)
@@ -250,18 +257,20 @@ export default function CobrarTicket({
   useEffect(() => {
     guiarA(raiz.current);
   }, []);
+  // Tocar al que ya está elegido lo quita (una venta de solo productos puede ir sin nadie).
   const elegirBarbero = (id: string) => {
-    setBarbero(id);
-    irA(pasoQueFalta(id, items.length, sede));
+    const nuevo = barbero === id ? '' : id;
+    setBarbero(nuevo);
+    if (nuevo) irA(pasoQueFalta(nuevo, items, sede));
   };
   const elegirSede = (nombre: string) => {
     setSede(nombre);
-    irA(pasoQueFalta(barbero, items.length, nombre));
+    irA(pasoQueFalta(barbero, items, nombre));
   };
 
   /** Lo que falta, dicho en una línea encima del botón. */
   const falta =
-    activos.length > 0 && !barbero ? '¿Quién lo atendió?'
+    pideBarbero(barbero, items) ? '¿Quién lo atendió?'
       : items.length === 0 ? '¿Qué se hizo?'
         : pideSede && !sede ? '¿En qué sede?'
           : telLimpio && telLimpio.length < 9 ? 'El celular está incompleto'
@@ -426,7 +435,7 @@ export default function CobrarTicket({
       <div className="ticket-cuerpo">
         {activos.length > 0 ? (
           <div ref={refBarbero} className={`ticket-paso${ahora === 'barbero' ? ' ticket-paso--ahora' : ''}`}>
-            <span className="ticket-rotulo">1 · ¿Quién lo atendió?</span>
+            <span className="ticket-rotulo">1 · ¿Quién lo atendió? <small>si solo se lleva productos, no hace falta</small></span>
             <div className="ticket-chips" role="radiogroup" aria-label="Barbero">
               {activos.map((t) => (
                 <button key={t.id} type="button" role="radio" aria-checked={barbero === t.id}
