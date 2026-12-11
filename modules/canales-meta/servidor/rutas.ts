@@ -169,8 +169,9 @@ async function conectarWhatsapp(jwt: string, companyId: string, b: Record<string
   };
 
   // 4a. Número nuevo (sin la app): se registra en la Cloud API con un PIN de dos pasos.
+  //     Si ya está en la Cloud API (p. ej. el número de prueba de Meta), no se toca.
   let pin: string | null = null;
-  if (!coexistencia) {
+  if (!coexistencia && numero.platform_type !== 'CLOUD_API') {
     const p = String(randomInt(0, 1_000_000)).padStart(6, '0');
     await graph(`${numero.id}/register`, { token, metodo: 'POST', cuerpo: { messaging_product: 'whatsapp', pin: p } });
     pin = cifrar(p);
