@@ -161,6 +161,7 @@ export default function VistaTarjeta({ d, foco }: { d: DatosVista; foco: string 
   // Lo que no sale en la tarjeta, o está apagado: se dice debajo, resaltado.
   const tipo = d.tipo ?? 'stamps';
   const fuera: Record<string, string | null> = {
+    frase: d.frase ? `Sale en la página para sacar la tarjeta: «${d.frase}»` : 'Sale en la página para sacar la tarjeta.',
     descripcion: d.descripcion ? `Sale en la página para sacar la tarjeta: «${d.descripcion}»` : 'Sale en la página para sacar la tarjeta.',
     regla: d.premio && d.umbral
       ? fraseRegla({ rule_type: tipo, threshold: d.umbral, reward: d.premio, stamps_per_purchase: d.sellosPorCompra, points_per_unit: d.puntosPorUnidad, unit_cents: d.unidadCentimos, min_purchase_cents: d.minimoCentimos })

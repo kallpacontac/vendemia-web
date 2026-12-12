@@ -23,15 +23,22 @@
  *
  * El texto engancha con SU premio (`gancho`): cuánto le falta o que ya tiene uno.
  *
+ * 12-dic-2026 (Alvaro: «nunca me apareció… el link lo van a perder»):
+ *   · Recién creada (`ahora`, ?nueva=1) sale SIEMPRE, sin mirar descansos ni lo recordado: es el
+ *     momento en que más importa y otra tarjeta instalada antes no es esta.
+ *   · En Android fuera de Chrome (`sinApp`: Mi Browser, el de Facebook…) no se puede instalar:
+ *     la variante 'chrome' tiene un botón que abre esta misma página en Chrome.
+ *
  * Para probarlo (scripts/fideliza-aviso-instalar.mjs):
  *   · `?app=1`                      → olvida lo recordado y lo evalúa ya.
  *   · `?app=ios|android|instalar`   → enseña esa variante en cualquier equipo.
  *   · consola: dispatchEvent(new CustomEvent('fz:aviso-instalar', { detail: 'ios' }))
  */
 import { useEffect, useState } from 'react';
-import { Download, EllipsisVertical, Gift, Share, X } from 'lucide-react';
+import { Download, EllipsisVertical, ExternalLink, Gift, Share, X } from 'lucide-react';
+import { enlaceChrome } from './navegador';
 
-export type Variante = 'instalar' | 'ios' | 'android-manual';
+export type Variante = 'instalar' | 'ios' | 'android-manual' | 'chrome';
 export interface EventoInstalar {
   prompt: () => Promise<void>;
   userChoice?: Promise<{ outcome: 'accepted' | 'dismissed' }>;
@@ -100,13 +107,17 @@ export default function AvisoInstalar(props: {
   plataforma: 'ios' | 'android' | 'otra';
   enApp: boolean;
   instalar: EventoInstalar | null;
+  /** Android fuera de Chrome: el nombre del navegador (navegador.ts). */
+  sinApp?: string | null;
+  /** Recién creada: sale siempre. */
+  ahora?: boolean;
   conAvisos: boolean;
   gancho: Gancho;
   alCambiar: (visible: boolean) => void;
   /** El evento de Chrome sirve una sola vez: tras usarlo se suelta. */
   alUsarInstalar: () => void;
 }) {
-  const { slug, plataforma, enApp, instalar, alCambiar } = props;
+  const { slug, plataforma, enApp, instalar, alCambiar, sinApp = null, ahora = false } = props;
   const forzado = FORZADO;
   const [variante, setVariante] = useState<Variante | null>(null);
   /** Sin el «Instalar» de un toque (iPhone, o Chrome que no lo ofreció): tras tocar Instalar, los pasos. */
@@ -128,6 +139,7 @@ export default function AvisoInstalar(props: {
   function elegir(): Variante | null {
     if (enApp) return null;
     if (plataforma === 'ios') return 'ios';
+    if (sinApp) return 'chrome';
     if (instalar) return 'instalar';
     if (plataforma === 'android') return 'android-manual';
     return null;
@@ -139,11 +151,11 @@ export default function AvisoInstalar(props: {
       return () => clearTimeout(reloj);
     }
     if (forzado === 'evaluar') escribir(slug, { veces: 0, hasta: 0 });
-    if (!permitido(leer(slug), instalar !== null)) return;
+    if (!ahora && !permitido(leer(slug), instalar !== null)) return;
     let vivo = true;
     const reloj = setTimeout(async () => {
       // Si Chrome la ofrece, no está instalada; si no, se le pregunta antes de pedirla otra vez.
-      if (!instalar && (await yaInstalada())) {
+      if (!ahora && !instalar && !sinApp && (await yaInstalada())) {
         escribir(slug, { ...leer(slug), hecho: true });
         return;
       }
@@ -155,7 +167,7 @@ export default function AvisoInstalar(props: {
     };
     // `instalar` llega tarde (el evento de Chrome): se vuelve a evaluar entonces.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slug, plataforma, enApp, instalar]);
+  }, [slug, plataforma, enApp, instalar, sinApp, ahora]);
 
   // Instalada desde el menú del navegador (o desde aquí): no se vuelve a pedir.
   useEffect(() => {
@@ -213,6 +225,24 @@ export default function AvisoInstalar(props: {
     : g.faltan
       ? `Instala tu tarjeta y ábrela con un toque, sin buscar el enlace.${conAvisos}`
       : `Tenla en tu pantalla de inicio, como una app.${conAvisos}`;
+
+  if (variante === 'chrome') {
+    return (
+      <div className="fz-aviso-app fz-aviso-app--llama" role="dialog" aria-live="polite" aria-label="Abrir tu tarjeta en Chrome">
+        <span className="fz-aviso-app__ico" aria-hidden="true"><Download size={22} /></span>
+        <div className="fz-aviso-app__tx">
+          <b>Ábrela en Chrome y tenla a un toque</b>
+          <small>{sinApp ?? 'Este navegador'} no deja instalarla{props.conAvisos ? ' ni recibir avisos de tus premios' : ''}. En Chrome, sí.</small>
+        </div>
+        <a className="fz-aviso-app__ir" href={enlaceChrome(location.href)}>
+          <ExternalLink size={16} aria-hidden="true" /> Abrir en Chrome
+        </a>
+        <button type="button" className="fz-aviso-app__x" onClick={ahoraNo} aria-label="Ahora no">
+          <X size={16} />
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="fz-aviso-app fz-aviso-app--llama" role="dialog" aria-live="polite" aria-label="Instalar tu tarjeta">

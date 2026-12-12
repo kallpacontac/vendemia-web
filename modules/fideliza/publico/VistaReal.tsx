@@ -20,9 +20,8 @@ export interface MensajeVista {
 /** Dónde cae cada zona del editor (ui/VistaTarjeta) en la tarjeta de verdad. */
 const ZONAS: Record<string, string> = {
   color: '.fz-carnet',
-  logo: '.fz-cab .fz-logo',
-  negocio: '.fz-cab h1',
-  frase: '.fz-cab p',
+  logo: '.fz-carnet__marca',
+  negocio: '.fz-carnet__marca',
   programa: '.fz-carnet__programa',
   umbral: '.fz-sellos, .fz-carnet .fz-barra',
   premio: '.fz-meta-premio',

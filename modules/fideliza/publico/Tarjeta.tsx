@@ -12,7 +12,8 @@ import { conAvisosEnTarjeta, conWalletEnTarjeta, nombreVisita } from '@/modules/
 import { celularRegistroValido, type PerfilRegistro } from '@/modules/fideliza/dominio/registro';
 import AvisoActivar from './AvisoActivar';
 import ExtrasTarjeta from './ExtrasTarjeta';
-import AvisoInstalar, { type EventoInstalar } from './AvisoInstalar';
+import AvisoInstalar, { EVENTO as PEDIR_INSTALAR, type EventoInstalar } from './AvisoInstalar';
+import { enlaceChrome, errorDeAvisos, navegadorSinApp } from './navegador';
 import type { Extras } from './ExtrasTarjeta';
 import { instalarGuardado, soltarInstalarGuardado } from '@/components/panel/Instalable';
 
@@ -186,6 +187,8 @@ export default function Tarjeta(props: {
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [plataforma, setPlataforma] = useState<'ios' | 'android' | 'otra'>('otra');
   const [pushPosible, setPushPosible] = useState(false);
+  /** Android fuera de Chrome (Mi Browser, el de Facebook…): ni instala ni recibe avisos. */
+  const [sinApp, setSinApp] = useState<string | null>(null);
   const [quiereAvisos, setQuiereAvisos] = useState(false);
   const [permisoAvisos, setPermisoAvisos] = useState<NotificationPermission>('default');
   // Los avisos son por teléfono: que la base cuente un equipo (quizá otro celular) no dice que
@@ -308,7 +311,10 @@ export default function Tarjeta(props: {
     }
     const ua = navigator.userAgent;
     setPlataforma(/iPhone|iPad|iPod/i.test(ua) ? 'ios' : /Android/i.test(ua) ? 'android' : 'otra');
-    setPushPosible(Boolean(props.vapid) && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window);
+    const raro = navegadorSinApp(ua);
+    setSinApp(raro);
+    // En esos navegadores el permiso se da pero la suscripción falla: no se ofrece. Se ofrece Chrome.
+    setPushPosible(!raro && Boolean(props.vapid) && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window);
     if ('Notification' in window) setPermisoAvisos(Notification.permission);
     try {
       localStorage.setItem(`fz:card:${props.inicial.brand.slug}`, token);
@@ -409,12 +415,19 @@ export default function Tarjeta(props: {
       const permiso = await Notification.requestPermission();
       setPermisoAvisos(permiso);
       if (permiso !== 'granted') {
-        setAviso('No diste permiso de notificaciones. Tu tarjeta funciona igual.');
+        // Bloqueado: el aviso de abajo ya dice dónde permitirlo; aquí no se repite.
+        if (permiso === 'default') setAviso('No diste permiso de notificaciones. Tu tarjeta funciona igual.');
         return;
       }
       await pedir({ accion: 'consentimiento', token, granted: true, textVersion });
       const reg = await navigator.serviceWorker.ready;
-      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(props.vapid) });
+      const opciones = { userVisibleOnly: true, applicationServerKey: b64(props.vapid) };
+      // «push service error» a veces es una suscripción vieja atascada: se suelta y se prueba otra vez.
+      const sub = await reg.pushManager.subscribe(opciones).catch(async (e) => {
+        if (!(e instanceof DOMException) || e.name !== 'AbortError') throw e;
+        await (await reg.pushManager.getSubscription())?.unsubscribe().catch(() => false);
+        return reg.pushManager.subscribe(opciones);
+      });
       const j = sub.toJSON() as { endpoint: string; keys: { p256dh: string; auth: string } };
       await pedir({ accion: 'push', token, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth });
       await actualizar();
@@ -426,7 +439,7 @@ export default function Tarjeta(props: {
         })
         .catch(() => {});
     } catch (e) {
-      setAviso(e instanceof Error ? e.message : 'No se pudieron activar los avisos.');
+      setAviso(errorDeAvisos(e, sinApp));
     } finally {
       setOcupado(null);
     }
@@ -454,7 +467,8 @@ export default function Tarjeta(props: {
   // Sin el permiso del teléfono no llega nada, aunque la base diga que sí los quiere.
   const avisosActivos = d.push.consent && d.push.devices > 0 && permisoAvisos === 'granted' && suscritoAqui !== false;
   const respaldoIos = plataforma === 'ios' && !enApp && !avisoVisible;
-  const respaldoInstalar = plataforma !== 'ios' && !enApp && instalar !== null && !avisoVisible;
+  // Android: siempre hay un botón para instalar en la tarjeta (el aviso de abajo puede estar descansando).
+  const respaldoInstalar = plataforma !== 'ios' && !enApp && !avisoVisible && (instalar !== null || plataforma === 'android');
   const notaFavoritos = plataforma === 'otra' && !walletOn && !enApp;
   // «Tus últimos cortes / cafés / visitas»: lo elige el dueño en Mi club o se sugiere por el rubro.
   const visitaDe = nombreVisita(d.brand.style?.visitas, d.brand.display_name, SELLOS.find((x) => x.id === d.brand.style?.sello)?.rubro, d.brand.style);
@@ -476,16 +490,9 @@ export default function Tarjeta(props: {
 
   return (
     <main className="fz" style={estilo} data-plantilla={plantilla.plantilla} data-tarjeta={plantilla.tarjeta}>
-      <header className="fz-cab">
-        <div className="fz-cab__marca">
-          {d.brand.logo_url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img className="fz-logo" src={fotoEnCirculo(d.brand.logo_url)} alt="" width={48} height={48} />
-          ) : <span className="fz-logo fz-logo--letra" aria-hidden="true">{d.brand.display_name.slice(0, 1).toUpperCase()}</span>}
-          <div><h1>{d.brand.display_name}</h1><p>{d.brand.tagline || 'Tu programa de fidelidad'}</p></div>
-        </div>
-        <span className="fz-cab__etiqueta">Mi tarjeta</span>
-      </header>
+      {/* 12-dic-2026 (Alvaro): sin cabecera. El nombre y el logo ya van en la tarjeta (.fz-carnet__marca);
+          la frase del negocio sale en la página para unirse. El título queda para lectores de pantalla. */}
+      <h1 className="fz-oculto">{d.brand.display_name} · Mi tarjeta</h1>
 
       {nueva && (
         <div className="fz-caja fz-ok" role="status">
@@ -510,6 +517,7 @@ export default function Tarjeta(props: {
       {aviso && (
         <div className="fz-caja fz-alerta" role="alert">
           {aviso}
+          {sinApp && <a className="fz-btn" style={{ marginTop: 10 }} href={enlaceChrome(location.href)}>Abrir en Chrome</a>}
         </div>
       )}
 
@@ -545,15 +553,17 @@ export default function Tarjeta(props: {
               {props.vapid ? ' y, desde ahí, podrás recibir avisos de tus premios' : ''}.
             </p>
           )}
-          {respaldoInstalar && instalar && (
+          {respaldoInstalar && (sinApp ? (
+            <a className="fz-btn" href={enlaceChrome(location.href)}>Abrir en Chrome para instalarla</a>
+          ) : (
             <button
               type="button"
               className="fz-btn"
-              onClick={() => void instalar.prompt().finally(soltarInstalar)}
+              onClick={() => (instalar ? void instalar.prompt().finally(soltarInstalar) : window.dispatchEvent(new CustomEvent(PEDIR_INSTALAR, { detail: 'android' })))}
             >
               Instalar mi tarjeta como app
             </button>
-          )}
+          ))}
           {notaFavoritos && (
             <p className="fz-nota">Guarda esta página en tus favoritos o en la pantalla de inicio.</p>
           )}
@@ -816,6 +826,8 @@ export default function Tarjeta(props: {
           plataforma={plataforma}
           enApp={enApp}
           instalar={instalar}
+          sinApp={sinApp}
+          ahora={nueva}
           conAvisos={Boolean(props.vapid)}
           gancho={gancho}
           alCambiar={setAvisoVisible}

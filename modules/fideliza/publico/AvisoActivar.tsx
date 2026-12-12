@@ -16,8 +16,10 @@
  *     este no sale en esa visita.
  *   · Sale justo después de instalar y la primera vez que se abre desde el icono.
  *   · «Ahora no» descansa 1, 3 y 7 días, y desde ahí 14. No deja de volver.
- *   · Siempre ofrece «Activar». Si está bloqueado, el navegador no vuelve a preguntar:
- *     al tocar se explica dónde quitar el bloqueo (una página no puede quitarlo).
+ *   · Siempre ofrece «Activar». Si está bloqueado, el navegador no vuelve a preguntar
+ *     (ninguna página puede quitar el bloqueo ni abrir los ajustes). 12-dic-2026 (Alvaro: «nada de
+ *     indicarle qué presionar y entendido, directo un botón»): el botón sigue ahí y vuelve a
+ *     intentarlo; debajo, UNA línea con dónde está el permiso. Sin «Entendido».
  *   · Mientras está este aviso no sale el de instalar: uno a la vez. En iPhone no
  *     hay conflicto, sin instalar no llega a montarse.
  *
@@ -151,20 +153,18 @@ export default function AvisoActivar(props: {
   const texto = g.faltan && !g.tienePremio ? `Te ${g.unoSolo ? 'falta' : 'faltan'} ${g.faltan}. ${promos}` : `Te avisamos de tus premios. ${promos}`;
 
   return (
-    <div className={`fz-aviso-app${bloqueado ? '' : ' fz-aviso-app--llama'}`} role="dialog" aria-live="polite" aria-label="Activar avisos">
-      {!bloqueado && (
-        <span className="fz-aviso-app__ico fz-aviso-app__ico--campana" aria-hidden="true">
-          <Bell size={22} />
-        </span>
-      )}
+    <div className="fz-aviso-app fz-aviso-app--llama" role="dialog" aria-live="polite" aria-label="Activar avisos">
+      <span className="fz-aviso-app__ico fz-aviso-app__ico--campana" aria-hidden="true">
+        <Bell size={22} />
+      </span>
       <div className="fz-aviso-app__tx">
         {bloqueado ? (
           <>
-            <b>Tus avisos están bloqueados</b>
+            <b>Tu teléfono bloqueó los avisos</b>
             <small>
               {enApp
-                ? 'En los ajustes del teléfono, busca esta app, permite sus notificaciones y vuelve aquí.'
-                : 'Toca el icono junto a la dirección › Permisos › Notificaciones › Permitir, y vuelve a tocar Activar.'}
+                ? 'Mantén presionado el icono de la app › Información › Notificaciones › Permitir.'
+                : 'Toca el candado junto a la dirección › Notificaciones › Permitir.'}
             </small>
           </>
         ) : (
@@ -175,15 +175,9 @@ export default function AvisoActivar(props: {
           </>
         )}
       </div>
-      {bloqueado ? (
-        <button type="button" className="fz-aviso-app__ir" onClick={ahoraNo}>
-          Entendido
-        </button>
-      ) : (
-        <button type="button" className="fz-aviso-app__ir" disabled={props.ocupado} onClick={() => void activar()}>
-          <Bell size={16} aria-hidden="true" /> Activar mis avisos
-        </button>
-      )}
+      <button type="button" className="fz-aviso-app__ir" disabled={props.ocupado} onClick={() => void activar()}>
+        <Bell size={16} aria-hidden="true" /> {bloqueado ? 'Ya lo permití: activar' : 'Activar mis avisos'}
+      </button>
       <button type="button" className="fz-aviso-app__x" onClick={ahoraNo} aria-label="Ahora no">
         <X size={16} />
       </button>
