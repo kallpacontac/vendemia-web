@@ -47,8 +47,9 @@ export const totalDe = (lineas: LineaDeTicket[]) => redondear(lineas.reduce((t, 
 /**
  * Cuánto baja el ticket. `null` = hay que preguntar qué le sale gratis.
  * `falta` = lo que queda por pagar (con una seña, menos que el total): nunca se descuenta más.
+ * `desde` = un descuento en soles que hoy no se puede usar: la cuenta no llega a lo que vale (sin saldo).
  */
-export function descuentoDe(e: PremioElegido, lineas: LineaDeTicket[], falta = totalDe(lineas)): { monto: number; linea?: string } | null {
+export function descuentoDe(e: PremioElegido, lineas: LineaDeTicket[], falta = totalDe(lineas)): { monto: number; linea?: string; desde?: number } | null {
   const tope = (n: number) => redondear(Math.max(0, Math.min(n, falta)));
   if (e.aparte) return { monto: 0 };
   const { que } = partesDelPremio(e.premio.descripcion);
@@ -56,7 +57,12 @@ export function descuentoDe(e: PremioElegido, lineas: LineaDeTicket[], falta = t
   const base = totalDe(servicios) || totalDe(lineas);
 
   const monto = /S\/\.?\s*(\d{1,5}(?:[.,]\d{1,2})?)\s*(?:de\s+)?(?:descuento|dscto|dcto|menos)/i.exec(que);
-  if (monto) return { monto: tope(Math.min(Number(monto[1].replace(',', '.')), totalDe(lineas))) };
+  if (monto) {
+    // «S/ 10 de descuento» en un agua de S/ 3 no se ofrece (14-dic-2026, Alvaro: «solo se aplica con un
+    // monto mínimo… no guardemos saldo»): se usa cuando lo que falta pagar llega a lo que vale.
+    const vale = Number(monto[1].replace(',', '.'));
+    return redondear(Math.min(falta, totalDe(lineas))) >= vale ? { monto: tope(vale) } : { monto: 0, desde: vale };
+  }
   const pct = /(\d{1,3})\s*%/.exec(que);
   if (pct) return { monto: tope((base * Math.min(Number(pct[1]), 100)) / 100) };
 

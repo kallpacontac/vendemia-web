@@ -560,7 +560,7 @@ function FilaCita({
   /** Usar o quitar el premio. Solo quien cobra (falta > 0 o ya usado con saldo); la base lo vuelve a mirar. */
   async function usarPremio(e: PremioElegido | null) {
     const d = e ? descuentoDe(e, premio?.lineas ?? [], falta) : null;
-    if (e && !d) return;
+    if (e && (!d || d.desde)) return;
     setConPremio(true);
     const { error } = e
       ? await supabase().rpc('caja_premio_usar', { p_company: companyId, p_cita: c.id, p_premio: paraLaBase(e, d!) })

@@ -51,7 +51,8 @@ export default function PremioAlCobrar({ premios, lineas, falta, usado, ocupado,
           <div key={p.id} className="premio-cobro__fila">
             <Gift size={19} aria-hidden="true" />
             <span>{p.quien} tiene: <b>{que}</b>{de && <small>Regalo de {de}</small>}</span>
-            {alUsar && lineas.length > 0 && pregunta !== p.id && (
+            {d?.desde && <small className="premio-cobro__desde">Se usa en una cuenta desde {monto(d.desde)}</small>}
+            {alUsar && lineas.length > 0 && pregunta !== p.id && !d?.desde && (
               <button type="button" className="btn btn-sm premio-cobro__usar" disabled={ocupado || (d !== null && d.monto <= 0)}
                 onClick={() => (d ? alUsar({ premio: p, linea: d.linea }) : setPregunta(p.id))}>
                 {d ? `Usar · −${monto(d.monto)}` : 'Usar'}

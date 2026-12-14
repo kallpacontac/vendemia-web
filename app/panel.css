@@ -2897,6 +2897,7 @@ button.fpill{font-family:inherit;min-height:36px}
 .premio-cobro__pregunta{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .premio-cobro__pregunta>span{flex-basis:100%;font-weight:700}
 .premio-cobro__nota{font-size:12.5px;opacity:.85}
+.premio-cobro__desde{font-size:12.5px;opacity:.8;text-align:right;max-width:150px;line-height:1.3}
 .premio-cobro--usado{grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;background:#E8FBF2;color:#0B5F3B}
 .listo>.premio-cobro{margin:0 0 12px}
 .mia-premio{grid-column:1/-1;display:grid;gap:4px}

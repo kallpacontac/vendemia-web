@@ -97,7 +97,7 @@ export default function ListosParaCobrar({
   async function premio(f: FilaListo, e: PremioElegido | null) {
     const id = f.cita.id;
     const d = e ? descuentoDe(e, premios?.[id]?.lineas ?? [], f.pagos ? f.pagos.saldo : undefined) : null;
-    if (e && !d) return;
+    if (e && (!d || d.desde)) return;
     setCambiando((c) => ({ ...c, [id]: f.importe }));
     const soltar = () => setCambiando(({ [id]: _, ...resto }) => resto);
     const { data, error } = e
