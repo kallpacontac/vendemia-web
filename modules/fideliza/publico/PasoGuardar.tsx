@@ -10,10 +10,11 @@
  * abajo (AvisoInstalar) se cerraba con la X sin leerlo. Ahora, recién creada (?nueva=1), la
  * tarjeta abre ESTA pantalla encima, con un solo botón grande:
  *
- *   1 · Guardar   · Android: «Agregar a Google Wallet» (si el negocio lo tiene) y, debajo,
- *                   «Instalar como app». Sin Wallet, «Instalar» es el botón grande.
- *                 · Android fuera de Chrome (Mi Browser, Facebook…): Wallet sí funciona;
- *                   instalar, solo en Chrome → «Abrir en Chrome».
+ *   1 · Guardar   · Android: «Instalar mi tarjeta» es el botón grande (16-dic-2026, Alvaro: los
+ *                   avisos de la app los maneja el negocio; los de Wallet, Google). Debajo, más
+ *                   chico, «¿Prefieres Google Wallet?» si el negocio lo tiene.
+ *                 · Android fuera de Chrome (Mi Browser, Facebook…): instalar solo en Chrome →
+ *                   «Abrir en Chrome para instalarla»; Wallet sí funciona ahí.
  *                 · iPhone: los dos toques (Compartir › Añadir a pantalla de inicio), grandes.
  *                   Dentro de Instagram o Facebook no se puede: se pide abrirla en Safari.
  *   2 · Avisos    · Solo si no quedaron activos solos (el permiso se pide en «Crear mi tarjeta»
@@ -223,7 +224,7 @@ export default function PasoGuardar(props: {
         {regalo ? <span className="fz-paso__icono fz-paso__icono--regalo" aria-hidden="true"><Gift /></span> : marca}
         <h2 id="fz-paso-t">{regalo ? `Guárdala y llévate ${regalo} de regalo` : 'Guarda tu tarjeta en tu teléfono'}</h2>
         <p>
-          {plataforma === 'ios' ? 'Queda como una app: la abres con un toque al llegar a ' : 'La abres con un toque al llegar a '}
+          {plataforma === 'otra' ? 'La abres con un toque al llegar a ' : 'Queda como una app: la abres con un toque al llegar a '}
           {props.negocio}
           {props.premio ? ` y te avisamos cuando ganes ${props.premio}.` : ' y te avisamos de tus premios.'}
           {' '}Si cierras esta página sin guardarla, es fácil perderla.
@@ -248,30 +249,35 @@ export default function PasoGuardar(props: {
           )
         ) : (
           <>
-            {conWallet && (
-              <button type="button" className="fz-paso__wallet" onClick={irAWallet} disabled={wallet.ocupado} aria-label="Agregar a Google Wallet">
-                {wallet.ocupado ? 'Preparando…' : (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src="/wallet/es419_add_to_google_wallet_wallet-button.svg" alt="" width={378} height={50} />
-                )}
-              </button>
-            )}
-            {plataforma === 'android' && (pasosManual && !instalar ? (
-              <ol className="fz-paso__pasos">
-                <li><span>1</span> Toca <EllipsisVertical size={17} aria-label="menú" /> arriba a la derecha</li>
-                <li><span>2</span> Elige <b>«Instalar app»</b> o <b>«Agregar a pantalla principal»</b></li>
-              </ol>
+            {/* 16-dic-2026 (Alvaro: «tengo más control con que instalen la app»): en Android lo grande
+                es instalarla; Google Wallet queda debajo, para quien no puede instalar. */}
+            {plataforma === 'android' && (pasosManual && !instalar && !sinApp ? (
+              <>
+                <ol className="fz-paso__pasos">
+                  <li><span>1</span> Toca <EllipsisVertical size={17} aria-label="menú" /> arriba a la derecha</li>
+                  <li><span>2</span> Elige <b>«Instalar app»</b> o <b>«Agregar a pantalla principal»</b></li>
+                </ol>
+                {/* Sin señal del navegador: no se anota ni se regala aquí; eso pasa al abrirla desde el icono. */}
+                <button type="button" className="fz-paso__ir" onClick={despues}>
+                  <Check size={18} aria-hidden="true" /> Ya la instalé
+                </button>
+              </>
             ) : (
-              <button type="button" className={conWallet ? 'fz-paso__otra' : 'fz-paso__ir'} onClick={() => void instalarApp()}>
-                {sinApp ? <><ExternalLink size={17} aria-hidden="true" /> {conWallet ? 'o ábrela en Chrome para instalarla' : 'Abrir en Chrome para instalarla'}</>
-                  : <><Download size={17} aria-hidden="true" /> {conWallet ? 'o instálala como app' : 'Instalar mi tarjeta'}</>}
+              <button type="button" className="fz-paso__ir" onClick={() => void instalarApp()}>
+                {sinApp ? <><ExternalLink size={18} aria-hidden="true" /> Abrir en Chrome para instalarla</>
+                  : <><Download size={18} aria-hidden="true" /> Instalar mi tarjeta</>}
               </button>
             ))}
-            {/* Sin señal del navegador: no se anota ni se regala aquí; eso pasa al abrirla desde el icono. */}
-            {pasosManual && !instalar && plataforma === 'android' && (
-              <button type="button" className="fz-paso__ir" onClick={despues}>
-                <Check size={18} aria-hidden="true" /> Ya la instalé
-              </button>
+            {conWallet && (
+              <div className={plataforma === 'android' ? 'fz-paso__alterna' : undefined}>
+                {plataforma === 'android' && <small>¿Prefieres Google Wallet?</small>}
+                <button type="button" className="fz-paso__wallet" onClick={irAWallet} disabled={wallet.ocupado} aria-label="Agregar a Google Wallet">
+                  {wallet.ocupado ? 'Preparando…' : (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src="/wallet/es419_add_to_google_wallet_wallet-button.svg" alt="" width={378} height={50} />
+                  )}
+                </button>
+              </div>
             )}
           </>
         )}

@@ -588,12 +588,26 @@ export default function Tarjeta(props: {
 
       {d.member.status === 'active' && !walletGuardada && (conWallet || respaldoIos || respaldoInstalar || notaFavoritos) && (
         <section className="fz-caja fz-caja--flujo fz-wallet-caja" aria-label="Guardar la tarjeta">
+          {(conWallet || respaldoInstalar) && (
+            <div>
+              <p className="fz-grande">{regaloPendiente ? `Guárdala y llévate ${regaloPendiente} de regalo` : 'Lleva tu tarjeta siempre contigo'}</p>
+              <p className="fz-nota">{plataforma === 'android' ? 'Instálala como app y ábrela con un toque cuando visites el local.' : 'Agrégala a tu teléfono para encontrarla rápido cuando visites el local.'}</p>
+            </div>
+          )}
+          {/* 16-dic-2026: en Android primero instalarla (los avisos de la app los maneja el negocio), luego Wallet. */}
+          {respaldoInstalar && (sinApp ? (
+            <a className="fz-btn" href={enlaceChrome(location.href)}>Abrir en Chrome para instalarla</a>
+          ) : (
+            <button
+              type="button"
+              className="fz-btn fz-btn--prim"
+              onClick={() => (instalar ? void instalar.prompt().finally(soltarInstalar) : window.dispatchEvent(new CustomEvent(PEDIR_INSTALAR, { detail: 'android' })))}
+            >
+              Instalar mi tarjeta como app
+            </button>
+          ))}
           {conWallet && (
             <>
-              <div>
-                <p className="fz-grande">{regaloPendiente ? `Guárdala y llévate ${regaloPendiente} de regalo` : 'Lleva tu tarjeta siempre contigo'}</p>
-                <p className="fz-nota">Agrégala a tu teléfono para encontrarla rápido cuando visites el local.</p>
-              </div>
               <button
                 type="button"
                 className="fz-wallet"
@@ -619,17 +633,6 @@ export default function Tarjeta(props: {
               {props.vapid ? ' y, desde ahí, podrás recibir avisos de tus premios' : ''}.
             </p>
           )}
-          {respaldoInstalar && (sinApp ? (
-            <a className="fz-btn" href={enlaceChrome(location.href)}>Abrir en Chrome para instalarla</a>
-          ) : (
-            <button
-              type="button"
-              className="fz-btn"
-              onClick={() => (instalar ? void instalar.prompt().finally(soltarInstalar) : window.dispatchEvent(new CustomEvent(PEDIR_INSTALAR, { detail: 'android' })))}
-            >
-              {regaloPendiente && !conWallet ? `Instálala y llévate ${regaloPendiente} de regalo` : 'Instalar mi tarjeta como app'}
-            </button>
-          ))}
           {notaFavoritos && (
             <p className="fz-nota">Guarda esta página en tus favoritos o en la pantalla de inicio.</p>
           )}

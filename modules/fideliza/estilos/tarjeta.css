@@ -316,3 +316,8 @@ a.fz-aviso-app__ir{text-decoration:none}
 .fz-regalo-guardar svg{flex:none;width:26px;height:26px;color:#C98A00}
 .fz-regalo-guardar p{margin:0;font-size:14.5px}
 .fz>.fz-regalo-guardar{order:1}
+/* 16-dic-2026 · En Android, Wallet es la alternativa: debajo de «Instalar», más chico. */
+.fz-paso__alterna{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;margin-top:6px;padding-top:12px;border-top:1px solid rgba(255,255,255,.12)}
+.fz-paso__alterna small{font-size:13px;opacity:.65}
+.fz-paso__alterna .fz-paso__wallet{max-width:260px;min-height:0;margin:0}
+.fz-btn--prim{background:var(--marca);color:var(--sobre-marca);border-color:var(--marca)}
