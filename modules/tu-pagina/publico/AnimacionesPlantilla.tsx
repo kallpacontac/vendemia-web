@@ -46,7 +46,7 @@ export default function AnimacionesPlantilla() {
         const encontrados = Array.from(raiz.querySelectorAll<HTMLElement>(selector));
         // Un catálogo grande no necesita un disparador por cada producto.
         for (const [indice, elemento] of encontrados.slice(0, selector.includes('tarjeta') || selector.includes('card') ? 36 : 20).entries()) {
-          if (vistos.has(elemento) || elemento.closest('.tp-luxury-motion, [role="dialog"]')) continue;
+          if (vistos.has(elemento) || elemento.closest('dialog, [role="dialog"]')) continue;
           vistos.add(elemento);
           elementos.push(elemento);
           const posicion = elemento.getBoundingClientRect();
@@ -68,17 +68,6 @@ export default function AnimacionesPlantilla() {
           if (posicion.top < window.innerHeight * 0.9) mostrar();
           else disparadores.push(ScrollTrigger.create({ trigger: elemento, start: 'top 91%', once: true, onEnter: mostrar }));
         }
-      }
-
-      // Luxury ya sincroniza dos escenas con el scroll. GSAP anima solo su contenido inicial.
-      const luxury = raiz.querySelector<HTMLElement>('.tp-luxury-motion');
-      if (luxury) {
-        const intro = Array.from(luxury.querySelectorAll<HTMLElement>('.tp-luxury-hero:not(.tp-luxury-hero--servicio) h1, .tp-luxury-hero:not(.tp-luxury-hero--servicio) p, .tp-luxury-hero:not(.tp-luxury-hero--servicio) .tp-luxury-hero__cta'));
-        elementos.push(...intro);
-        if (intro.length) animaciones.push(gsap.fromTo(intro,
-          { y: movil ? 14 : 22, opacity: 0 },
-          { y: 0, opacity: 1, duration: movil ? 0.65 : 0.9, stagger: 0.11, ease: 'power2.out', clearProps: 'opacity,transform' },
-        ));
       }
 
       const refrescar = () => ScrollTrigger.refresh();

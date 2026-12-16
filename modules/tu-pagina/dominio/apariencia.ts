@@ -19,6 +19,11 @@ export interface AparienciaPagina {
   catalogoLuxuryDestacado?: boolean;
   /** El dueño decide cómo se presentan los servicios Luxury a sus clientes. */
   vistaServiciosLuxury?: 'vertical' | 'horizontal';
+  /** Luxury: una portada en vertical o carrusel lateral con el servicio destacado. */
+  vistaPortadaLuxury?: 'vertical' | 'horizontal';
+  /** El servicio (catalog.id) que sale elegido al abrir «Reservar» sin uno pedido. Sin él, el primero
+   *  del catálogo, que en Luxury es también el destacado de la portada (16-dic-2026, The 24/7). */
+  servicioAlReservar?: string;
   /** Restaurantes y cafeterías: solicitud de atención con número de mesa por WhatsApp. */
   mostrarMesero?: boolean;
   /** Foto de ejemplo que hace de portada sin foto propia (dominio/fotos.ts). */

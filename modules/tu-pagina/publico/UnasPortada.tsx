@@ -14,11 +14,12 @@ import TarjetaPuntos from './TarjetaPuntos';
 import type { TarjetaPublica } from '@/modules/tu-pagina/dominio/tarjeta';
 import './unas.css';
 
-export default function UnasPortada({ pagina, esc, reservarHref, demo = false, tarjeta = null }: {
+export default function UnasPortada({ pagina, esc, reservarHref, demo = false, tarjeta = null, servicioDemo }: {
   pagina: PaginaPublica;
   esc: Datos | null;
   reservarHref: string;
   demo?: boolean;
+  servicioDemo?: string;
   /** La tarjeta de puntos de Fideliza, si el dueño la enseña (servidor/tarjeta.ts). */
   tarjeta?: TarjetaPublica | null;
 }) {
@@ -27,6 +28,7 @@ export default function UnasPortada({ pagina, esc, reservarHref, demo = false, t
   const detalle = apariencia.fotoDetalleUnas?.startsWith('https://')
     ? apariencia.fotoDetalleUnas : '/assets/unas-ejemplo/detalle.webp';
   const servicios = (esc?.items ?? []).filter((item) => item.tipo === 'cita');
+  const servicioElegidoDemo = demo ? servicios.find((item) => item.id === servicioDemo)?.nombre : undefined;
   const productos = (esc?.items ?? []).filter((item) => item.tipo === 'producto');
   const escProductos = esc && productos.length ? { ...esc, items: productos } : null;
   const contacto = demo ? '#contacto' : urlWhatsApp(pagina.whatsapp, `Hola ${pagina.titulo}, quisiera consultar por una cita.`);
@@ -81,13 +83,13 @@ export default function UnasPortada({ pagina, esc, reservarHref, demo = false, t
       <section id="servicios" className="un-servicios">
         <div className="un-seccion-cabeza"><span>HECHO PARA TI</span><h2>Elige tu próximo servicio</h2><p>Explora las opciones de {pagina.titulo} y encuentra el estilo que quieres llevar.</p></div>
         {servicios.length ? <div className="un-servicios__lista">{servicios.slice(0, 4).map((item) =>
-          <a key={item.id} href="#reserva" className="un-servicio"><span><Sparkles size={17} aria-hidden="true" /></span><div><b>{item.nombre}</b><small>{item.duracion} min{item.precio !== null ? ` · ${soles(item.precio)}` : ''}</small></div><ArrowRight size={17} aria-hidden="true" /></a>,
+          <a key={item.id} href={demo ? `?servicio=${encodeURIComponent(item.id)}#un-demo-dia` : '#reserva'} className="un-servicio"><span><Sparkles size={17} aria-hidden="true" /></span><div><b>{item.nombre}</b><small>{item.duracion} min{item.precio !== null ? ` · ${soles(item.precio)}` : ''}</small></div><ArrowRight size={17} aria-hidden="true" /></a>,
         )}</div> : <p className="un-vacio">Los servicios aparecerán aquí cuando el negocio los agregue a su catálogo.</p>}
       </section>
 
-      <section id="reserva" className="un-reserva" aria-label="Reservar una cita">
-        <div className="un-reserva__intro"><span className="un-sobretitulo">TU TIEMPO, TU ESTILO ♡</span><h2>Reserva tu momento</h2><p>Selecciona el servicio, el día y la hora que mejor te acomoden. Tu cita se confirma desde la agenda de {pagina.titulo}.</p></div>
-        {demo ? <UnasReservaDemo servicios={servicios.map((item) => item.nombre)} hoy={esc?.hoy ?? ''} /> : esc && servicios.length ?
+      <section id="reserva" className={demo ? 'un-reserva un-reserva--demo' : 'un-reserva'} aria-label="Reservar una cita">
+        <div className="un-reserva__intro"><span className="un-sobretitulo">TU TIEMPO, TU ESTILO ♡</span><h2>Reserva tu momento</h2><p>{demo ? 'Elige un servicio y prueba cómo se reserva una cita.' : <>Selecciona el servicio, el día y la hora que mejor te acomoden. Tu cita se confirma desde la agenda de {pagina.titulo}.</>}</p></div>
+        {demo ? <UnasReservaDemo servicios={servicios.map((item) => item.nombre)} hoy={esc?.hoy ?? ''} servicioInicial={servicioElegidoDemo} /> : esc && servicios.length ?
           <div className="un-reserva__widget"><Escaparate esc={esc} slug={pagina.slug} whatsapp={pagina.whatsapp} puedePedir={false} puedeReservar solo="reservas" disposicion="filas" agendaEstilo="agenda" agendaNombre={pagina.titulo} tarjeta={tarjeta} /></div> :
           <div className="un-reserva__vacio"><CalendarDays size={28} aria-hidden="true" /><h3>Pronto podrás reservar aquí</h3><p>Agrega servicios y horarios en tu catálogo para activar la reserva en línea.</p>{mostrarWhatsapp && <a href={contacto}>Consultar por WhatsApp <ArrowRight size={16} aria-hidden="true" /></a>}</div>}
         {!demo && servicios.length > 0 && <a className="un-reserva__enlace" href={reservarHref}>Abrir la agenda completa <ArrowRight size={16} aria-hidden="true" /></a>}

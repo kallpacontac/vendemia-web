@@ -111,6 +111,10 @@
 .tp-panel-plantilla__dibujo--luxury i:nth-child(2) { background-image: url('/assets/luxury-ejemplo/corte.webp'); }
 .tp-panel-plantilla__dibujo--luxury i:nth-child(3) { background-image: url('/assets/luxury-ejemplo/barba.webp'); }
 .tp-panel-plantilla__dibujo--luxury i:nth-child(4) { background-image: url('/assets/luxury-ejemplo/peinado.webp'); }
+.tp-panel-plantilla__dibujo--turnos { grid-template-columns: 1fr 1fr; grid-template-rows: 56% 1fr 1fr; gap: 4px; background: #f0eee8; }
+.tp-panel-plantilla__dibujo--turnos i:first-child { background: #222825; }
+.tp-panel-plantilla__dibujo--turnos i:nth-child(2) { background: url('/assets/luxury-ejemplo/portada.webp') center / cover; }
+.tp-panel-plantilla__dibujo--turnos i:nth-child(n+3) { grid-column: 1 / -1; background: #fff; }
 .tp-panel-aviso-mesa { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--bg-input); font-size: 13px; line-height: 1.4; }
 .tp-panel-aviso-mesa a { font-weight: 700; text-decoration: underline; }
 .tp-panel-plantilla__dibujo--mesa { grid-template-columns: 1fr 1fr; grid-template-rows: 34% 1fr 1fr; gap: 4px; background: #f6f1e7; }

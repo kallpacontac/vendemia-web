@@ -63,6 +63,7 @@ const urlVista = (slug: string, valores: {
     lcd: valores.apariencia.catalogoLuxuryDestacado === true ? '1' : '0',
     lsb: valores.apariencia.segundoBannerLuxury === false ? '0' : '1',
     vs: valores.apariencia.vistaServiciosLuxury === 'horizontal' ? 'horizontal' : 'vertical',
+    vpl: valores.apariencia.vistaPortadaLuxury === 'horizontal' ? 'horizontal' : 'vertical',
     lm: valores.apariencia.mostrarMesero === true ? '1' : '0',
     mpi: valores.apariencia.mensajePedidoIntro ?? '',
     pmp: (valores.apariencia.pedirMetodoPago ?? pedidoGastronomicoDe(valores.plantilla, valores.tipo)) ? '1' : '0',
@@ -433,6 +434,10 @@ function MiPagina({ companyId, nombre, pagina, agendaNube, alGuardar }: {
                       setApariencia((actual) => ({ ...actual, fotoPlantilla: 'barberia' }));
                       if (!pagina?.publicada && !colorManual) setColor('#D0AB75');
                     }
+                    if (opcion.id === 'turnos' && plantilla !== 'turnos') {
+                      setApariencia((actual) => ({ ...actual, fotoPlantilla: 'barberia' }));
+                      if (!pagina?.publicada && !colorManual) setColor('#D5ECC0');
+                    }
                     if (opcion.id === 'unas' && plantilla !== 'unas') {
                       setApariencia((actual) => ({ ...actual, fotoPlantilla: 'unas' }));
                       if (!pagina?.publicada && !colorManual) setColor('#A57970');
@@ -453,7 +458,7 @@ function MiPagina({ companyId, nombre, pagina, agendaNube, alGuardar }: {
                     <span className={`tp-panel-plantilla__dibujo tp-panel-plantilla__dibujo--${opcion.id}`} style={{ ['--c' as string]: color }} aria-hidden="true"><i /><i /><i /><i /></span>
                     <b>{opcion.nombre}</b><small>{opcion.describe}</small>
                   </button>
-                  <a href={urlEjemploPara(es, opcion.id, apariencia.vistaServiciosLuxury)} target="_blank" rel="noopener">Ver ejemplo completo <ExternalLink size={13} /></a>
+                  <a href={urlEjemploPara(es, opcion.id, apariencia.vistaServiciosLuxury, apariencia.vistaPortadaLuxury)} target="_blank" rel="noopener">Ver ejemplo completo <ExternalLink size={13} /></a>
                 </div>
               ))}
             </div>
@@ -502,6 +507,8 @@ function MiPagina({ companyId, nombre, pagina, agendaNube, alGuardar }: {
         </div>
 
         {es === 'ambos' && <QueSeReserva companyId={companyId} tipos={tipos} alCambiar={setTipos} />}
+        {reservar && <ServicioAlReservar companyId={companyId} es={es} tipos={tipos} valor={apariencia.servicioAlReservar ?? ''}
+          alCambiar={(id) => setApariencia({ ...apariencia, servicioAlReservar: id || undefined })} />}
         {es && <CategoriasEnPagina companyId={companyId} es={es} apariencia={apariencia} alCambiar={setApariencia} />}
         </div>
 
@@ -514,6 +521,13 @@ function MiPagina({ companyId, nombre, pagina, agendaNube, alGuardar }: {
           </div>
           <small className="muted">Tu color define también los textos, contornos, fondos suaves y detalles de la reserva. En “Agenda y tienda” puedes ajustar el color de tienda abajo.</small>
         </div>
+        {plantilla === 'luxury' && es !== 'tienda' && <div className="tp-panel-campo">
+          <span>Formato de la portada</span>
+          <div className="tp-panel-vista-servicios" role="group" aria-label="Formato de la portada">
+            {(['vertical', 'horizontal'] as const).map((vista) => <button key={vista} type="button" aria-pressed={(apariencia.vistaPortadaLuxury ?? 'vertical') === vista} onClick={() => setApariencia({ ...apariencia, vistaPortadaLuxury: vista })}>{vista === 'vertical' ? 'Vertical' : 'Horizontal'}</button>)}
+          </div>
+          <small className="muted">En vertical, el catálogo sigue a la portada. En horizontal, el segundo banner puede mostrar un servicio destacado en el carrusel.</small>
+        </div>}
         {plantilla === 'luxury' && es !== 'tienda' && <div className="tp-panel-campo">
           <span>Cómo se ven tus servicios</span>
           <div className="tp-panel-vista-servicios" role="group" aria-label="Presentación del catálogo de servicios">
@@ -538,7 +552,7 @@ function MiPagina({ companyId, nombre, pagina, agendaNube, alGuardar }: {
               {!portada && usaPlantilla && <FotosPlantilla tipo={es} plantilla={plantilla} elegida={apariencia.fotoPlantilla} alElegir={(fotoPlantilla) => setApariencia({ ...apariencia, fotoPlantilla })} />}
               <label className="tp-panel-enlace-imagen">O pega un enlace HTTPS<input className="input" type="url" value={portada} placeholder="https://…/portada.jpg" onChange={(e) => setPortada(e.target.value)} /></label>
             </div>
-            {plantilla === 'luxury' && es !== 'tienda' && <div className="tp-panel-campo">
+            {plantilla === 'luxury' && es !== 'tienda' && apariencia.vistaPortadaLuxury === 'horizontal' && <div className="tp-panel-campo">
               <span>Foto del segundo banner <small className="muted">(opcional)</small></span>
               {apariencia.segundoBannerLuxury === false ? <>
                 <small className="muted">Sin segundo banner: tu portada queda en una sola escena y luego vienen tus servicios.</small>
@@ -573,7 +587,7 @@ function MiPagina({ companyId, nombre, pagina, agendaNube, alGuardar }: {
               <label className="tp-panel-campo"><span>Texto de la sección</span><textarea className="input" rows={3} maxLength={240} value={apariencia.textoSeccionUnas ?? ''} placeholder="Cuéntales qué hace especial tu atención." onChange={(e) => setApariencia({ ...apariencia, textoSeccionUnas: e.target.value })} /></label>
             </div>}
             {plantilla !== 'luxury' && plantilla !== 'unas' && <label className="tp-panel-check"><input type="checkbox" checked={apariencia.mostrarBanner !== false} onChange={(e) => setApariencia({ ...apariencia, mostrarBanner: e.target.checked })} /><span><b>Mostrar portada</b><small className="muted">Puede llevar imagen o un color de fondo.</small></span></label>}
-            {(plantilla === 'luxury' || plantilla === 'unas' || apariencia.mostrarBanner !== false) && <label className="tp-panel-campo"><span>{plantilla === 'luxury' ? 'Texto pequeño del primer banner' : 'Título de la portada'} <small className="muted">(opcional)</small></span><input className="input" maxLength={80} value={apariencia.tituloBanner ?? ''} placeholder={plantilla === 'luxury' ? 'BARBERÍA · LIMA' : plantilla === 'unas' ? 'Uñas que hablan de ti.' : 'Algo nuevo te espera'} onChange={(e) => setApariencia({ ...apariencia, tituloBanner: e.target.value })} /></label>}
+            {plantilla !== 'turnos' && (plantilla === 'luxury' || plantilla === 'unas' || apariencia.mostrarBanner !== false) && <label className="tp-panel-campo"><span>{plantilla === 'luxury' ? 'Texto pequeño del primer banner' : 'Título de la portada'} <small className="muted">(opcional)</small></span><input className="input" maxLength={80} value={apariencia.tituloBanner ?? ''} placeholder={plantilla === 'luxury' ? 'BARBERÍA · LIMA' : plantilla === 'unas' ? 'Uñas que hablan de ti.' : 'Algo nuevo te espera'} onChange={(e) => setApariencia({ ...apariencia, tituloBanner: e.target.value })} /></label>}
             <label className="tp-panel-campo"><span>Banner de promoción <small className="muted">(opcional)</small></span><input className="input" maxLength={100} value={apariencia.promocionTexto ?? ''} placeholder={plantilla === 'unas' ? '20% de descuento en tu primer manicure' : 'Esta semana: 2x1 en productos seleccionados'} onChange={(e) => setApariencia({ ...apariencia, promocionTexto: e.target.value })} /><small className="muted">Aparece arriba de tu página{plantilla === 'unas' ? ' y en la ventana de promociones' : ''}. Déjalo vacío para ocultarlo.</small></label>
             {plantilla === 'unas' && <div className="tp-panel-campo">
               <span>Imagen de la promoción <small className="muted">(opcional)</small></span>
@@ -694,7 +708,7 @@ function MiPagina({ companyId, nombre, pagina, agendaNube, alGuardar }: {
             <div className="tp-panel-vista">
               <iframe title="Vista previa de tu página" src={vista} />
             </div>
-            <a className="tp-panel-demo-link" href={urlEjemploPara(es, plantilla, apariencia.vistaServiciosLuxury)} target="_blank" rel="noopener">Ver esta plantilla con un negocio de ejemplo <ExternalLink size={14} /></a>
+            <a className="tp-panel-demo-link" href={urlEjemploPara(es, plantilla, apariencia.vistaServiciosLuxury, apariencia.vistaPortadaLuxury)} target="_blank" rel="noopener">Ver esta plantilla con un negocio de ejemplo <ExternalLink size={14} /></a>
             {(es !== tipoPagina(pagina!.secciones) || plantilla !== pagina!.plantilla || (plantillaManual && !pagina!.secciones.apariencia?.plantillaActiva) || color !== pagina!.color || titulo !== pagina!.titulo || frase !== pagina!.frase || logo !== (pagina!.logo_url ?? '') || portada !== (pagina!.portada_url ?? '') || JSON.stringify(apariencia) !== JSON.stringify(pagina!.secciones.apariencia ?? {})) && (
               <small className="muted">Vista previa del diseño. El nombre y las imágenes se actualizarán al guardar.</small>
             )}
@@ -848,6 +862,43 @@ function dondeLlega(es: Es, modo: BusinessMode | null | undefined, agendaNube: b
 }
 
 const POR_PAGINA_RESERVA = 12;
+
+/**
+ * Qué servicio sale elegido al abrir «Reservar» (16-dic-2026, Alvaro con The 24/7: «empieza con
+ * el 24/7 Premium, es muy largo; mejor un corte clásico o pack con barba»). El primero del catálogo
+ * sigue siendo el destacado de la portada; esto solo cambia el que viene marcado en la reserva.
+ */
+function ServicioAlReservar({ companyId, es, tipos, valor, alCambiar }: {
+  companyId: string; es: TipoPagina; tipos: TiposDePagina; valor: string; alCambiar: (id: string) => void;
+}) {
+  const modo = useSesion().compania?.business_mode;
+  const { datos } = useCargar(async () => {
+    const { data, error } = await supabase()
+      .from('catalog')
+      .select('id, name, price, duration_minutes, schedule_slots, is_active')
+      .eq('company_id', companyId)
+      .order('sort_order', { ascending: true });
+    if (error) throw new Error(error.message);
+    type Fila = { id: string; name: string; price: number | null; duration_minutes: number | null; schedule_slots: string | null; is_active: number | null };
+    return ((data ?? []) as Fila[]).filter((k) => k.is_active !== 0);
+  }, [companyId]);
+  const servicios = (datos ?? []).filter((k) => {
+    if (es !== 'ambos') return true;
+    const m = tipos[k.id];
+    return m ? m !== 'producto' : tipoPorDefecto(modo, { duracion: k.duration_minutes, conGrupos: conFranjas(k.schedule_slots) }) !== 'producto';
+  });
+  if (!datos || servicios.length < 2) return null;
+  return (
+    <label className="tp-panel-campo">
+      <span>Servicio que sale elegido al reservar</span>
+      <select className="input" value={servicios.some((k) => k.id === valor) ? valor : ''} onChange={(e) => alCambiar(e.target.value)}>
+        <option value="">El primero de tu catálogo ({servicios[0].name})</option>
+        {servicios.map((k) => <option key={k.id} value={k.id}>{k.name}{k.price ? ` · S/ ${k.price}` : ''}</option>)}
+      </select>
+      <small className="muted">Conviene uno corto y de los que más piden. Si el cliente toca un servicio en tu página, sale ese.</small>
+    </label>
+  );
+}
 
 /**
  * En «Las dos», qué se reserva y qué se compra: una casilla por cosa del

@@ -4,7 +4,7 @@ import type { BusinessMode } from '@/lib/supabase/types';
 
 export type TipoPagina = 'agenda' | 'tienda' | 'ambos';
 export type Disposicion = 'cuadricula' | 'filas' | 'carta';
-export type PlantillaGuardada = 'agenda' | 'vitrina' | 'lista' | 'carta' | 'clases' | 'envios' | 'impulso' | 'luxury' | 'restaurante' | 'canchas' | 'mesa' | 'unas';
+export type PlantillaGuardada = 'agenda' | 'vitrina' | 'lista' | 'carta' | 'clases' | 'envios' | 'impulso' | 'luxury' | 'restaurante' | 'canchas' | 'mesa' | 'unas' | 'turnos';
 
 const LUXURY: { id: PlantillaGuardada; nombre: string; describe: string } =
   { id: 'luxury', nombre: 'Luxury', describe: 'Fotografía editorial y servicios para salones y barberías.' };
@@ -12,6 +12,8 @@ const CANCHAS: { id: PlantillaGuardada; nombre: string; describe: string } =
   { id: 'canchas', nombre: 'Fútbol / canchas', describe: 'Modalidades, días y horarios listos para reservar.' };
 const UNAS: { id: PlantillaGuardada; nombre: string; describe: string } =
   { id: 'unas', nombre: 'Estudio de uñas', describe: 'Fotografía elegante, servicios y reserva en línea.' };
+const TURNOS: { id: PlantillaGuardada; nombre: string; describe: string } =
+  { id: 'turnos', nombre: 'Turnos', describe: 'Portada compacta, reserva visible y servicios en lista.' };
 
 export const PLANTILLAS: { id: PlantillaGuardada; nombre: string; describe: string }[] = [
   { id: 'vitrina', nombre: 'Minimalista', describe: 'Fotos grandes y tarjetas limpias.' },
@@ -29,14 +31,15 @@ export const PLANTILLAS_AGENDA: { id: PlantillaGuardada; nombre: string; describ
   { id: 'lista', nombre: 'Agenda editorial', describe: 'Servicios en lista y una presentación más fotográfica.' },
   CANCHAS,
   LUXURY,
+  TURNOS,
   UNAS,
 ];
 
-export const PLANTILLAS_AMBOS: { id: PlantillaGuardada; nombre: string; describe: string }[] = [...PLANTILLAS, CANCHAS, LUXURY, UNAS];
+export const PLANTILLAS_AMBOS: { id: PlantillaGuardada; nombre: string; describe: string }[] = [...PLANTILLAS, CANCHAS, LUXURY, TURNOS, UNAS];
 
 export const plantillaValida = (valor: unknown): valor is PlantillaGuardada =>
   valor === 'vitrina' || valor === 'lista' || valor === 'carta' ||
-  valor === 'agenda' || valor === 'clases' || valor === 'envios' || valor === 'impulso' || valor === 'luxury' || valor === 'restaurante' || valor === 'canchas' || valor === 'mesa' || valor === 'unas';
+  valor === 'agenda' || valor === 'clases' || valor === 'envios' || valor === 'impulso' || valor === 'luxury' || valor === 'restaurante' || valor === 'canchas' || valor === 'mesa' || valor === 'unas' || valor === 'turnos';
 
 export const EXPERIENCIAS: { id: TipoPagina; nombre: string; describe: string }[] = [
   { id: 'agenda', nombre: 'Agenda', describe: 'Reservas claras, con servicios, día y hora.' },
@@ -71,5 +74,5 @@ export const pedidoGastronomicoDe = (plantilla: PlantillaGuardada, tipo: TipoPag
   plantilla === 'restaurante' || (plantilla === 'agenda' && tipo === 'tienda');
 
 export const disposicionDe = (plantilla: PlantillaGuardada, tipo: TipoPagina): Disposicion =>
-  plantilla === 'carta' ? 'carta' : plantilla === 'lista' || plantilla === 'agenda' || plantilla === 'clases'
+  plantilla === 'carta' ? 'carta' : plantilla === 'lista' || plantilla === 'agenda' || plantilla === 'clases' || plantilla === 'turnos'
     ? 'filas' : plantilla === 'vitrina' || plantilla === 'impulso' || plantilla === 'luxury' || plantilla === 'restaurante' || plantilla === 'mesa' || plantilla === 'unas' ? 'cuadricula' : tipo === 'agenda' ? 'filas' : 'cuadricula';

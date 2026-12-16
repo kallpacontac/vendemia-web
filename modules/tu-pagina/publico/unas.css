@@ -74,6 +74,37 @@ body:has(.un-promocion__fondo) .tp-whatsapp-flotante { visibility: hidden; }
 .un .tp-agenda-widget__datos .tp-boton:disabled, .un-demo-widget__boton:disabled { opacity: .5; cursor: not-allowed; }
 .un-demo-widget__resumen { display: flex; align-items: center; gap: 6px; margin: 16px 0 9px !important; }
 .un-demo-widget__nota { margin-top: 9px !important; font-size: 11px !important; }
+
+.un-reserva--demo { min-height: 0; }
+.un-reserva--demo .un-reserva__intro { position: static; width: auto; max-width: 660px; margin: 0 0 22px; }
+.un .un-demo-widget { grid-template-columns: minmax(0, .9fr) minmax(0, 1.35fr) minmax(0, .9fr); grid-template-areas: 'resumen cal horas' 'datos datos datos'; gap: 14px; }
+.un .un-demo-widget > * { align-self: stretch; min-width: 0; padding: clamp(14px, 2vw, 24px); border: 1px solid #e5d4c5 !important; border-radius: 14px; background: #fff; box-shadow: 0 5px 18px #6243330c; }
+.un .un-demo-widget > [data-guia-activa] {
+  outline: 1px solid #a57d70;
+  outline-offset: -1px;
+  box-shadow: 0 0 0 3px #ead0bd66, 0 5px 18px #6243330c;
+  animation: un-guia-aura 720ms ease-out;
+}
+@keyframes un-guia-aura {
+  35% { box-shadow: 0 0 0 5px #ead0bdad, 0 0 20px #a57d7047; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .un .un-demo-widget > [data-guia-activa] { animation: none; }
+}
+.un .un-demo-widget__boton { margin-top: 10px; }
+.un .un-demo-widget__nota { display: flex; align-items: center; gap: 6px; }
+.un .un-demo-widget__resumen > svg { flex: none; }
+.un .un-demo-widget .tp-agenda-widget__dias { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 13px 0; }
+.un .un-demo-widget .tp-agenda-widget__cabecera button { width: 44px; height: 44px; flex: none; }
+.un .un-demo-widget .tp-agenda-widget__horas button, .un .un-demo-widget__boton { min-height: 44px; }
+@media (max-width: 1100px) {
+  .un .un-demo-widget { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: 'resumen cal' 'horas horas' 'datos datos'; }
+}
+@media (max-width: 680px) {
+  .un-reserva--demo { padding-inline: clamp(12px, 4vw, 20px); }
+  .un .un-demo-widget { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'resumen' 'cal' 'horas' 'datos'; gap: 10px; }
+  .un .un-demo-widget > * { padding: 14px; }
+}
 .un-reserva__enlace { display: inline-flex; align-items: center; gap: 5px; margin: 16px 0 0 58%; color: #8e6259 !important; font-size: 12px; font-weight: 800; }
 .un-reserva__vacio { width: min(420px, 45%); margin-left: auto; padding: 33px; border: 1px solid #e5d4c5; border-radius: 18px; background: #fff; box-shadow: 0 10px 30px #62433312; }
 .un-reserva__vacio h3 { margin: 12px 0 8px; }

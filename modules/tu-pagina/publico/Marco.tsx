@@ -9,7 +9,7 @@ import type { PaginaPublica } from '@/modules/tu-pagina/servidor/pagina';
 import { plantillaPorDefecto, plantillaValida, tipoPagina, type TipoPagina } from '@/modules/tu-pagina/dominio/plantillas';
 import { colorO } from '@/modules/tu-pagina/dominio/apariencia';
 import { fotoDePlantilla } from '@/modules/tu-pagina/dominio/fotos';
-import LuxuryPortada from '@/modules/tu-pagina/publico/LuxuryPortada';
+import LuxuryPortada, { type ContactoPortada } from '@/modules/tu-pagina/publico/LuxuryPortada';
 import AnimacionesPlantilla from '@/modules/tu-pagina/publico/AnimacionesPlantilla';
 import TarjetaPuntos from '@/modules/tu-pagina/publico/TarjetaPuntos';
 import PromoPopup from '@/modules/tu-pagina/publico/PromoPopup';
@@ -92,7 +92,7 @@ export default function Marco({ pagina, children, vista, portada, tarjeta }: { p
   );
 }
 
-export function Cabecera({ pagina, fotoDestacada, servicioDestacado, catalogoDisponible = false, catalogoProductosDisponible = false }: { pagina: PaginaPublica; fotoDestacada?: string; servicioDestacado?: { nombre: string; descripcion?: string; precio?: string; foto?: string }; catalogoDisponible?: boolean; catalogoProductosDisponible?: boolean }) {
+export function Cabecera({ pagina, fotoDestacada, servicioDestacado, catalogoDisponible = false, catalogoProductosDisponible = false, vista = '', contacto }: { pagina: PaginaPublica; fotoDestacada?: string; servicioDestacado?: { nombre: string; descripcion?: string; precio?: string; foto?: string }; catalogoDisponible?: boolean; catalogoProductosDisponible?: boolean; vista?: string; contacto?: ContactoPortada }) {
   const inicial = pagina.titulo.trim().charAt(0).toUpperCase() || '·';
   const a = pagina.secciones.apariencia ?? {};
   const tipo = tipoPagina(pagina.secciones);
@@ -101,24 +101,28 @@ export function Cabecera({ pagina, fotoDestacada, servicioDestacado, catalogoDis
   const deLaPlantilla = fotoDePlantilla(a, tipo, plantilla);
   const fotoPortada = pagina.portada_url || deLaPlantilla;
   if (plantilla === 'luxury' && a.plantillaActiva && pagina.secciones.reservar) {
+    // Escoge la foto antes de enviar el HTML para solicitar solo la variante que se va a ver.
+    const alternas = (Array.isArray(a.portadasLuxuryAlternas) ? a.portadasLuxuryAlternas : [])
+      .filter((x) => x && typeof x.compu === 'string' && /^https:\/\/\S+$/.test(x.compu))
+      .slice(0, 3);
+    const alterna = alternas[Math.floor(Math.random() * (alternas.length + 1))];
+    const movil = alterna ? alterna.movil : a.portadaLuxuryMovil;
     return <LuxuryPortada
       titulo={pagina.titulo}
       frase={pagina.frase}
       etiqueta={a.tituloBanner}
       logo={fotoEnCirculo(pagina.logo_url) || undefined}
-      portada={fotoPortada || undefined}
+      portada={alterna?.compu || fotoPortada || undefined}
       portadaSecundaria={a.portadaLuxurySecundaria}
       segundoBanner={a.segundoBannerLuxury !== false}
-      portadaMovil={a.portadaLuxuryMovil && /^https:\/\/\S+$/.test(a.portadaLuxuryMovil) ? a.portadaLuxuryMovil : undefined}
-      alternas={(Array.isArray(a.portadasLuxuryAlternas) ? a.portadasLuxuryAlternas : [])
-        .filter((x) => x && typeof x.compu === 'string' && /^https:\/\/[^\s"()]+$/.test(x.compu))
-        .map((x) => ({ compu: x.compu, movil: typeof x.movil === 'string' && /^https:\/\/[^\s"()]+$/.test(x.movil) ? x.movil : undefined }))
-        .slice(0, 3)}
+      portadaMovil={typeof movil === 'string' && /^https:\/\/\S+$/.test(movil) ? movil : undefined}
+      vistaPortada={a.vistaPortadaLuxury}
       servicio={servicioDestacado}
-      inicioHref={`./${pagina.slug}`}
-      reservarHref={`./${pagina.slug}/reservar`}
+      inicioHref={`./${pagina.slug}${vista}`}
+      reservarHref={`./${pagina.slug}/reservar${vista}`}
       catalogoDisponible={catalogoDisponible}
       catalogoProductosDisponible={catalogoProductosDisponible}
+      contacto={contacto}
     />;
   }
   const promoRestaurante = plantilla === 'restaurante' && a.plantillaActiva && a.mostrarBanner !== false && a.promocionTexto?.trim();

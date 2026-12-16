@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, BellRing, BookOpen, Check, MessageCircle, Minus, PartyPopper, PencilLine, Plus, ReceiptText, ShoppingBasket, X } from 'lucide-react';
 import { fotoEnCirculo } from '@/modules/fideliza/dominio/encuadre';
+import { useGuiaEjemplo } from './GuiaEjemplo';
 import { urlWhatsApp } from '@/modules/tu-pagina/dominio/envio';
 import type { Item } from '@/modules/tu-pagina/dominio/tienda';
 import { TEXTOS, documentoValido, nombreMesa, type AjustesCarta, type Comprobante } from '@/modules/tu-pagina/dominio/mesa';
@@ -107,6 +108,7 @@ export default function AtencionEnMesa({ negocio, logo, whatsapp, token, mesa, e
   const [telefono, setTelefono] = useState('');
   const [mozoElegido, setMozoElegido] = useState('');
   const [nota, setNota] = useState('');
+  const guiar = useGuiaEjemplo();
 
   const api = useCallback((): ApiMesa => {
     if (!apiRef.current) apiRef.current = apiReal(token, dispositivo());
@@ -136,7 +138,8 @@ export default function AtencionEnMesa({ negocio, logo, whatsapp, token, mesa, e
     window.history.pushState(null, '');
     setVista(nueva);
     setErrorDoc('');
-    window.scrollTo(0, 0);
+    if (apiDemo && nueva !== 'inicio' && nueva !== 'carta') guiar('mesa-demo-formulario');
+    else window.scrollTo(0, 0);
   };
 
   function limpiar() {
@@ -168,6 +171,7 @@ export default function AtencionEnMesa({ negocio, logo, whatsapp, token, mesa, e
   function pedirCuenta() {
     if (!dividir && !documentoValido(comprobante, documento)) {
       setErrorDoc(comprobante === 'factura' ? t.errRuc : t.errDni);
+      if (apiDemo) guiar('mesa-demo-documento');
       return;
     }
     void llamar(dividir ? { tipo: 'cuenta', dividir: true } : { tipo: 'cuenta', comprobante, documento }, vaEnCamino);
@@ -289,7 +293,7 @@ export default function AtencionEnMesa({ negocio, logo, whatsapp, token, mesa, e
       {vista === 'cuenta' && (
         <section className="tm-form">
           {atras}
-          <h1>{t.cuenta}</h1>
+          <h1 id={apiDemo ? 'mesa-demo-formulario' : undefined} tabIndex={apiDemo ? -1 : undefined}>{t.cuenta}</h1>
           <label className="tm-opcion">
             <input type="checkbox" checked={dividir} onChange={(e) => { setDividir(e.target.checked); setErrorDoc(''); }} />
             <span><b>{t.dividir}</b><small>{t.dividirSub}</small></span>
@@ -299,12 +303,21 @@ export default function AtencionEnMesa({ negocio, logo, whatsapp, token, mesa, e
               <p className="tm-ayuda">{t.comoComprobante}</p>
               <div className="tm-segmento" role="group" aria-label={t.comoComprobante}>
                 {(['boleta', 'factura'] as const).map((c) => (
-                  <button key={c} type="button" aria-pressed={comprobante === c} onClick={() => { setComprobante(c); setDocumento(''); setErrorDoc(''); }}>{t[c]}</button>
+                  <button key={c} type="button" aria-pressed={comprobante === c} onClick={() => {
+                    setComprobante(c);
+                    if (!apiDemo || c !== comprobante) setDocumento('');
+                    setErrorDoc('');
+                    if (apiDemo) guiar('mesa-demo-documento');
+                  }}>{t[c]}</button>
                 ))}
               </div>
               <label className="tm-campo">
                 <span>{comprobante === 'factura' ? t.ruc : t.dni}</span>
-                <input inputMode="numeric" autoComplete="off" maxLength={comprobante === 'factura' ? 11 : 8} value={documento} onChange={(e) => setDocumento(e.target.value.replace(/\D/g, ''))} />
+                <input id={apiDemo ? 'mesa-demo-documento' : undefined} inputMode="numeric" autoComplete="off" aria-invalid={Boolean(errorDoc)}
+                  maxLength={comprobante === 'factura' ? 11 : 8} value={documento} onChange={(e) => {
+                    setDocumento(e.target.value.replace(/\D/g, ''));
+                    if (apiDemo) setErrorDoc('');
+                  }} />
               </label>
               <p className="tm-ayuda">{comprobante === 'factura' ? t.rucAyuda : t.dniAyuda}</p>
             </>
@@ -317,7 +330,7 @@ export default function AtencionEnMesa({ negocio, logo, whatsapp, token, mesa, e
       {vista === 'otro' && (
         <section className="tm-form">
           {atras}
-          <h1>{t.otro}</h1>
+          <h1 id={apiDemo ? 'mesa-demo-formulario' : undefined} tabIndex={apiDemo ? -1 : undefined}>{t.otro}</h1>
           <label className="tm-campo"><span>{t.otroSub}</span><textarea rows={3} maxLength={300} placeholder={t.otroEjemplo} value={detalle} onChange={(e) => setDetalle(e.target.value)} /></label>
           <p className="tm-ayuda">{t.otroAyuda}</p>
           <button type="button" className="tm-primario" disabled={enviando} onClick={() => void llamar({ tipo: 'requerimiento', detalle }, vaEnCamino)}>{enviando ? t.enviando : t.enviarAviso}</button>
@@ -327,7 +340,7 @@ export default function AtencionEnMesa({ negocio, logo, whatsapp, token, mesa, e
       {vista === 'sugerencia' && (
         <section className="tm-form">
           {atras}
-          <h1>{t.tuSugerencia}</h1>
+          <h1 id={apiDemo ? 'mesa-demo-formulario' : undefined} tabIndex={apiDemo ? -1 : undefined}>{t.tuSugerencia}</h1>
           <label className="tm-campo"><span>{t.sugerenciaAyuda}</span><textarea rows={4} maxLength={1000} placeholder={t.sugerenciaEjemplo} value={detalle} onChange={(e) => setDetalle(e.target.value)} /></label>
           <details className="tm-mas">
             <summary>{t.quieroRespuesta}</summary>
@@ -341,16 +354,16 @@ export default function AtencionEnMesa({ negocio, logo, whatsapp, token, mesa, e
       {vista === 'felicitacion' && (
         <section className="tm-form">
           {atras}
-          <h1>{t.gracias}</h1>
+          <h1 id={apiDemo ? 'mesa-demo-formulario' : undefined} tabIndex={apiDemo ? -1 : undefined}>{t.gracias}</h1>
           {equipo.length > 0 && (
             <label className="tm-campo"><span>{t.quienAtendio}</span>
-              <select value={mozoElegido} onChange={(e) => setMozoElegido(e.target.value)}>
+              <select value={mozoElegido} onChange={(e) => { setMozoElegido(e.target.value); if (apiDemo && e.target.value) guiar('mesa-demo-felicitacion'); }}>
                 <option value="">{t.eligeMozo}</option>
                 {equipo.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
               </select>
             </label>
           )}
-          <label className="tm-campo"><span>{t.queGusto}</span><textarea rows={4} maxLength={1000} placeholder={t.felicitacionEjemplo} value={detalle} onChange={(e) => setDetalle(e.target.value)} /></label>
+          <label className="tm-campo"><span>{t.queGusto}</span><textarea id={apiDemo ? 'mesa-demo-felicitacion' : undefined} rows={4} maxLength={1000} placeholder={t.felicitacionEjemplo} value={detalle} onChange={(e) => setDetalle(e.target.value)} /></label>
           <details className="tm-mas">
             <summary>{t.dejarNombre}</summary>
             <label className="tm-campo"><span>{t.tuNombre}</span><input maxLength={120} autoComplete="name" value={nombre} onChange={(e) => setNombre(e.target.value)} /></label>

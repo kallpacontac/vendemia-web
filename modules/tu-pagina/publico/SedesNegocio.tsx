@@ -9,7 +9,8 @@ import { urlMapa, type Sede } from '@/modules/tu-pagina/dominio/adelantoCitas';
 export default function SedesNegocio({ sedes, reservarHref, club }: { sedes: Sede[]; reservarHref?: string; club?: string }) {
   if (sedes.length < 2) return null;
   return (
-    <section className="tp-sedes" aria-labelledby="tp-sedes-t">
+    // id="sedes": a donde lleva «Cómo llegar» de la portada Luxury con 2 o más sedes.
+    <section className="tp-sedes" id="sedes" aria-labelledby="tp-sedes-t">
       <span className="tp-sedes__etiqueta">{sedes.length} sedes</span>
       <h2 id="tp-sedes-t">Nuestras sedes</h2>
       <div className="tp-sedes__lista">

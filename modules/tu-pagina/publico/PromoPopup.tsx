@@ -1,76 +1,82 @@
 'use client';
 
-/**
- * El aviso que sale al abrir Mi página (25-nov-2026, The 24/7: «una promo popup configurable al
- * abrir mi página»). Lo escribe el dueño en el panel (secciones.popup, dominio/promos.ts).
- *
- *   · Una vez al día por teléfono; si el dueño cambia el texto, vuelve a salir.
- *   · Medio segundo después de abrir, para no tapar la página antes de que se vea.
- *   · Se cierra con la X, tocando fuera o con Escape. Sin almacenamiento (modo privado), sale
- *     en cada visita: no rompe nada.
- */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { clavePopup } from '@/modules/tu-pagina/dominio/promos';
+import { foto } from '@/modules/tu-pagina/dominio/tienda';
 
 export default function PromoPopup({ slug, titulo, texto, imagen, accion }: {
   slug: string;
   titulo: string;
   texto: string;
   imagen: string;
-  /** El botón: a dónde lleva y qué dice. Sin él, solo se cierra. */
   accion: { href: string; etiqueta: string } | null;
 }) {
-  const [abierto, setAbierto] = useState(false);
+  const dialogo = useRef<HTMLDialogElement>(null);
+  const fotoRef = useRef<HTMLImageElement>(null);
   const clave = clavePopup(slug, { titulo, texto });
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
 
   useEffect(() => {
-    let visto = false;
+    const modal = dialogo.current;
+    if (!modal) return;
     try {
-      visto = localStorage.getItem(clave) === hoy;
+      if (localStorage.getItem(clave) === hoy) return;
     } catch {
-      /* sin almacenamiento: sale igual */
+      // El aviso también funciona cuando el navegador bloquea el almacenamiento.
     }
-    if (visto) return;
-    const t = window.setTimeout(() => setAbierto(true), 600);
-    return () => window.clearTimeout(t);
-  }, [clave, hoy]);
 
-  useEffect(() => {
-    if (!abierto) return;
-    const alTeclear = (e: KeyboardEvent) => { if (e.key === 'Escape') cerrar(); };
-    window.addEventListener('keydown', alTeclear);
-    return () => window.removeEventListener('keydown', alTeclear);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [abierto]);
+    const img = fotoRef.current;
+    let esperaCumplida = false;
+    let abierta = false;
+    function abrir() {
+      if (abierta || !modal) return;
+      abierta = true;
+      if (img) img.hidden = !img.complete || img.naturalWidth === 0;
+      modal.showModal();
+    }
+    function revisarImagen() {
+      if (esperaCumplida && (!img || img.complete)) abrir();
+    }
+    // El navegador encuentra la imagen en el HTML inicial. Damos tiempo a verla
+    // antes de abrir, con un límite para que una red lenta no bloquee la promoción.
+    const inicio = window.setTimeout(() => { esperaCumplida = true; revisarImagen(); }, 600);
+    const limite = window.setTimeout(abrir, 1600);
+    img?.addEventListener('load', revisarImagen);
+    img?.addEventListener('error', revisarImagen);
+    return () => {
+      window.clearTimeout(inicio);
+      window.clearTimeout(limite);
+      img?.removeEventListener('load', revisarImagen);
+      img?.removeEventListener('error', revisarImagen);
+      modal.close();
+    };
+  }, [clave, hoy, imagen]);
 
   function cerrar() {
-    setAbierto(false);
+    dialogo.current?.close();
     try {
       localStorage.setItem(clave, hoy);
     } catch {
-      /* nada */
+      // Se puede cerrar aunque el navegador bloquee el almacenamiento.
     }
   }
 
-  if (!abierto) return null;
-  return (
-    <div className="tp-popup" role="presentation" onClick={(e) => { if (e.target === e.currentTarget) cerrar(); }}>
-      <div className="tp-popup__caja" role="dialog" aria-modal="true" aria-labelledby={titulo ? 'tp-popup-t' : undefined} aria-label={titulo ? undefined : 'Promoción'}>
-        <button type="button" className="tp-popup__cerrar" onClick={cerrar} aria-label="Cerrar"><X size={18} aria-hidden="true" /></button>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        {imagen && <img className="tp-popup__foto" src={imagen} alt="" />}
-        <div className="tp-popup__cuerpo">
-          {titulo && <h2 id="tp-popup-t">{titulo}</h2>}
-          {texto && <p>{texto}</p>}
-          {accion ? (
-            <a className="tp-boton tp-popup__boton" href={accion.href} onClick={cerrar} rel={accion.href.startsWith('http') ? 'noopener' : undefined}>{accion.etiqueta}</a>
-          ) : (
-            <button type="button" className="tp-boton tp-popup__boton" onClick={cerrar}>Entendido</button>
-          )}
-        </div>
+  return <dialog ref={dialogo} className="tp-popup" aria-labelledby={titulo ? 'tp-popup-t' : undefined} aria-label={titulo ? undefined : 'Promoción'}
+    onCancel={(e) => { e.preventDefault(); cerrar(); }} onClick={(e) => { if (e.target === e.currentTarget) cerrar(); }}>
+    <div className="tp-popup__caja">
+      <button type="button" className="tp-popup__cerrar" onClick={cerrar} aria-label="Cerrar"><X size={20} aria-hidden="true" /></button>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {imagen && <img ref={fotoRef} className="tp-popup__foto" src={foto(imagen, 860) || imagen} alt="" hidden loading="eager" decoding="async" />}
+      <div className="tp-popup__cuerpo">
+        {titulo && <h2 id="tp-popup-t">{titulo}</h2>}
+        {texto && <p>{texto}</p>}
+        {accion ? (
+          <a className="tp-boton tp-popup__boton" href={accion.href} onClick={cerrar} rel={accion.href.startsWith('http') ? 'noopener' : undefined}>{accion.etiqueta}</a>
+        ) : (
+          <button type="button" className="tp-boton tp-popup__boton" onClick={cerrar}>Entendido</button>
+        )}
       </div>
     </div>
-  );
+  </dialog>;
 }

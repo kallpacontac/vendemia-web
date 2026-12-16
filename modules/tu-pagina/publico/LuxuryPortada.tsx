@@ -1,8 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowRight } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { ArrowDown, ArrowRight, CalendarDays, ChevronLeft, ChevronRight, MapPin, MessageCircle } from 'lucide-react';
 import { FOTOS_SERVICIOS_LUXURY } from '@/modules/tu-pagina/dominio/fotos';
+import type { ContactoBarberiaEjemplo } from '@/modules/tu-pagina/dominio/barberia-ejemplo';
+import EnlacesContactoBarberiaEjemplo from './EnlacesContactoBarberiaEjemplo';
+import FotoPortada from './FotoPortada';
 
 const PORTADA_LUXURY = '/assets/luxury-ejemplo/portada.webp';
 
@@ -15,145 +18,133 @@ type Props = {
   logo?: string;
   portada?: string;
   portadaSecundaria?: string;
-  /** false: solo la primera escena, sin el banner del servicio destacado. */
   segundoBanner?: boolean;
-  /** La portada en el celular (vertical, cara arriba). Sin ella, la misma de la compu. */
   portadaMovil?: string;
-  /** Otras portadas: en cada carga sale una al azar (la principal o una de estas). */
-  alternas?: { compu: string; movil?: string }[];
+  vistaPortada?: 'vertical' | 'horizontal';
   servicio?: ServicioDestacado;
   inicioHref: string;
   reservarHref: string;
   catalogoDisponible: boolean;
   catalogoProductosDisponible?: boolean;
+  contactoEjemplo?: ContactoBarberiaEjemplo;
+  /** Página real (16-dic-2026): «Cómo llegar» (a «Nuestras sedes» con 2 o más, o al mapa de la
+   *  única) y WhatsApp, con los datos del negocio. Lo arma Portada. */
+  contacto?: ContactoPortada;
 };
 
-/** El desplazamiento vertical mueve lateralmente las dos escenas, también en móvil. */
-export default function LuxuryPortada({ titulo, frase, etiqueta, logo, portada, portadaSecundaria, segundoBanner = true, portadaMovil, alternas = [], servicio, inicioHref, reservarHref, catalogoDisponible, catalogoProductosDisponible = false }: Props) {
-  const marco = useRef<HTMLDivElement>(null);
-  const fijo = useRef<HTMLDivElement>(null);
-  const pista = useRef<HTMLDivElement>(null);
-  const progreso = useRef<HTMLSpanElement>(null);
-  const [escena, setEscena] = useState(0);
+export type ContactoPortada = { llegar?: { href: string; detalle?: string }; whatsapp?: string };
+
+export default function LuxuryPortada({ titulo, frase, etiqueta, logo, portada = PORTADA_LUXURY, portadaSecundaria, segundoBanner = true, portadaMovil, vistaPortada = 'vertical', servicio, inicioHref, reservarHref, catalogoDisponible, catalogoProductosDisponible = false, contactoEjemplo, contacto }: Props) {
+  const zona = useRef<HTMLDivElement>(null);
+  const ventana = useRef<HTMLDivElement>(null);
+  const carril = useRef<HTMLDivElement>(null);
+  const principal = useRef<HTMLHeadingElement>(null);
+  const destacado = useRef<HTMLHeadingElement>(null);
+  const horizontal = segundoBanner && vistaPortada === 'horizontal';
 
   useEffect(() => {
-    const zona = marco.current;
-    const ventana = fijo.current;
-    const carril = pista.current;
-    const linea = progreso.current;
-    if (!zona || !ventana || !carril || !linea) return;
-    if (!segundoBanner) {
-      carril.style.transform = '';
-      zona.style.removeProperty('--tp-luxury-salida');
-      return;
-    }
+    const marco = zona.current;
+    const fijo = ventana.current;
+    const pista = carril.current;
+    if (!horizontal || !marco || !fijo || !pista) return;
+
     const reducida = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let pendiente = false;
+    let cuadro = 0;
     const actualizar = () => {
-      pendiente = false;
+      cuadro = 0;
       if (reducida.matches) {
-        carril.style.transform = '';
-        linea.style.transform = '';
-        zona.style.removeProperty('--tp-luxury-salida');
-        zona.style.removeProperty('--tp-luxury-entrada');
+        pista.style.removeProperty('transform');
         return;
       }
-      const avance = Math.max(0, Math.min(1, -zona.getBoundingClientRect().top / Math.max(1, zona.offsetHeight - ventana.clientHeight)));
-      carril.style.transform = `translate3d(${-avance * zona.clientWidth}px, 0, 0)`;
-      linea.style.transform = `scaleX(${avance})`;
-      zona.style.setProperty('--tp-luxury-salida', String(Math.max(0, 1 - avance * 2.8)));
-      zona.style.setProperty('--tp-luxury-entrada', String(Math.max(0, Math.min(1, (avance - .55) * 2.8))));
-      setEscena((actual) => {
-        const siguiente = avance > .52 ? 1 : 0;
-        return actual === siguiente ? actual : siguiente;
-      });
+      const alto = fijo.offsetHeight;
+      const inicio = Math.min(0, window.innerHeight - alto);
+      const recorrido = Math.max(1, marco.offsetHeight - alto);
+      const avance = Math.max(0, Math.min(1, (inicio - marco.getBoundingClientRect().top) / recorrido));
+      marco.style.setProperty('--tp-luxury-fijo-top', `${inicio}px`);
+      pista.style.transform = `translate3d(${-avance * fijo.clientWidth}px, 0, 0)`;
     };
-    const solicitar = () => {
-      if (!pendiente) {
-        pendiente = true;
-        requestAnimationFrame(actualizar);
-      }
-    };
-    actualizar();
-    window.addEventListener('scroll', solicitar, { passive: true });
-    window.addEventListener('resize', solicitar);
-    window.visualViewport?.addEventListener('resize', solicitar);
-    reducida.addEventListener('change', solicitar);
-    return () => {
-      window.removeEventListener('scroll', solicitar);
-      window.removeEventListener('resize', solicitar);
-      window.visualViewport?.removeEventListener('resize', solicitar);
-      reducida.removeEventListener('change', solicitar);
-    };
-  }, [segundoBanner]);
+    function programar() {
+      if (!cuadro) cuadro = requestAnimationFrame(actualizar);
+    }
 
-  const irAEscena = (numero: 0 | 1) => {
+    const tamano = new ResizeObserver(programar);
+    tamano.observe(fijo);
+    actualizar();
+    window.addEventListener('scroll', programar, { passive: true });
+    window.addEventListener('resize', programar);
+    reducida.addEventListener('change', programar);
+    return () => {
+      cancelAnimationFrame(cuadro);
+      tamano.disconnect();
+      window.removeEventListener('scroll', programar);
+      window.removeEventListener('resize', programar);
+      reducida.removeEventListener('change', programar);
+    };
+  }, [horizontal]);
+
+  function mostrarBanner(siguiente: boolean) {
+    const marco = zona.current;
+    const fijo = ventana.current;
+    const destino = (siguiente ? destacado : principal).current;
+    if (!marco || !fijo || !destino) return;
+    destino.focus({ preventScroll: true });
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      if (numero === 1) document.getElementById('catalogo')?.scrollIntoView({ behavior: 'smooth' });
+      destino.scrollIntoView();
       return;
     }
-    const zona = marco.current;
-    if (!zona) return;
-    const altoVisible = (zona.firstElementChild as HTMLElement).clientHeight;
-    window.scrollTo({ top: zona.getBoundingClientRect().top + window.scrollY + (numero ? zona.offsetHeight - altoVisible : 0), behavior: 'smooth' });
-  };
+    const inicio = Math.max(0, fijo.offsetHeight - window.innerHeight);
+    const recorrido = marco.offsetHeight - fijo.offsetHeight;
+    window.scrollTo({ top: window.scrollY + marco.getBoundingClientRect().top + inicio + (siguiente ? recorrido : 0), behavior: 'smooth' });
+  }
 
-  const fondo = (foto: string | undefined, respaldo: string) => ({
-    backgroundImage: foto && foto !== respaldo ? `url("${foto}"), url("${respaldo}")` : `url("${respaldo}")`,
-  });
-
-  // Portadas alternas: cada una en su variable CSS; el script de abajo elige una al azar antes de
-  // pintar (sin parpadeo y sin depender de la caché de la página). data-alterna lo pone el script,
-  // no React; por eso suppressHydrationWarning.
-  const variables: Record<string, string> = {};
-  alternas.forEach((x, i) => {
-    variables[`--tp-alterna-${i + 1}`] = `url("${x.compu}")`;
-    variables[`--tp-alterna-${i + 1}-movil`] = `url("${x.movil ?? x.compu}")`;
-  });
-
-  return <div className={`tp-luxury-motion${segundoBanner ? '' : ' tp-luxury-motion--una'}`} ref={marco} data-escena={escena}>
-    <div className="tp-luxury-motion__fijo" ref={fijo}>
-      <div className="tp-luxury-motion__pista" ref={pista}>
-        <section suppressHydrationWarning className={`tp-luxury-hero${!portada || portada === PORTADA_LUXURY ? ' tp-luxury-hero--foto-ejemplo' : ''}${portadaMovil ? ' tp-luxury-hero--con-movil' : ''}`} aria-label={`Bienvenidos a ${titulo}`}
-          style={{ ...fondo(portada, PORTADA_LUXURY), ...(portadaMovil ? { ['--tp-portada-movil' as string]: `url("${portadaMovil}")` } : {}), ...variables }}>
-          {alternas.length > 0 && <script suppressHydrationWarning dangerouslySetInnerHTML={{ __html:
-            `(function(s){var i=Math.floor(Math.random()*${alternas.length + 1});if(i)s.setAttribute('data-alterna',String(i))})(document.currentScript.parentElement)` }} />}
-          <nav className="tp-luxury-nav" aria-label="Navegación de la página">
-            <a className="tp-luxury-brand" href={inicioHref} aria-label={`${titulo}, inicio`}>
-              {logo && <span className="tp-luxury-brand__logo" style={{ backgroundImage: `url("${logo}")` }} aria-hidden="true" />}
-              <span>{titulo}</span>
-            </a>
-            {segundoBanner && <span className="tp-luxury-nav__paso">01 / 02</span>}
-            {catalogoDisponible && <a href="#catalogo">Servicios</a>}
-            {catalogoProductosDisponible && <a href="#catalogo-productos">Catálogo</a>}
-          </nav>
-          <div className="tp-luxury-hero__contenido">
-            {etiqueta && <span className="tp-luxury-hero__etiqueta">{etiqueta}</span>}
-            <h1>{titulo}</h1>
-            {frase && <p>{frase}</p>}
-            <div className="tp-luxury-hero__acciones">
-              <a className="tp-luxury-hero__cta" href={reservarHref}>Agendar una cita <ArrowRight size={19} aria-hidden="true" /></a>
-              {catalogoProductosDisponible && <a className="tp-luxury-hero__cta tp-luxury-hero__cta--secundario" href="#catalogo-productos">Ver catálogo <ArrowDown size={19} aria-hidden="true" /></a>}
-            </div>
-          </div>
-          {segundoBanner
-            ? <button type="button" className="tp-luxury-motion__siguiente" onClick={() => irAEscena(1)}>Explorar <ArrowRight size={18} aria-hidden="true" /></button>
-            : catalogoDisponible && <a className="tp-luxury-motion__siguiente" href="#catalogo">Ver servicios <ArrowDown size={18} aria-hidden="true" /></a>}
-        </section>
-        {segundoBanner && <section className="tp-luxury-hero tp-luxury-hero--servicio" aria-label={servicio?.nombre || `Servicios de ${titulo}`} style={fondo(portadaSecundaria, FOTOS_SERVICIOS_LUXURY.corte)}>
-          <div className="tp-luxury-hero__panel">
-            <span className="tp-luxury-hero__etiqueta">02 / 02 · SERVICIO DESTACADO</span>
-            <h2>{servicio?.nombre || titulo}</h2>
-            {servicio?.descripcion && <p>{servicio.descripcion}</p>}
-            <div className="tp-luxury-hero__panel-pie">
-              {servicio?.precio && <strong>{servicio.precio}</strong>}
-              <a href={reservarHref}>Elegir horario <ArrowRight size={18} aria-hidden="true" /></a>
-            </div>
-          </div>
-          {catalogoDisponible && <a className="tp-luxury-motion__siguiente" href="#catalogo">Ver servicios <ArrowDown size={18} aria-hidden="true" /></a>}
-        </section>}
+  return <div className="tp-luxury-banners" data-orientacion={horizontal ? 'horizontal' : 'vertical'} ref={zona}>
+    <div className="tp-luxury-banners__ventana" ref={ventana}>
+    <div className="tp-luxury-banners__pista" ref={carril}>
+    <section className={`tp-luxury-hero${portada === PORTADA_LUXURY ? ' tp-luxury-hero--foto-ejemplo' : ''}${portadaMovil ? ' tp-luxury-hero--con-movil' : ''}`} aria-label={`Bienvenidos a ${titulo}`}>
+      <FotoPortada className="tp-luxury-hero__foto" src={portada} movil={portadaMovil} respaldo={PORTADA_LUXURY} prioritaria />
+      <nav className="tp-luxury-nav" aria-label="Navegación de la página">
+        <a className="tp-luxury-brand" href={inicioHref} aria-label={`${titulo}, inicio`}>
+          {logo && <span className="tp-luxury-brand__logo" style={{ backgroundImage: `url("${logo}")` }} aria-hidden="true" />}
+          <span>{titulo}</span>
+        </a>
+        {catalogoDisponible && <a className="tp-luxury-nav__enlace" href="#catalogo">Servicios</a>}
+        {catalogoProductosDisponible && <a className="tp-luxury-nav__enlace" href="#catalogo-productos">Catálogo</a>}
+        {horizontal && <button type="button" className="tp-luxury-hero__flecha" aria-label="Siguiente panel" onClick={() => mostrarBanner(true)}><ChevronRight size={23} aria-hidden="true" /></button>}
+      </nav>
+      <div className="tp-luxury-hero__contenido">
+        {etiqueta && <span className="tp-luxury-hero__etiqueta">{etiqueta}</span>}
+        <h1 tabIndex={-1} ref={principal}>{titulo}</h1>
+        {frase && <p>{frase}</p>}
+        <div className="tp-luxury-hero__acciones">
+          <a className="tp-luxury-hero__cta" href={reservarHref}><CalendarDays size={21} aria-hidden="true" /> Reservar una cita</a>
+          {catalogoDisponible && <a className="tp-luxury-hero__cta tp-luxury-hero__cta--secundario" href="#catalogo">Ver servicios <ArrowDown size={19} aria-hidden="true" /></a>}
+        </div>
+        {contactoEjemplo ? <EnlacesContactoBarberiaEjemplo contacto={contactoEjemplo} clase="tp-luxury-hero__contacto" />
+          : contacto && (contacto.llegar || contacto.whatsapp) && <nav className="reserva-demo-enlaces tp-luxury-hero__contacto" aria-label="Ubicación y contacto">
+            {contacto.llegar && <a href={contacto.llegar.href} {...(contacto.llegar.href.startsWith('http') ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
+              <MapPin size={18} aria-hidden="true" /><span><strong>Cómo llegar</strong>{contacto.llegar.detalle && <small>{contacto.llegar.detalle}</small>}</span>
+            </a>}
+            {contacto.whatsapp && <a href={contacto.whatsapp} target="_blank" rel="noopener noreferrer">
+              <MessageCircle size={18} aria-hidden="true" /><span><strong>WhatsApp</strong></span>
+            </a>}
+          </nav>}
       </div>
-      <span className="tp-luxury-motion__progreso" ref={progreso} aria-hidden="true" hidden={!segundoBanner} />
+      {horizontal && <p className="tp-luxury-hero__guia"><ArrowDown size={16} aria-hidden="true" /> Desliza hacia abajo para explorar</p>}
+    </section>
+    {horizontal && <section className="tp-luxury-hero tp-luxury-hero--servicio" aria-labelledby="tp-luxury-destacado">
+      <FotoPortada className="tp-luxury-hero__foto" src={portadaSecundaria || servicio?.foto || FOTOS_SERVICIOS_LUXURY.corte} respaldo={FOTOS_SERVICIOS_LUXURY.corte} />
+      <button type="button" className="tp-luxury-hero__flecha" aria-label="Panel anterior" onClick={() => mostrarBanner(false)}><ChevronLeft size={23} aria-hidden="true" /></button>
+      <div className="tp-luxury-hero__panel">
+        {servicio && <span className="tp-luxury-hero__etiqueta">Servicio destacado</span>}
+        <h2 id="tp-luxury-destacado" tabIndex={-1} ref={destacado}>{servicio?.nombre || titulo}</h2>
+        {servicio?.descripcion && <p>{servicio.descripcion}</p>}
+        {servicio?.precio && <strong className="tp-luxury-hero__precio">{servicio.precio}</strong>}
+        <div className="tp-luxury-hero__acciones">
+          <a className="tp-luxury-hero__cta" href={reservarHref}>Elegir horario <ArrowRight size={19} aria-hidden="true" /></a>
+        </div>
+      </div>
+    </section>}
+    </div>
     </div>
   </div>;
 }

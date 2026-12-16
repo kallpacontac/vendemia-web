@@ -38,6 +38,7 @@ import {
 import { fechaCorta, urlWhatsApp } from '@/modules/tu-pagina/dominio/envio';
 import { soles, validarCliente, type ErroresCliente, type Escaparate, type Item } from '@/modules/tu-pagina/dominio/tienda';
 import { CamposCliente, useCliente, useEnviar } from '@/modules/tu-pagina/publico/Escaparate';
+import { enfocarPasoEjemplo, useGuiaEjemplo } from './GuiaEjemplo';
 
 const DIAS_A_LA_VISTA = 14;
 
@@ -125,6 +126,14 @@ export default function TablaCanchas({ esc, cfg, slug, whatsapp, negocio, ejempl
   const [sel, setSel] = useState<Seleccion | null>(null);
   const [avisame, setAvisame] = useState<{ item: Item; inicio: string } | null>(null);
   const [hecho, setHecho] = useState<Terminada | null>(null);
+  const guiar = useGuiaEjemplo();
+
+  function elegirTipo(nuevo: string) {
+    setTipo(nuevo);
+    setSel(null);
+    setAvisame(null);
+    if (ejemplo) guiar('cancha-demo-dia');
+  }
 
   // Lo que ya se reservó en esta demo sigue ocupado al volver desde el panel del dueño.
   useEffect(() => {
@@ -210,25 +219,25 @@ export default function TablaCanchas({ esc, cfg, slug, whatsapp, negocio, ejempl
       {tipos.length > 1 && <section className="tp-canchas__paso" aria-label="Modalidad de fútbol">
         <div className="tp-canchas__paso-titulo"><span>01</span><h2>¿Cuántos juegan?</h2></div>
         <div className="tp-canchas__tipos" role="group" aria-label="Modalidad">
-          {tipos.map((t) => <button key={t} type="button" className="tp-canchas__tipo" aria-pressed={tipo === t} onClick={() => { setTipo(t); setSel(null); setAvisame(null); }}>{t}</button>)}
-          <button type="button" className="tp-canchas__tipo" aria-pressed={!tipo} onClick={() => { setTipo(''); setSel(null); setAvisame(null); }}>Todas</button>
+          {tipos.map((t) => <button key={t} type="button" className="tp-canchas__tipo" aria-pressed={tipo === t} onClick={() => elegirTipo(t)}>{t}</button>)}
+          <button type="button" className="tp-canchas__tipo" aria-pressed={!tipo} onClick={() => elegirTipo('')}>Todas</button>
         </div>
       </section>}
 
       <section className="tp-canchas__paso" aria-label="Elegir día">
-        <div className="tp-canchas__paso-titulo"><span>{tipos.length > 1 ? '02' : '01'}</span><h2>Elige el día</h2><div className="tp-canchas__flechas">
+        <div className="tp-canchas__paso-titulo"><span>{tipos.length > 1 ? '02' : '01'}</span><h2 className="demo-guia-destino" id={ejemplo ? 'cancha-demo-dia' : undefined} tabIndex={ejemplo ? -1 : undefined}>Elige el día</h2><div className="tp-canchas__flechas">
           <button type="button" aria-label="Semana anterior" disabled={paginaDias === 0} onClick={() => moverDias(paginaDias - 1)}><ChevronLeft size={18} /></button>
           <button type="button" aria-label="Semana siguiente" disabled={(paginaDias + 1) * 7 >= dias.length} onClick={() => moverDias(paginaDias + 1)}><ChevronRight size={18} /></button>
         </div></div>
         <div className="tp-canchas__dias" role="group" aria-label="Días disponibles">
-          {diasVisibles.map((f) => <button key={f} type="button" aria-pressed={dia === f} onClick={() => { setDia(f); setSel(null); setAvisame(null); }}>
+          {diasVisibles.map((f) => <button key={f} type="button" aria-pressed={dia === f} onClick={() => { setDia(f); setSel(null); setAvisame(null); if (ejemplo) guiar('cancha-demo-hora'); }}>
             <small>{etiquetaDia(f, esc.hoy)}</small><b>{f.slice(8, 10)}</b><span>{fechaCorta(f).split(' ').slice(2).join(' ')}</span>
           </button>)}
         </div>
       </section>
 
       <section className="tp-canchas__paso" aria-label="Elegir cancha y horario">
-        <div className="tp-canchas__paso-titulo"><span>{tipos.length > 1 ? '03' : '02'}</span><h2>Cancha y horario</h2></div>
+        <div className="tp-canchas__paso-titulo"><span>{tipos.length > 1 ? '03' : '02'}</span><h2 className="demo-guia-destino" id={ejemplo ? 'cancha-demo-hora' : undefined} tabIndex={ejemplo ? -1 : undefined}>Cancha y horario</h2></div>
         <p className="tp-canchas__ayuda">{fechaCorta(dia)} · Toca una hora disponible para reservar.</p>
         <div className="tp-canchas__lista">
           {visibles.map((c) => {
@@ -301,12 +310,20 @@ function Confirmar({ item, sel, precio, adelanto, slug, direccion, ejemplo, alCe
   const { enviar, enviando } = useEnviar('/api/tu-pagina/publico/reserva');
   const minutos = item.duracion * sel.turnos;
   const sugerencias = ['Agua', 'Gatorade', 'Piqueos y snacks'];
+  const guiar = useGuiaEjemplo();
+
+  useEffect(() => {
+    if (ejemplo) enfocarPasoEjemplo('cancha-demo-reserva');
+  }, [ejemplo]);
 
   async function reservar() {
     const e = validarCliente(cliente);
     setErrores(e);
     setFallo('');
-    if (Object.keys(e).length) return;
+    if (Object.keys(e).length) {
+      if (ejemplo) guiar(e.nombre ? 'tp-nombre' : 'tp-tel');
+      return;
+    }
     if (ejemplo) {
       const apartada = adelanto > 0;
       alTerminar({ codigo: 'R-DEMO', telefono: cliente.telefono, cliente: cliente.nombre.trim(), precio, apartada, adelanto, mensaje: mensajeCancha('R-DEMO', { cancha: item.nombre, inicio: sel.inicio, minutos, precio, nombre: cliente.nombre, extras, apartada, adelanto }) });
@@ -327,8 +344,8 @@ function Confirmar({ item, sel, precio, adelanto, slug, direccion, ejemplo, alCe
   return (
     <section className="tp-canchas__hoja" role="dialog" aria-modal="true" aria-label="Completar reserva">
       <div className="tp-canchas__hoja-cabeza">
-        <h2>Tu reserva</h2>
-        <button type="button" className="tp-canchas__cerrar" aria-label="Quitar selección" autoFocus onClick={alCerrar}><X size={18} aria-hidden="true" /></button>
+        <h2 id={ejemplo ? 'cancha-demo-reserva' : undefined} tabIndex={ejemplo ? -1 : undefined}>Tu reserva</h2>
+        <button type="button" className="tp-canchas__cerrar" aria-label={ejemplo ? 'Volver a horarios' : 'Quitar selección'} autoFocus={!ejemplo} onClick={alCerrar}><X size={18} aria-hidden="true" /></button>
       </div>
       <div className="tp-reserva-resumen"><dl>
         <div><dt>Cancha</dt><dd>{item.nombre}{item.familia ? ` · ${item.familia}` : ''}</dd></div>
@@ -345,6 +362,7 @@ function Confirmar({ item, sel, precio, adelanto, slug, direccion, ejemplo, alCe
         <p>Selecciona lo que te interese y lo pediremos por WhatsApp al confirmar. Precio y disponibilidad a consultar.</p>
         <div role="group" aria-label="Complementos sugeridos">{sugerencias.map((extra) => <button type="button" key={extra} aria-pressed={extras.includes(extra)} onClick={() => setExtras((actuales) => actuales.includes(extra) ? actuales.filter((x) => x !== extra) : [...actuales, extra])}>{extras.includes(extra) && <Check size={14} aria-hidden="true" />}{extra}</button>)}</div>
       </div>
+      {ejemplo && <button type="button" className="tp-boton tp-boton--suave" onClick={() => guiar('tp-nombre')}>Ir a tus datos <ArrowRight size={16} aria-hidden="true" /></button>}
       <CamposCliente d={cliente} errores={errores} alCambiar={(k, v) => { setCliente((c) => ({ ...c, [k]: v })); setErrores((x) => ({ ...x, [k]: undefined })); }} />
       {fallo && <p className="tp-aviso" role="alert">{fallo}</p>}
       <button type="button" className="tp-boton" disabled={enviando} onClick={() => void reservar()}>{enviando ? 'Reservando…' : <>{adelanto > 0 ? 'Apartar mi cancha' : 'Confirmar reserva'} <ArrowRight size={18} aria-hidden="true" /></>}</button>
@@ -361,15 +379,19 @@ function Avisame({ item, inicio, slug, negocio, ejemplo, alCerrar }: { item: Ite
   const [horaLibre, setHoraLibre] = useState(false);
   const [listo, setListo] = useState(false);
   const { enviar, enviando } = useEnviar('/api/tu-pagina/publico/avisame');
+  const guiar = useGuiaEjemplo();
 
   async function apuntar() {
     const e = validarCliente(cliente);
     setErrores(e);
     setFallo('');
     setHoraLibre(false);
-    if (Object.keys(e).length) return;
-    if (!acepta) { setFallo('Marca la casilla para que podamos escribirte.'); return; }
-    if (ejemplo) { setListo(true); return; }
+    if (Object.keys(e).length) {
+      if (ejemplo) guiar(e.nombre ? 'tp-nombre' : 'tp-tel');
+      return;
+    }
+    if (!acepta) { setFallo('Marca la casilla para que podamos escribirte.'); if (ejemplo) guiar('cancha-demo-acepta'); return; }
+    if (ejemplo) { setListo(true); guiar('cancha-demo-aviso-listo'); return; }
     const j = await enviar({ slug, item: item.id, inicio, nombre: cliente.nombre, telefono: cliente.telefono, acepta: true, web: '' });
     if (j.status === 'ok') { recordar(cliente); setListo(true); return; }
     if (j.errores) setErrores(j.errores as ErroresCliente);
@@ -386,12 +408,12 @@ function Avisame({ item, inicio, slug, negocio, ejemplo, alCerrar }: { item: Ite
       <p className="tp-lead">{item.nombre} · {fechaCorta(inicio.slice(0, 10))}, {inicio.slice(11, 16)}</p>
       <p className="tp-canchas__aviso-intro">Deja solo tu nombre y celular. Si se libera, {negocio || 'el negocio'} podrá avisarte por WhatsApp. Esto no aparta la cancha.</p>
       {listo ? (
-        <p className="tp-canchas__ok" role="status"><Check size={18} aria-hidden="true" /> {ejemplo ? 'Así funcionaría el aviso. En esta muestra no se guardó ni envió nada.' : 'Listo. Dejaste tus datos para esta cancha y hora. Si se libera, podrán contactarte por WhatsApp.'}</p>
+        <p className="tp-canchas__ok" id={ejemplo ? 'cancha-demo-aviso-listo' : undefined} tabIndex={ejemplo ? -1 : undefined} role="status"><Check size={18} aria-hidden="true" /> {ejemplo ? 'Así funcionaría el aviso. En esta muestra no se guardó ni envió nada.' : 'Listo. Dejaste tus datos para esta cancha y hora. Si se libera, podrán contactarte por WhatsApp.'}</p>
       ) : (
         <>
           <CamposCliente d={cliente} errores={errores} alCambiar={(k, v) => { setCliente((c) => ({ ...c, [k]: v })); setErrores((x) => ({ ...x, [k]: undefined })); }} />
           <label className="tp-canchas__acepto">
-            <input type="checkbox" checked={acepta} onChange={(e) => setAcepta(e.target.checked)} />
+            <input id={ejemplo ? 'cancha-demo-acepta' : undefined} type="checkbox" checked={acepta} onChange={(e) => setAcepta(e.target.checked)} />
             <span>Acepto que {negocio || 'el negocio'} me escriba por WhatsApp para avisarme de esta hora.</span>
           </label>
           {fallo && <p className="tp-aviso" role="alert">{fallo}</p>}

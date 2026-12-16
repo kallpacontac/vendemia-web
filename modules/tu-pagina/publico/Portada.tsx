@@ -19,6 +19,7 @@ import LlamarMesero from '@/modules/tu-pagina/publico/LlamarMesero';
 import { paginaDe } from '@/modules/tu-pagina/servidor/pagina';
 import { escaparateDe } from '@/modules/tu-pagina/servidor/escaparate';
 import { urlWhatsApp } from '@/modules/tu-pagina/dominio/envio';
+import { urlMapa } from '@/modules/tu-pagina/dominio/adelantoCitas';
 import { disposicionDe, pedidoGastronomicoDe, plantillaPorDefecto, plantillaValida, tipoPagina } from '@/modules/tu-pagina/dominio/plantillas';
 import { esPlantillaEjemplo } from '@/modules/tu-pagina/dominio/ejemplo';
 import { fotoDePlantilla } from '@/modules/tu-pagina/dominio/fotos';
@@ -27,6 +28,8 @@ import { FOTOS_SERVICIOS_LUXURY } from '@/modules/tu-pagina/dominio/fotos';
 import { soles } from '@/modules/tu-pagina/dominio/tienda';
 import { conCanchas } from '@/modules/tu-pagina/dominio/canchas';
 import AgendaPortada from '@/modules/tu-pagina/publico/AgendaPortada';
+import TurnosPortada from '@/modules/tu-pagina/publico/TurnosPortada';
+import { fotoEnCirculo } from '@/modules/fideliza/dominio/encuadre';
 import CanchasPortada from '@/modules/tu-pagina/publico/CanchasPortada';
 import EstadoHorario from '@/modules/tu-pagina/publico/EstadoHorario';
 import { CartaSoloVer } from '@/modules/tu-pagina/publico/CartaMesa';
@@ -57,6 +60,7 @@ export default async function Portada({ params, searchParams }: Props) {
   const tipo = tipoPagina(p.secciones);
   const plantilla = plantillaValida(p.plantilla) ? p.plantilla : plantillaPorDefecto(tipo);
   const esLuxury = plantilla === 'luxury' && p.secciones.apariencia?.plantillaActiva && p.secciones.reservar;
+  const esTurnos = plantilla === 'turnos' && p.secciones.apariencia?.plantillaActiva && p.secciones.reservar;
   const conEscaparate = Boolean(p.secciones.catalogo || p.secciones.reservar);
   const [escTodo, tarjeta] = await Promise.all([
     conEscaparate ? escaparateDe(p.slug, p.secciones) : Promise.resolve(null),
@@ -93,7 +97,16 @@ export default async function Portada({ params, searchParams }: Props) {
   const reservaGrande = !envioPrimero && tipo !== 'tienda' && !esLuxury;
   // «En video», después del catálogo (secciones.apariencia.videos). Sin videos, nada.
   // «Nuestras sedes» (secciones.citas.sedes, con 2 o más), antes de los videos.
-  const sedes = <SedesNegocio sedes={escTodo?.sedes ?? []} club={tarjeta?.nombre} reservarHref={p.secciones.reservar ? `./${p.slug}/reservar${consultaVista(searchParams)}` : undefined} />;
+  // Portada Luxury (16-dic-2026, como en el ejemplo): «Cómo llegar» baja a «Nuestras sedes» si hay
+  // 2 o más, o abre el mapa de la única; y WhatsApp, si el negocio lo enseña.
+  const listaSedes = escTodo?.sedes ?? [];
+  const contactoPortada = {
+    llegar: listaSedes.length >= 2 ? { href: '#sedes', detalle: `Nuestras ${listaSedes.length} sedes` }
+      : listaSedes[0]?.direccion ? { href: urlMapa(listaSedes[0]), detalle: listaSedes[0].direccion } : undefined,
+    whatsapp: p.whatsapp && p.secciones.apariencia?.mostrarWhatsapp !== false
+      ? urlWhatsApp(p.whatsapp, `Hola, ${p.titulo}. Quisiera consultar sobre las citas.`) : undefined,
+  };
+  const sedes = <SedesNegocio sedes={listaSedes} club={tarjeta?.nombre} reservarHref={p.secciones.reservar ? `./${p.slug}/reservar${consultaVista(searchParams)}` : undefined} />;
   const videos = <VideosNegocio videos={videosDe(p.secciones.apariencia)} titulo={p.secciones.apariencia?.tituloVideos?.trim() || `Así se vive ${p.titulo}`} />;
 
   // Las demos de agenda y la página del negocio comparten ahora la misma
@@ -147,6 +160,7 @@ export default async function Portada({ params, searchParams }: Props) {
       puedePedir={Boolean(p.secciones.catalogo)}
       puedeReservar={Boolean(p.secciones.reservar)}
       plantillaLuxury={Boolean(esLuxury)}
+      agendaEstilo={esTurnos ? 'lista' : undefined}
       agendaNombre={p.titulo}
       catalogoLuxuryDestacado={catalogoLuxuryDestacado}
       vistaServiciosLuxury={p.secciones.apariencia?.vistaServiciosLuxury}
@@ -156,6 +170,22 @@ export default async function Portada({ params, searchParams }: Props) {
       apariencia={p.secciones.apariencia}
     />
   );
+
+  if (esTurnos) {
+    const apariencia = p.secciones.apariencia ?? {};
+    return <Marco pagina={p} portada tarjeta={tarjeta}>
+      <TurnosPortada titulo={p.titulo} frase={p.frase} logo={fotoEnCirculo(p.logo_url) || undefined}
+        portada={apariencia.mostrarBanner !== false ? p.portada_url || fotoDePlantilla(apariencia, tipo, plantilla) || undefined : undefined}
+        reservarHref={reservables.length ? `./${p.slug}/reservar${consultaVista(searchParams)}` : undefined} conServicios={reservables.length > 0} />
+      <main className="tp-turnos-contenido">
+        {estadoHorario}
+        {catalogo}
+        {envio && <div className="tp-acciones">{envio}</div>}
+        {sedes}
+        {videos}
+      </main>
+    </Marco>;
+  }
 
   if (canchas && plantilla === 'canchas' && p.secciones.apariencia?.plantillaActiva) return (
     <Marco pagina={p} portada tarjeta={tarjeta}>
@@ -184,7 +214,7 @@ export default async function Portada({ params, searchParams }: Props) {
 
   return (
     <Marco pagina={p} portada tarjeta={tarjeta}>
-      <Cabecera pagina={p} fotoDestacada={fotoDestacada} servicioDestacado={servicioDestacado} catalogoDisponible={hayItems} catalogoProductosDisponible={catalogoLuxuryDestacado} />
+      <Cabecera pagina={p} fotoDestacada={fotoDestacada} servicioDestacado={servicioDestacado} catalogoDisponible={hayItems} catalogoProductosDisponible={catalogoLuxuryDestacado} vista={consultaVista(searchParams)} contacto={contactoPortada} />
       <div className="tp-hoja">
         {estadoHorario}
         {/* Enlaces relativos a propósito: valen igual en tienda o agenda (host/<negocio>) y en /tu-pagina/<negocio>. */}

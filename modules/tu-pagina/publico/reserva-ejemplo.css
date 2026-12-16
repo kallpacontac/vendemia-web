@@ -1,0 +1,28 @@
+.reserva-demo-horas { --reserva-acento: var(--turnos-acento, #78542b); display: grid; gap: 10px; margin-top: 12px; }
+.reserva-demo-horas > p { margin: 0; font-size: 14px; }
+.reserva-demo-horas__franjas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.reserva-demo-horas__opciones { display: grid; grid-template-columns: repeat(auto-fill, minmax(67px, 1fr)); gap: 7px; }
+.reserva-demo-horas button { display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 46px; padding: 5px; border: 1px solid #ded6c9; border-radius: 9px; background: #fff; color: inherit; font: inherit; cursor: pointer; }
+.reserva-demo-horas__franjas button { min-height: 58px; font-size: 14px; }
+.reserva-demo-horas__franjas small { color: #5d554d; font-size: 12px; }
+.reserva-demo-horas button[aria-pressed="true"] { border-color: var(--reserva-acento); background: #f6ebe0; box-shadow: inset 0 0 0 1px var(--reserva-acento); color: #382518; }
+.reserva-demo-horas__elegida { padding: 8px 10px; background: #f6ebe0; border-radius: 8px; }
+.reserva-demo-contacto { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.reserva-demo-contacto > div { display: grid; align-content: start; gap: 5px; min-width: 0; }
+.reserva-demo-contacto label { font-size: 15px; font-weight: 750; }
+.reserva-demo-contacto input { box-sizing: border-box; width: 100%; min-width: 0; min-height: 48px; padding: 10px 12px; border: 1px solid #bdb4a8; border-radius: 8px; background: #fff; color: #241f19; font: inherit; font-size: 16px; }
+.reserva-demo-contacto input[aria-invalid="true"] { border-color: #a13525; }
+.reserva-demo-contacto__telefono { display: flex; align-items: center; gap: 7px; }
+.reserva-demo-contacto__telefono > span { flex: none; color: #5d554d; }
+.reserva-demo-contacto small { color: #5d554d; font-size: 13px; }
+.reserva-demo-contacto [role="alert"] { color: #a13525; }
+.reserva-demo-enlaces { display: grid; align-items: stretch; }
+.reserva-demo-enlaces a { display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 44px; padding: 6px 8px; color: inherit; text-decoration: none; border-radius: 7px; }
+.reserva-demo-enlaces a:hover strong, .reserva-demo-enlaces a:focus-visible strong { text-decoration: underline; text-underline-offset: 3px; }
+.reserva-demo-enlaces svg { flex: none; }
+.reserva-demo-enlaces span { display: grid; min-width: 0; }
+.reserva-demo-enlaces strong { font-size: 13px; line-height: 1.2; }
+.reserva-demo-enlaces small { margin-top: 2px; font-size: 11px; line-height: 1.25; overflow-wrap: anywhere; }
+@media (max-width: 560px) {
+  .reserva-demo-contacto { grid-template-columns: minmax(0, 1fr); }
+}

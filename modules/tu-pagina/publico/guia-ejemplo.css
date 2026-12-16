@@ -1,0 +1,2 @@
+.demo-guia-destino { scroll-margin-block: 16px; }
+.demo-guia-destino[tabindex="-1"]:focus { outline: none; }

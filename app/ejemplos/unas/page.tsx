@@ -31,7 +31,7 @@ const tarjeta: TarjetaPublica = {
   premio: 'un esmaltado en gel gratis', meta: 6, trazo: trazoSello('gema'), url: '#tarjeta',
 };
 
-export default function PaginaUnasEjemplo() {
+export default function PaginaUnasEjemplo({ searchParams }: { searchParams?: { servicio?: string } }) {
   const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const pagina: PaginaPublica = {
     slug: 'luna-unas-ejemplo', version: 1, titulo: 'Luna Uñas', frase: 'Manicure, diseño y cuidado para que cada detalle hable de ti.',
@@ -43,5 +43,5 @@ export default function PaginaUnasEjemplo() {
     familias: ['Estudio de uñas'], items: servicios,
     agenda: { horario: {}, paso: 30, equipo: [], bloqueos: [], ocupados: [] },
   };
-  return <Marco pagina={pagina} portada><UnasPortada pagina={pagina} esc={esc} tarjeta={tarjeta} reservarHref="#reserva" demo /><EjemplosNav actual="unas" /></Marco>;
+  return <Marco pagina={pagina} portada><UnasPortada pagina={pagina} esc={esc} tarjeta={tarjeta} reservarHref="#reserva" demo servicioDemo={searchParams?.servicio} /><EjemplosNav actual="unas" /></Marco>;
 }

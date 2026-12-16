@@ -748,52 +748,53 @@ html:has(.tp[data-plantilla='luxury']), body:has(.tp[data-plantilla='luxury']) {
 }
 .tp[data-plantilla='luxury'] > .tp-hoja { max-width: 1460px; padding: 0 clamp(18px, 4.5vw, 72px) 56px; }
 .tp-luxury-hero {
-  position: relative; display: flex; flex-direction: column; justify-content: space-between;
-  min-height: min(84svh, 820px); padding: clamp(22px, 3.4vw, 52px) clamp(20px, 5vw, 80px) clamp(50px, 7vw, 100px);
-  background: #181715 center / cover no-repeat; color: #fff; isolation: isolate;
+  position: relative; display: flex; flex-direction: column; gap: clamp(36px, 7vh, 80px);
+  min-height: 100vh; min-height: 100dvh; padding: clamp(22px, 3.4vw, 52px) clamp(20px, 5vw, 88px) clamp(48px, 7vw, 100px);
+  background: #181715; color: #fff; isolation: isolate;
 }
+.tp-luxury-hero__foto { position: absolute; inset: 0; z-index: -2; }
+.tp-luxury-hero__foto img { width: 100%; height: 100%; object-fit: cover; }
 .tp-luxury-hero::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(0,0,0,.78), rgba(0,0,0,.25) 65%), linear-gradient(0deg, rgba(0,0,0,.56), transparent 45%); }
-.tp-luxury-nav { display: flex; align-items: center; justify-content: space-between; gap: 24px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .15em; }
+.tp-luxury-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; font-size: 14px; font-weight: 700; }
 .tp-luxury-nav a { color: #fff; text-decoration: none; }
-.tp-luxury-nav > a:last-child { border-bottom: 1px solid rgba(255,255,255,.8); padding-bottom: 5px; }
-.tp-luxury-nav > a:not(.tp-luxury-brand) { white-space: nowrap; }
-.tp-luxury-brand { display: inline-flex; align-items: center; gap: 11px; max-width: 75%; }
+.tp-luxury-nav__enlace { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; text-decoration: underline !important; text-underline-offset: 5px; }
+.tp-luxury-brand { display: inline-flex; align-items: center; gap: 11px; min-height: 44px; margin-right: auto; overflow-wrap: anywhere; }
 .tp-luxury-brand__logo { width: 42px; height: 42px; flex: none; background: #fff center / cover no-repeat; border-radius: 50%; }
-.tp-luxury-hero__contenido { max-width: 790px; }
+.tp-luxury-hero__contenido { max-width: 860px; margin-top: auto; }
 .tp-luxury-hero__etiqueta { display: block; margin-bottom: 14px; color: #eee5d8; font-size: 12px; font-weight: 750; letter-spacing: .18em; text-transform: uppercase; }
-.tp-luxury-hero h1 { margin: 0; font-family: Georgia, 'Times New Roman', serif; font-size: clamp(64px, 10vw, 150px); line-height: .92; letter-spacing: -.06em; text-wrap: balance; overflow-wrap: anywhere; }
-.tp-luxury-hero p { max-width: 550px; margin: 25px 0 31px; color: rgba(255,255,255,.92); font-size: clamp(17px, 1.8vw, 23px); line-height: 1.5; }
-.tp-luxury-hero__cta { display: inline-flex; align-items: center; justify-content: center; gap: 14px; min-height: 54px; padding: 13px 24px; background: var(--tp-color); color: var(--tp-tinta) !important; text-decoration: none; font-weight: 750; border: 1px solid rgba(255,255,255,.35); transition: transform .2s ease, filter .2s ease; }
-.tp-luxury-hero__acciones { display: flex; flex-wrap: wrap; gap: 12px; }
-.tp-luxury-hero__cta--secundario { color: #fff !important; background: rgba(10,10,10,.25); border-color: rgba(255,255,255,.75); }
-.tp-luxury-hero__cta:hover { transform: translateY(-3px); filter: brightness(1.08); }
+.tp-luxury-hero h1, .tp-luxury-hero h2 { margin: 0; font-family: Georgia, 'Times New Roman', serif; overflow-wrap: anywhere; }
+.tp-luxury-hero h1 { font-size: clamp(44px, 8vw, 116px); line-height: .99; letter-spacing: -.05em; text-wrap: balance; }
+.tp-luxury-hero p { max-width: 550px; margin: 18px 0 0; color: rgba(255,255,255,.92); font-size: clamp(16px, 1.6vw, 21px); line-height: 1.5; overflow-wrap: anywhere; }
+.tp-luxury-hero__cta { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 58px; padding: 12px 24px; border: 1px solid transparent; border-radius: 9px; background: var(--tp-color); color: var(--tp-tinta) !important; font: inherit; font-size: 16px; font-weight: 800; text-decoration: none; text-align: center; cursor: pointer; }
+.tp-luxury-hero__cta svg { flex: none; }
+.tp-luxury-hero__acciones { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+.tp-luxury-hero__contacto { width: fit-content; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; margin-top: 12px; color: #fff; }
+.tp-luxury-hero__contacto a { color: #fff; background: #171717bc; border: 1px solid #ffffff55; }
+.tp-luxury-hero__contacto svg { color: var(--tp-color); }
+.tp-luxury-hero__contacto small { color: #eee5d8; }
+.tp-luxury-hero__cta--secundario { color: #fff !important; background: #171717bc; border-color: #ffffff80; }
+.tp-luxury-hero__cta:hover { filter: brightness(1.18); }
 .tp-luxury-hero a:focus-visible, .tp[data-plantilla='luxury'] button:focus-visible, .tp[data-plantilla='luxury'] a:focus-visible { outline: 3px solid var(--tp-color); outline-offset: 4px; }
-.tp-luxury-motion { position: relative; width: 100%; height: 200svh; }
-.tp-luxury-motion__fijo { position: sticky; top: 0; width: 100%; height: 100svh; overflow: hidden; background: #171717; touch-action: pan-y; }
-.tp-luxury-motion__pista { display: flex; width: 200%; height: 100%; will-change: transform; }
-.tp-luxury-motion .tp-luxury-hero { width: 50%; min-width: 50%; min-height: 100svh; height: 100svh; flex: none; }
-.tp-luxury-motion .tp-luxury-nav, .tp-luxury-motion .tp-luxury-hero__contenido, .tp-luxury-motion .tp-luxury-hero:not(.tp-luxury-hero--servicio) .tp-luxury-motion__siguiente { opacity: var(--tp-luxury-salida, 1); }
-.tp-luxury-motion__progreso { position: absolute; z-index: 5; top: 0; left: 0; width: 100%; height: 4px; background: var(--tp-color); transform: scaleX(0); transform-origin: left; pointer-events: none; }
-.tp-luxury-nav { position: relative; z-index: 2; }
-.tp-luxury-nav__paso { margin-left: auto; color: rgba(255,255,255,.8); font-size: 12px; letter-spacing: .1em; }
-.tp-luxury-motion__siguiente { position: absolute; right: clamp(20px, 5vw, 80px); bottom: clamp(20px, 4vw, 54px); display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 0; border: 0; border-bottom: 1px solid rgba(255,255,255,.8); background: transparent; color: #fff !important; cursor: pointer; font: inherit; font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; text-decoration: none; }
-.tp-luxury-hero--servicio { background-position: center; }
-.tp-luxury-hero--servicio::before { background: linear-gradient(270deg, rgba(0,0,0,.84), rgba(0,0,0,.18) 75%), linear-gradient(0deg, rgba(0,0,0,.4), transparent 40%); }
-.tp-luxury-hero__panel { width: min(490px, 44vw); margin: auto 0 auto auto; padding: 28px 0; opacity: var(--tp-luxury-entrada, 0); transform: translateY(22px); transition: transform .55s ease; }
-.tp-luxury-motion[data-escena='1'] .tp-luxury-hero__panel { transform: translateY(0); }
-.tp-luxury-hero--servicio .tp-luxury-motion__siguiente { opacity: var(--tp-luxury-entrada, 0); }
-.tp-luxury-hero__panel h2 { margin: 0; font: 500 clamp(58px, 7vw, 116px)/.94 Georgia, 'Times New Roman', serif; letter-spacing: -.06em; }
-.tp-luxury-hero__panel p { max-width: 450px; margin: 25px 0 30px; color: rgba(255,255,255,.86); font-size: clamp(16px, 1.5vw, 20px); }
-.tp-luxury-hero__panel-pie { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; }
-.tp-luxury-hero__panel-pie strong { font-size: 22px; font-weight: 700; }
-.tp-luxury-hero__panel-pie a { display: inline-flex; align-items: center; gap: 10px; min-height: 52px; padding: 12px 20px; background: var(--tp-color); color: var(--tp-tinta); text-decoration: none; font-weight: 750; }
+.tp-luxury-banners[data-orientacion='horizontal']::after { content: ''; display: block; height: clamp(400px, 90dvh, 960px); }
+.tp-luxury-banners[data-orientacion='horizontal'] .tp-luxury-banners__ventana { position: sticky; top: var(--tp-luxury-fijo-top, 0px); overflow: clip; }
+.tp-luxury-banners[data-orientacion='horizontal'] .tp-luxury-banners__pista { display: flex; }
+.tp-luxury-banners[data-orientacion='horizontal'] .tp-luxury-banners__pista > section { flex: 0 0 100%; min-width: 0; }
+.tp-luxury-hero .tp-luxury-hero__guia { position: absolute; bottom: 16px; left: clamp(20px, 5vw, 88px); display: flex; align-items: center; gap: 7px; margin: 0; font-size: 13px; font-weight: 700; }
 @media (prefers-reduced-motion: reduce) {
-  .tp-luxury-motion { height: auto; }
-  .tp-luxury-motion__fijo { position: relative; inset: auto; height: auto; }
-  .tp-luxury-motion__pista { width: 100%; transform: none !important; }
-  .tp-luxury-motion .tp-luxury-hero { width: 100%; min-width: 100%; min-height: min(760px, 90svh); height: auto; }
-  .tp-luxury-motion .tp-luxury-hero--servicio, .tp-luxury-motion__progreso, .tp-luxury-motion__siguiente { display: none; }
-  .tp-luxury-motion .tp-luxury-nav, .tp-luxury-motion .tp-luxury-hero__contenido { opacity: 1; }
+  .tp-luxury-banners[data-orientacion='horizontal']::after, .tp-luxury-hero .tp-luxury-hero__guia { display: none; }
+  .tp-luxury-banners[data-orientacion='horizontal'] .tp-luxury-banners__ventana { position: static; }
+  .tp-luxury-banners[data-orientacion='horizontal'] .tp-luxury-banners__pista { display: block; transform: none !important; }
+}
+.tp-luxury-hero__flecha { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 1px solid #ffffff80; border-radius: 50%; background: #171717bc; color: #fff; cursor: pointer; }
+.tp-luxury-hero__flecha:hover { background: #171717; }
+.tp-luxury-hero--servicio { justify-content: center; }
+.tp-luxury-hero--servicio > .tp-luxury-hero__flecha { position: absolute; top: clamp(22px, 3.4vw, 52px); right: clamp(20px, 5vw, 88px); }
+.tp-luxury-hero--servicio::before { background: linear-gradient(270deg, rgba(0,0,0,.84), rgba(0,0,0,.18) 75%), linear-gradient(0deg, rgba(0,0,0,.4), transparent 40%); }
+.tp-luxury-hero__panel { width: min(100%, 590px); margin-left: auto; }
+.tp-luxury-hero__panel h2 { font-size: clamp(32px, 4.4vw, 65px); font-weight: 500; line-height: 1.08; letter-spacing: -.035em; }
+.tp-luxury-hero__precio { display: block; margin-top: 18px; font-size: 22px; }
+@media (max-width: 700px) {
+  .tp-luxury-hero--con-movil .tp-luxury-hero__foto img { object-position: center top; }
 }
 .tp[data-plantilla='luxury'] .tp-catalogo { margin: 0; padding: 52px 0 36px; }
 .tp[data-plantilla='luxury'] .tp-catalogo__busqueda { max-width: 500px; margin-bottom: 24px; border-radius: 2px; }
@@ -816,7 +817,11 @@ html:has(.tp[data-plantilla='luxury']), body:has(.tp[data-plantilla='luxury']) {
 .tp[data-plantilla='luxury'] .tp-grid.tp-grid--luxury-horizontal { display: flex; gap: 16px; overflow-x: auto; padding: 2px 2px 12px; scroll-snap-type: x mandatory; overscroll-behavior-inline: contain; scrollbar-width: thin; }
 .tp[data-plantilla='luxury'] .tp-grid--luxury-horizontal .tp-tarjeta { flex: 0 0 clamp(260px, 30vw, 390px); flex-direction: column; scroll-snap-align: start; }
 .tp[data-plantilla='luxury'] .tp-grid--luxury-horizontal .tp-tarjeta__foto { width: 100%; min-height: 0; height: auto; aspect-ratio: 4 / 3; }
-.tp[data-plantilla='luxury'] .tp-tarjeta__reservar { display: inline-flex; align-items: center; gap: 12px; justify-self: start; margin-top: 9px; padding-bottom: 3px; border-bottom: 1px solid currentColor; color: #34302b; font-size: 13px; font-weight: 800; }
+.tp:is([data-plantilla='luxury'], [data-plantilla='turnos']) .tp-tarjeta__reservar {
+  display: inline-flex; align-items: center; gap: 8px; justify-self: start; min-height: 44px;
+  margin-top: 9px; padding: 8px 12px; border-radius: 8px;
+  background: var(--tp-color); color: var(--tp-tinta); font-size: 14px; font-weight: 800;
+}
 .tp[data-plantilla='luxury'] .tp-chip[aria-pressed='true'], .tp[data-plantilla='luxury'] .tp-boton, .tp[data-plantilla='luxury'] .tp-barra { background: var(--tp-color); color: var(--tp-tinta); }
 .tp[data-plantilla='luxury'] .tp-acciones { margin-top: 0; border-top: 1px solid var(--tp-borde); padding-top: 24px; }
 .tp[data-plantilla='luxury'] .tp-modulo--luxury-productos { margin-top: 42px; }
@@ -912,27 +917,13 @@ html:has(.tp[data-plantilla='luxury']), body:has(.tp[data-plantilla='luxury']) {
   .tp-luxury-reserva-real__panel .tp-horas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 560px) {
-  .tp-luxury-motion { height: 200dvh; }
-  .tp-luxury-motion__fijo { position: sticky; top: 0; height: 100dvh; overflow: hidden; touch-action: pan-y; }
-  .tp-luxury-motion .tp-luxury-hero { height: 100dvh; min-height: 100dvh; }
-  .tp-luxury-hero { min-height: min(740px, 82svh); padding: 20px 22px 50px; background-position: 62% center; }
-  .tp-luxury-hero--foto-ejemplo { background-position: 32% center; }
-  .tp-luxury-motion .tp-luxury-hero { padding: 22px 22px 74px; }
-  .tp-luxury-nav__paso { display: none; }
-  .tp-luxury-motion__siguiente { right: 22px; bottom: 18px; font-size: 11px; }
-  .tp-luxury-hero__panel { width: 100%; margin: auto 0 35px; opacity: var(--tp-luxury-entrada, 0); transform: none; }
-  .tp-luxury-hero__panel h2 { font-size: clamp(52px, 13vw, 78px); }
-  .tp-luxury-hero__panel p { margin: 18px 0 22px; }
-  .tp-luxury-hero__panel-pie a { min-height: 48px; }
-  .tp-luxury-hero::before { background: linear-gradient(0deg, rgba(0,0,0,.84), rgba(0,0,0,.08) 80%), linear-gradient(90deg, rgba(0,0,0,.33), transparent); }
-  .tp-luxury-nav { font-size: 11px; letter-spacing: .1em; }
-  .tp-luxury-hero h1 { font-size: clamp(55px, 14vw, 86px); }
-  .tp-luxury-hero p { margin: 16px 0 25px; font-size: 17px; }
+  .tp-luxury-hero { padding: 18px 20px 82px; }
+  .tp-luxury-hero--foto-ejemplo:not(.tp-luxury-hero--con-movil) .tp-luxury-hero__foto img { object-position: 32% center; }
+  .tp-luxury-hero::before { background: linear-gradient(0deg, #000e, #0008 55%, #0004 78%, #0009); }
+  .tp-luxury-hero h1 { font-size: clamp(38px, 12vw, 66px); }
+  .tp-luxury-hero__panel h2 { font-size: clamp(30px, 8vw, 44px); }
   .tp-luxury-hero__cta { width: 100%; }
   .tp-luxury-hero__acciones { flex-direction: column; }
-  .tp-luxury-hero__cta--secundario { background: rgba(10,10,10,.42); }
-  .tp-luxury-nav { flex-wrap: wrap; gap: 10px 16px; }
-  .tp-luxury-brand { max-width: 100%; margin-right: auto; }
   .tp-luxury-productos__cabecera .tp-seccion { font-size: 29px !important; }
   .tp-luxury-productos__controles button { width: 42px; }
   .tp[data-plantilla='luxury'] .tp-modulo--luxury-productos .tp-tarjeta { flex-basis: min(78vw, 320px); }
@@ -956,17 +947,7 @@ html:has(.tp[data-plantilla='luxury']), body:has(.tp[data-plantilla='luxury']) {
   .tp[data-plantilla='luxury'] .tp-luxury-reserva-real__panel .tp-ficha__desc { display: none; }
   .tp[data-plantilla='luxury'] .tp-luxury-reserva-real__panel .tp-campo { margin-top: 15px; }
 }
-/* Sin segundo banner: una sola escena, sin carril lateral (va después de los @media para ganarles). */
-.tp-luxury-motion.tp-luxury-motion--una { height: auto; }
-.tp-luxury-motion--una .tp-luxury-motion__pista { width: 100%; transform: none !important; }
-.tp-luxury-motion--una .tp-luxury-hero { width: 100%; min-width: 100%; }
-.tp-luxury-motion--una .tp-luxury-motion__progreso { display: none; }
-@media (max-width: 560px) and (prefers-reduced-motion: reduce) {
-  .tp-luxury-motion { height: auto; }
-  .tp-luxury-motion__fijo { position: relative; height: auto; }
-  .tp-luxury-motion .tp-luxury-hero { height: auto; min-height: min(760px, 90svh); }
-}
-@media (prefers-reduced-motion: reduce) { .tp-luxury-hero__cta, .tp[data-plantilla='luxury'] .tp-tarjeta__foto, .tp-luxury-reserva-real__panel .tp-opcion { transition: none; } .tp-luxury-reserva-real { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .tp[data-plantilla='luxury'] .tp-tarjeta__foto, .tp-luxury-reserva-real__panel .tp-opcion { transition: none; } .tp-luxury-reserva-real { animation: none; } }
 
 /* Agenda clara y editorial: el mismo lenguaje visual de las demostraciones,
    alimentado con los datos y la disponibilidad reales de cada negocio. */
@@ -1232,6 +1213,32 @@ body:has(.tp[data-plantilla='restaurante']) { margin: 0; }
 @keyframes tp-reserva-entrada { from { transform: translateY(10px); } to { transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) { .lx-reserva__panel, .lx-reserva__horas { animation: none; }.lx-reserva__dias button, .lx-reserva__horas button { transition: none; } }
 
+.lx-reserva__guia { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; justify-content: space-between; gap: 12px; width: min(1350px, calc(100% - 40px)); margin: 0 auto 12px; padding: 10px 16px; border: 1px solid #d9bd95; border-radius: 12px; background: #fbf0df; color: #302318; }
+.lx-reserva__guia-texto { display: grid; gap: 2px; }
+.lx-reserva__guia-texto small { color: #5e4932; font-size: 12px; }
+.lx-reserva__guia button { display: inline-flex; flex: none; align-items: center; gap: 6px; min-height: 44px; padding: 7px 10px; border: 1px solid #9d794b; border-radius: 8px; background: #fffaf3; color: #382518; font: inherit; font-size: 13px; font-weight: 750; cursor: pointer; }
+.lx-reserva--guiada .lx-reserva__servicio-info label { margin-top: 0; font-size: 15px; }
+.lx-reserva__paso + .lx-reserva__paso { margin-top: 26px; padding-top: 26px; border-top: 1px solid #e7e0d8; }
+.lx-reserva__paso h2 { margin: 0 0 12px; scroll-margin-top: 108px; font: 500 clamp(26px, 3.2vw, 42px)/1.08 Georgia, serif; letter-spacing: -.035em; }
+.lx-reserva__paso h2:focus { outline: none; }
+.lx-reserva__paso > p { margin: 0 0 12px; color: #62574b; }
+.lx-reserva__paso-cabecera { display: flex; align-items: start; justify-content: space-between; gap: 8px; }
+.lx-reserva--guiada .lx-reserva__dias { margin-top: 6px; }
+.lx-reserva--guiada .lx-reserva__flechas button { width: 44px; height: 44px; }
+.lx-reserva--guiada .lx-reserva__barberos small { font-size: 12px; }
+.lx-reserva--guiada .lx-reserva__confirmar { margin-top: 16px; }
+.lx-reserva__datos-elegidos { display: grid; gap: 10px; margin: 0; }
+.lx-reserva__datos-elegidos div { display: grid; grid-template-columns: minmax(90px, .4fr) minmax(0, 1fr); gap: 8px; }
+.lx-reserva__datos-elegidos dt { color: #62574b; }
+.lx-reserva__datos-elegidos dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  .lx-reserva--guiada .lx-reserva__barberos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 2px; overflow: visible; }
+  .lx-reserva__guia { width: calc(100% - 24px); padding: 7px 9px; }
+  .lx-reserva__guia strong { font-size: 14px; line-height: 1.25; }
+  .lx-reserva__guia button { font-size: 12px; }
+  .lx-reserva--guiada .lx-reserva__confirmar { width: 100%; }
+}
+
 /* ══════════════════════════════════════════════════════════════════════════
    LIBRO DE RECLAMACIONES (sql/0006)
    ══════════════════════════════════════════════════════════════════════════ */
@@ -1318,8 +1325,7 @@ body:has(.tp[data-plantilla='restaurante']) { margin: 0; }
 .tp[data-plantilla='restaurante'] .tp-hero--restaurante::before { background: linear-gradient(90deg, color-mix(in srgb, var(--tp-color) 32%, #090909) 0%, color-mix(in srgb, var(--tp-color) 18%, transparent) 62%, transparent 95%); }
 .tp[data-plantilla='restaurante'] .tp-chip__imagen, .tp[data-plantilla='restaurante'] .tp-tarjeta { box-shadow: 0 5px 22px var(--tp-shadow); }
 .tp[data-plantilla='restaurante'] .tp-tarjeta:hover { box-shadow: 0 12px 30px var(--tp-shadow); }
-.tp[data-plantilla='luxury'] .tp-tarjeta, .tp[data-plantilla='luxury'] .tp-tarjeta__pie b,
-.tp[data-plantilla='luxury'] .tp-tarjeta__reservar { color: var(--tp-ink); }
+.tp[data-plantilla='luxury'] .tp-tarjeta, .tp[data-plantilla='luxury'] .tp-tarjeta__pie b { color: var(--tp-ink); }
 .tp[data-plantilla='luxury'] .tp-luxury-productos__cabecera,
 .tp[data-plantilla='luxury'] .tp-luxury-productos__controles button,
 .tp[data-plantilla='luxury'] .tp-modulo--luxury-productos .tp-tarjeta { border-color: var(--tp-line); }
@@ -1700,20 +1706,6 @@ button.tp-canchas__casilla { cursor: pointer; }
 .tp-plazo--fin { display: block; border-radius: 16px; background: #fdecea; color: #7a271a; text-align: center; }
 /* Sin sede elegida: aviso en lugar de días y horas (cada sede tiene su aforo). */
 .tp-falta-sede { margin: 14px 0 4px; padding: 14px 16px; border: 1.5px dashed var(--tp-borde); border-radius: 18px; color: var(--tp-suave); font-size: 14px; text-align: center; }
-/* Luxury: portada propia del celular (apariencia.portadaLuxuryMovil). Gana al fondo en línea. */
-@media (max-width: 700px) {
-  .tp-luxury-hero.tp-luxury-hero--con-movil { background-image: var(--tp-portada-movil) !important; background-position: center top !important; }
-}
-/* Luxury: portada alterna elegida al azar en cada carga (apariencia.portadasLuxuryAlternas). */
-.tp-luxury-hero[data-alterna='1'] { background-image: var(--tp-alterna-1) !important; }
-.tp-luxury-hero[data-alterna='2'] { background-image: var(--tp-alterna-2) !important; }
-.tp-luxury-hero[data-alterna='3'] { background-image: var(--tp-alterna-3) !important; }
-@media (max-width: 700px) {
-  .tp-luxury-hero[data-alterna] { background-position: center top !important; }
-  .tp-luxury-hero[data-alterna='1'] { background-image: var(--tp-alterna-1-movil) !important; }
-  .tp-luxury-hero[data-alterna='2'] { background-image: var(--tp-alterna-2-movil) !important; }
-  .tp-luxury-hero[data-alterna='3'] { background-image: var(--tp-alterna-3-movil) !important; }
-}
 
 /* ── Promos de Mi página (dominio/promos.ts, 25-nov-2026) ─────────────────── */
 .tp-precio-antes { color: var(--tp-muted); font-weight: 500; margin-right: 4px; }
@@ -1721,20 +1713,24 @@ button.tp-canchas__casilla { cursor: pointer; }
 .tp-descuento-hecho { margin: 14px auto 0; max-width: 420px; padding: 10px 14px; border-radius: 12px; font-weight: 700; font-size: 14px;
   background: color-mix(in srgb, var(--tp-color) 12%, #ffffff); color: var(--tp-ink); }
 .tp-descuento-hecho--usado { font-weight: 500; background: #f3f3f1; color: var(--tp-muted); }
-.tp-popup { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 16px; background: rgba(12, 12, 14, .55);
-  animation: tp-popup-fondo .2s ease-out; }
+.tp-popup { position: fixed; inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 16px; border: 0; background: transparent; }
+.tp-popup[open] { display: grid; place-items: center; }
+.tp-popup::backdrop { background: rgba(12, 12, 14, .62); animation: tp-popup-fondo .2s ease-out; }
+body:has(.tp-popup[open]) { overflow: hidden; }
 .tp-popup__caja { position: relative; width: min(100%, 380px); max-height: calc(100dvh - 32px); overflow: auto; border-radius: 20px; background: #fff;
   color: #191919; box-shadow: 0 24px 60px rgba(0, 0, 0, .3); animation: tp-popup-entra .25s cubic-bezier(.2, .9, .3, 1.2); }
 .tp-popup__foto { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.tp-popup__foto[hidden] { display: none; }
 .tp-popup__cuerpo { padding: 20px 20px 22px; text-align: center; }
+.tp-popup__caja:not(:has(.tp-popup__foto:not([hidden]))) .tp-popup__cuerpo { padding-top: 62px; }
 .tp-popup__cuerpo h2 { margin: 0 0 8px; font-size: 22px; line-height: 1.2; color: var(--tp-ink, #191919); }
 .tp-popup__cuerpo p { margin: 0 0 16px; font-size: 15px; line-height: 1.45; color: #4a4a4a; white-space: pre-line; }
-.tp-popup__boton { display: flex; width: 100%; }
-.tp-popup__cerrar { position: absolute; top: 10px; right: 10px; display: grid; place-items: center; width: 34px; height: 34px; border: 0;
+.tp-popup__boton { display: flex; width: 100%; min-height: 54px; }
+.tp-popup__cerrar { position: absolute; top: 10px; right: 10px; display: grid; place-items: center; width: 44px; height: 44px; border: 0;
   border-radius: 50%; background: rgba(255, 255, 255, .92); color: #191919; cursor: pointer; box-shadow: 0 2px 8px rgba(0, 0, 0, .15); }
 @keyframes tp-popup-fondo { from { opacity: 0; } }
 @keyframes tp-popup-entra { from { opacity: 0; transform: translateY(16px) scale(.96); } }
-@media (prefers-reduced-motion: reduce) { .tp-popup, .tp-popup__caja { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .tp-popup::backdrop, .tp-popup__caja { animation: none; } }
 
 /* Descuento con Google (tu-pagina 0041). */
 .tp-google-desc{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 14px;padding:12px 14px;border-radius:14px;border:1px solid var(--tp-borde);background:var(--tp-papel);color:inherit;text-align:left}
@@ -1743,3 +1739,17 @@ button.tp-canchas__casilla { cursor: pointer; }
 .tp-google-desc__ir{flex:none;margin:0;white-space:nowrap}
 .tp-google-desc--ok{justify-content:flex-start;gap:8px;font-weight:600;font-size:14px}
 @media (max-width:520px){.tp-google-desc{flex-direction:column;align-items:stretch}}
+
+/* 16-dic-2026 · La guía de la reserva real (Escaparate › Reservar): «Paso X de N» con «Ir a este
+   paso», en el color del negocio. Pegada arriba mientras se baja (en la agenda, el widget recorta
+   con overflow y queda quieta arriba del calendario). Las anclas son marcas de alto 0. */
+.tp-guia-reserva { position: sticky; top: 8px; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 14px; padding: 9px 10px 9px 14px; border: 1px solid color-mix(in srgb, var(--tp-color) 50%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--tp-color) 14%, #fff); color: #2b2118; box-shadow: 0 6px 18px #00000012; }
+.tp-guia-reserva > div { display: grid; gap: 2px; min-width: 0; }
+.tp-guia-reserva small { font-size: 12px; opacity: .75; }
+.tp-guia-reserva strong { font-size: 14.5px; line-height: 1.25; }
+.tp-guia-reserva button { display: inline-flex; flex: none; align-items: center; gap: 6px; min-height: 42px; padding: 6px 10px; border: 1px solid color-mix(in srgb, var(--tp-color) 70%, #000); border-radius: 9px; background: #fff; color: inherit; font: inherit; font-size: 13px; font-weight: 750; cursor: pointer; }
+.tp-agenda-widget .tp-guia-reserva { position: static; }
+/* `clip` recorta las esquinas como `hidden`, pero no es un contenedor de scroll: la guía puede quedarse pegada. */
+.tp-luxury-reserva-real { overflow: clip; }
+.tp-paso-ancla { display: block; height: 0; scroll-margin-top: 96px; }
+@media (max-width: 420px) { .tp-guia-reserva { padding: 7px 8px 7px 11px; } .tp-guia-reserva strong { font-size: 13.5px; } .tp-guia-reserva button { font-size: 12px; } }

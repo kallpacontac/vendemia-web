@@ -21,3 +21,4 @@
 .ne-cafe .tp-mesero-dialogo input { border-color: #50514b; background: #292a26; color: #fff; }
 .ne-cafe .tp-mesero-primario { background: #e85e0b; }
 @media (max-width: 480px) { .tp-mesero-dialogo { padding: 24px 20px; } }
+.tp-mesero-editar { min-height: 44px; border: 0; background: transparent; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }

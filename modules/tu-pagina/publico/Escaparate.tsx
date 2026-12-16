@@ -21,7 +21,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Check, ChevronLeft, ChevronRight, Clock, MapPin, MessageCircle, Minus, Plus, Search, ShoppingBag, Stamp, Trash2, Users, X } from 'lucide-react';
+import { ArrowDown, Check, ChevronLeft, ChevronRight, Clock, MapPin, MessageCircle, Minus, Plus, Search, ShoppingBag, Stamp, Trash2, Users, X } from 'lucide-react';
 import type { TarjetaPublica } from '@/modules/tu-pagina/dominio/tarjeta';
 import { cap, vocabulario } from '@/lib/panel/vocabulario';
 import { fotoEnCirculo } from '@/modules/fideliza/dominio/encuadre';
@@ -48,6 +48,7 @@ import { CONTRA_ENTREGA, aPagarAntes, avisoAlPedir, metodosAlPedir } from '@/mod
 import { montoAdelanto, type Sede } from '@/modules/tu-pagina/dominio/adelantoCitas';
 import { precioConDescuento } from '@/modules/tu-pagina/dominio/promos';
 import { FIDELIZA_URL } from '@/modules/fideliza/dominio/config';
+import { useGuiaEjemplo } from './GuiaEjemplo';
 
 /**
  * El descuento con Google (tu-pagina 0041, 30-nov-2026). La vuelta de Google trae `#g=<token firmado>`:
@@ -941,6 +942,27 @@ export function useEnviar(ruta: string) {
   return { enviar, enviando };
 }
 
+/**
+ * La guía de la reserva (16-dic-2026, Alvaro: «aplicar la misma guía para que vaya directo al
+ * siguiente paso, independientemente del flujo»). Como en /ejemplos/barberia/reservar: arriba,
+ * «Paso X de N · qué toca» con «Ir a este paso»; y cada elección baja sola al paso siguiente. Los
+ * pasos salen del flujo de cada negocio: sede (con 2 o más), barbero (si lo pide), día, hora, datos
+ * y separar.
+ */
+type PasoReserva = 'sede' | 'profesional' | 'dia' | 'hora' | 'datos' | 'separar';
+
+function GuiaReserva({ numero, total, titulo, guia, alIr }: { numero: number; total: number; titulo: string; guia: string; alIr: () => void }) {
+  return (
+    <div className="tp-guia-reserva">
+      <div aria-live="polite">
+        <small>Paso {numero} de {total} · {titulo}</small>
+        <strong>{guia}</strong>
+      </div>
+      <button type="button" onClick={alIr}>Ir a este paso <ArrowDown size={16} aria-hidden="true" /></button>
+    </div>
+  );
+}
+
 function Reservar({ item, esc, slug, alTerminar, presentacion, esBarberia = false }: { item: Item; esc: Datos; slug: string; alTerminar: (h: Hecho) => void; presentacion?: 'inline' | 'agenda'; esBarberia?: boolean }) {
   const { cliente, setCliente, recordar } = useCliente();
   const googleToken = useGoogleDescuento(slug, Boolean(esc.descuentoGoogle));
@@ -1012,11 +1034,40 @@ function Reservar({ item, esc, slug, alTerminar, presentacion, esBarberia = fals
   };
   // `hora` guarda el inicio entero: pasada la medianoche es del día siguiente.
   const inicio = dia && hora ? hora : '';
+
+  // ── La guía: qué paso toca y el salto al siguiente ──
+  const [tocados, setTocados] = useState<ReadonlySet<PasoReserva>>(() => new Set());
+  const anclas = useRef<Partial<Record<PasoReserva, HTMLElement | null>>>({});
+  const ancla = (p: PasoReserva) => (el: HTMLElement | null) => { anclas.current[p] = el; };
+  const [salto, setSalto] = useState<{ paso: PasoReserva } | null>(null);
+  const pasos: { id: PasoReserva; titulo: string; guia: string; hecho: boolean }[] = [
+    ...(eligeSede ? [{ id: 'sede' as const, titulo: 'Sede', guia: 'Elige la sede donde te atiendes', hecho: !faltaSede }] : []),
+    ...(esc.pideProfesional ? [{ id: 'profesional' as const, titulo: esBarberia ? 'Barbero' : 'Profesional', guia: 'Elige quién te atenderá',
+      hecho: Boolean(profesional) || tocados.has('profesional') || tocados.has('dia') || Boolean(inicio) }] : []),
+    { id: 'dia', titulo: 'Día', guia: 'Elige el día de tu cita', hecho: Boolean(dia) && (tocados.has('dia') || Boolean(inicio)) },
+    { id: 'hora', titulo: 'Hora', guia: 'Elige una hora disponible', hecho: Boolean(inicio) },
+    { id: 'datos', titulo: 'Tus datos', guia: 'Escribe tu nombre y tu celular', hecho: Boolean(inicio) && Object.keys(validarCliente(cliente)).length === 0 },
+    { id: 'separar', titulo: 'Confirmar', guia: 'Revisa y separa tu cita', hecho: false },
+  ];
+  const actual = Math.max(0, pasos.findIndex((p) => !p.hecho));
+  /** Tras elegir en `p`: se anota y se baja al paso que le sigue en este flujo. */
+  const elegido = (p: PasoReserva) => {
+    setTocados((t) => (t.has(p) ? t : new Set(t).add(p)));
+    const siguiente = pasos[pasos.findIndex((x) => x.id === p) + 1];
+    if (siguiente) setSalto({ paso: siguiente.id === 'separar' ? 'datos' : siguiente.id });
+  };
   useEffect(() => {
-    if (presentacion === 'agenda' && inicio && window.innerWidth <= 650) {
-      requestAnimationFrame(() => document.getElementById('tp-agenda-datos')?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }));
-    }
-  }, [inicio, presentacion]);
+    if (!salto) return;
+    const el = anclas.current[salto.paso];
+    if (!el) return;
+    const reducida = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    requestAnimationFrame(() => el.scrollIntoView({ behavior: reducida ? 'auto' : 'smooth', block: 'start' }));
+  }, [salto]);
+  const guia = (
+    <GuiaReserva numero={actual + 1} total={pasos.length} titulo={pasos[actual].titulo} guia={pasos[actual].guia}
+      alIr={() => setSalto({ paso: pasos[actual].id })} />
+  );
+  const marca = (p: PasoReserva) => <i className="tp-paso-ancla" ref={ancla(p)} aria-hidden="true" />;
 
   async function confirmar() {
     const e = validarCliente(cliente);
@@ -1074,23 +1125,27 @@ function Reservar({ item, esc, slug, alTerminar, presentacion, esBarberia = fals
   if (presentacion === 'agenda') return <>
     <GoogleDescuento esc={esc} slug={slug} item={item} token={googleToken} />
     <div className="tp-agenda-widget__calendario">
+      {guia}
       <span className="tp-agenda-widget__paso">{esc.pideProfesional ? `2 · ${esBarberia ? 'BARBERO' : 'PROFESIONAL'} Y DÍA` : '2 · DÍA'}</span>
-      {eligeSede && <ElegirSede sedes={sedes} valor={sede} alElegir={(x) => { setSede(x); setFallo(''); }} />}
-      {esc.pideProfesional && <ElegirProfesional equipo={equipoVisible} valor={profesional} alElegir={setProfesional} esBarberia={esBarberia} />}
+      {eligeSede && <>{marca('sede')}<ElegirSede sedes={sedes} valor={sede} alElegir={(x) => { setSede(x); setFallo(''); elegido('sede'); }} /></>}
+      {esc.pideProfesional && <>{marca('profesional')}<ElegirProfesional equipo={equipoVisible} valor={profesional} alElegir={(x) => { setProfesional(x); elegido('profesional'); }} esBarberia={esBarberia} /></>}
       {faltaSede && <p className="tp-falta-sede">Elige primero la sede: cada una tiene sus propios horarios.</p>}
-      {!faltaSede && <><div className="tp-agenda-widget__cabecera"><h3>Elige un día</h3><div><button type="button" aria-label="Días anteriores" disabled={paginaDias === 0} onClick={() => moverDias(paginaDias - 1)}><ChevronLeft size={18} aria-hidden="true" /></button><button type="button" aria-label="Días siguientes" disabled={(paginaDias + 1) * 6 >= dias.length} onClick={() => moverDias(paginaDias + 1)}><ChevronRight size={18} aria-hidden="true" /></button></div></div>
-      <div className="tp-agenda-widget__dias" role="group" aria-label="Días disponibles">{diasVisibles.map((f) => { const libres = horasDe(f).length; return <button key={f} type="button" disabled={!libres} aria-pressed={dia === f} onClick={() => { setDia(f); setHora(''); }}><small>{ETIQUETA_DIA(f, esc.hoy)}</small><b>{fechaCorta(f).split(' ').slice(1).join(' ')}</b></button>; })}</div>
+      {!faltaSede && <>{marca('dia')}<div className="tp-agenda-widget__cabecera"><h3>Elige un día</h3><div><button type="button" aria-label="Días anteriores" disabled={paginaDias === 0} onClick={() => moverDias(paginaDias - 1)}><ChevronLeft size={18} aria-hidden="true" /></button><button type="button" aria-label="Días siguientes" disabled={(paginaDias + 1) * 6 >= dias.length} onClick={() => moverDias(paginaDias + 1)}><ChevronRight size={18} aria-hidden="true" /></button></div></div>
+      <div className="tp-agenda-widget__dias" role="group" aria-label="Días disponibles">{diasVisibles.map((f) => { const libres = horasDe(f).length; return <button key={f} type="button" disabled={!libres} aria-pressed={dia === f} onClick={() => { setDia(f); setHora(''); elegido('dia'); }}><small>{ETIQUETA_DIA(f, esc.hoy)}</small><b>{fechaCorta(f).split(' ').slice(1).join(' ')}</b></button>; })}</div>
       <p>{dia ? `Seleccionado: ${fechaCorta(dia)}` : 'Selecciona un día para ver horarios'}</p></>}
     </div>
     <div className="tp-agenda-widget__horas">
+      {marca('hora')}
       <span className="tp-agenda-widget__paso">3 · HORA</span>
       <h3>Hora disponible</h3>
-      {horas.length ? <div role="group" aria-label="Horas disponibles">{horas.map((h) => <button key={h.inicio} type="button" aria-pressed={hora === h.inicio} onClick={() => setHora(h.inicio)}>{h.hora}</button>)}</div> : <p>Elige un día con horarios disponibles.</p>}
+      {horas.length ? <div role="group" aria-label="Horas disponibles">{horas.map((h) => <button key={h.inicio} type="button" aria-pressed={hora === h.inicio} onClick={() => { setHora(h.inicio); elegido('hora'); }}>{h.hora}</button>)}</div> : <p>Elige un día con horarios disponibles.</p>}
     </div>
     {inicio && <div className="tp-agenda-widget__datos" id="tp-agenda-datos">
+      {marca('datos')}
       <span className="tp-agenda-widget__paso">4 · TUS DATOS</span>
       <h3>Revisa y separa tu cita</h3>
       <CamposCliente d={cliente} errores={errores} alCambiar={(k, val) => { setCliente((c) => ({ ...c, [k]: val })); setErrores((e) => ({ ...e, [k]: undefined })); }} />
+      {marca('separar')}
       <ResumenCita item={item} esc={esc} inicio={inicio} profesional={profesional} esBarberia={esBarberia} sede={sede} google={googleToken} />
       {fallo && <p className="tp-aviso" role="alert">{fallo}</p>}
       <button type="button" className="tp-boton" disabled={enviando} onClick={() => void confirmar()}>{enviando ? 'Separando…' : 'Separar mi cita'}</button>
@@ -1102,11 +1157,13 @@ function Reservar({ item, esc, slug, alTerminar, presentacion, esBarberia = fals
   return (
     <Detalle item={item}>
       <GoogleDescuento esc={esc} slug={slug} item={item} token={googleToken} />
-      {eligeSede && <ElegirSede sedes={sedes} valor={sede} alElegir={(x) => { setSede(x); setFallo(''); }} />}
-      {esc.pideProfesional && <ElegirProfesional equipo={equipoVisible} valor={profesional} alElegir={setProfesional} esBarberia={esBarberia}
-        paso={presentacion === 'inline' ? `02 / ${esBarberia ? 'BARBERO' : 'PROFESIONAL'}` : undefined} />}
+      {guia}
+      {eligeSede && <>{marca('sede')}<ElegirSede sedes={sedes} valor={sede} alElegir={(x) => { setSede(x); setFallo(''); elegido('sede'); }} /></>}
+      {esc.pideProfesional && <>{marca('profesional')}<ElegirProfesional equipo={equipoVisible} valor={profesional} alElegir={(x) => { setProfesional(x); elegido('profesional'); }} esBarberia={esBarberia}
+        paso={presentacion === 'inline' ? `02 / ${esBarberia ? 'BARBERO' : 'PROFESIONAL'}` : undefined} /></>}
       {faltaSede && <p className="tp-vacio tp-falta-sede">Elige primero la sede: cada una tiene sus propios horarios.</p>}
       {!faltaSede && <>
+      {marca('dia')}
       <div className="tp-campo">
         {presentacion === 'inline' && <span className="tp-luxury-reserva-real__paso">{esc.pideProfesional ? '03' : '02'} / DÍA</span>}
         <label id="tp-dia-l">{presentacion === 'inline' ? 'Elige un día' : 'Día'}</label>
@@ -1114,7 +1171,7 @@ function Reservar({ item, esc, slug, alTerminar, presentacion, esBarberia = fals
           {dias.map((f) => {
             const libres = horasDe(f).length;
             return (
-              <button key={f} type="button" className="tp-opcion" aria-pressed={dia === f} disabled={!libres} onClick={() => { setDia(f); setHora(''); }}>
+              <button key={f} type="button" className="tp-opcion" aria-pressed={dia === f} disabled={!libres} onClick={() => { setDia(f); setHora(''); elegido('dia'); }}>
                 {ETIQUETA_DIA(f, esc.hoy)}
                 <small>{libres ? fechaCorta(f).split(' ').slice(1).join(' ') : 'Lleno'}</small>
               </button>
@@ -1122,16 +1179,17 @@ function Reservar({ item, esc, slug, alTerminar, presentacion, esBarberia = fals
           })}
         </div>
       </div>
+      {marca('hora')}
       <div className="tp-campo">
         {presentacion === 'inline' && <span className="tp-luxury-reserva-real__paso">{esc.pideProfesional ? '04' : '03'} / HORA</span>}
         <label id="tp-hora-l">{presentacion === 'inline' ? 'Escoge tu horario' : 'Hora'}</label>
         {horas.length > HORAS_SIN_SELECTOR ? (
           // Muchas horas: por franjas, como los meses de un calendario (key: vuelve a empezar al cambiar de día).
-          <ElegirHora key={dia} horas={horas} valor={hora} alElegir={setHora} etiqueta="tp-hora-l" />
+          <ElegirHora key={dia} horas={horas} valor={hora} alElegir={(x) => { setHora(x); elegido('hora'); }} etiqueta="tp-hora-l" />
         ) : horas.length ? (
           <div className="tp-horas" role="group" aria-labelledby="tp-hora-l">
             {horas.map((h) => (
-              <button key={h.inicio} type="button" className="tp-opcion" aria-pressed={hora === h.inicio} onClick={() => setHora(h.inicio)}>
+              <button key={h.inicio} type="button" className="tp-opcion" aria-pressed={hora === h.inicio} onClick={() => { setHora(h.inicio); elegido('hora'); }}>
                 {h.hora}
               </button>
             ))}
@@ -1143,11 +1201,13 @@ function Reservar({ item, esc, slug, alTerminar, presentacion, esBarberia = fals
       </>}
       {inicio && (
         <>
+          {marca('datos')}
           <CamposCliente
             d={cliente}
             errores={errores}
             alCambiar={(k, val) => { setCliente((c) => ({ ...c, [k]: val })); setErrores((e) => ({ ...e, [k]: undefined })); }}
           />
+          {marca('separar')}
           <ResumenCita item={item} esc={esc} inicio={inicio} profesional={profesional} esBarberia={esBarberia} sede={sede} google={googleToken} />
           {fallo && <p className="tp-aviso" role="alert">{fallo}</p>}
           <button type="button" className="tp-boton" disabled={enviando} onClick={() => void confirmar()}>
@@ -1273,6 +1333,7 @@ function Carrito({ lineas, porId, esc, slug, alCambiar, alTerminar, nombreNegoci
   const pideUbicacion = apariencia?.pedirUbicacion ?? pedidoGastronomico;
   const [errores, setErrores] = useState<ErroresCliente>({});
   const [fallo, setFallo] = useState('');
+  const guiar = useGuiaEjemplo();
   const { enviar, enviando } = useEnviar('/api/tu-pagina/publico/pedido');
 
   const detalle = lineas.map((l) => {
@@ -1289,6 +1350,27 @@ function Carrito({ lineas, porId, esc, slug, alCambiar, alTerminar, nombreNegoci
 
   const cambiar = (k: number, cantidad: number) =>
     alCambiar(cantidad <= 0 ? lineas.filter((_, j) => j !== k) : lineas.map((l, j) => (j === k ? { ...l, cantidad } : l)));
+
+  function guiarDatos() {
+    if (pideMetodoPago && !metodoPago) guiar('tp-pago');
+    else {
+      const pendientes = validarCliente({ ...cliente, conDelivery: false });
+      guiar(pendientes.nombre ? 'tp-nombre' : pendientes.telefono ? 'tp-tel' : 'pedido-demo-confirmar');
+    }
+  }
+
+  function elegirEntrega(tipo: typeof entrega) {
+    setEntrega(tipo);
+    if (demoPedido && tipo === 'delivery') guiar('tp-dir');
+    if (demoPedido && tipo === 'recojo') guiarDatos();
+  }
+
+  function continuarEntrega() {
+    const { direccion: error } = validarCliente({ ...cliente, direccion, conDelivery: entrega === 'delivery' });
+    setErrores((actual) => ({ ...actual, direccion: error }));
+    if (error) guiar('tp-dir');
+    else guiarDatos();
+  }
 
   const pedidoConfirmado = (codigo: string, guardadas: LineaPedido[], importe: number, pago?: Hecho['pago']) => {
     recordar(cliente);
@@ -1316,10 +1398,19 @@ function Carrito({ lineas, porId, esc, slug, alCambiar, alTerminar, nombreNegoci
     const e = validarCliente({ ...cliente, direccion, conDelivery: entrega === 'delivery' });
     setErrores(e);
     setFallo('');
-    if (Object.keys(e).length) return;
-    if (pideMetodoPago && !metodoPago) { setFallo('Elige cómo pagarás para completar el pedido.'); return; }
+    if (Object.keys(e).length) {
+      if (demoPedido) guiar(e.direccion ? 'tp-dir' : e.nombre ? 'tp-nombre' : 'tp-tel');
+      return;
+    }
+    if (pideMetodoPago && !metodoPago) {
+      setFallo('Elige cómo pagarás para completar el pedido.');
+      if (demoPedido) guiar('tp-pago');
+      return;
+    }
     if (entrega === 'delivery' && pideUbicacion && ubicacion.trim() && !esEnlaceMaps(ubicacion.trim())) {
-      setFallo('Pega un enlace válido de Google Maps o deja la ubicación vacía.'); return;
+      setFallo('Pega un enlace válido de Google Maps o deja la ubicación vacía.');
+      if (demoPedido) guiar('tp-ubicacion');
+      return;
     }
     if (demoPedido) {
       const antes = aPagarAntes(cobro, total);
@@ -1384,8 +1475,8 @@ function Carrito({ lineas, porId, esc, slug, alCambiar, alTerminar, nombreNegoci
         <h2>Entrega</h2>
         {conDelivery && conRecojo && (
           <div className="tp-opciones" role="group" aria-label="Entrega">
-            <button type="button" className="tp-opcion" aria-pressed={entrega === 'delivery'} onClick={() => setEntrega('delivery')}>Delivery</button>
-            <button type="button" className="tp-opcion" aria-pressed={entrega === 'recojo'} onClick={() => setEntrega('recojo')}>Recojo en tienda</button>
+            <button type="button" className="tp-opcion" aria-pressed={entrega === 'delivery'} onClick={() => elegirEntrega('delivery')}>Delivery</button>
+            <button type="button" className="tp-opcion" aria-pressed={entrega === 'recojo'} onClick={() => elegirEntrega('recojo')}>Recojo en tienda</button>
           </div>
         )}
         {entrega === 'delivery' ? (
@@ -1403,6 +1494,7 @@ function Carrito({ lineas, porId, esc, slug, alCambiar, alTerminar, nombreNegoci
         ) : (
           <p className="tp-nota" style={{ textAlign: 'left' }}>{esc.direccion ? `Lo recoges en: ${esc.direccion}` : 'Te diremos dónde recogerlo.'}</p>
         )}
+        {demoPedido && entrega === 'delivery' && <button type="button" className="tp-boton tp-boton--suave" onClick={continuarEntrega}>Continuar a tus datos</button>}
       </section>
 
       {(pideMetodoPago || pideNota || (pideUbicacion && entrega === 'delivery')) && <section className="tp-bloque">
@@ -1416,7 +1508,7 @@ function Carrito({ lineas, porId, esc, slug, alCambiar, alTerminar, nombreNegoci
       <CamposCliente d={cliente} errores={errores} alCambiar={(k, val) => { setCliente((c) => ({ ...c, [k]: val })); setErrores((e) => ({ ...e, [k]: undefined })); }} />
       {avisoPago && <p className="tp-nota tp-nota--pago">{avisoPago}</p>}
       {fallo && <p className="tp-aviso" role="alert">{fallo}</p>}
-      <button type="button" className="tp-boton" disabled={enviando} onClick={() => void pedir()}>
+      <button type="button" className="tp-boton" id={demoPedido ? 'pedido-demo-confirmar' : undefined} disabled={enviando} onClick={() => void pedir()}>
         {enviando ? 'Guardando…' : `${demoPedido ? 'Simular pedido' : 'Hacer pedido'} · ${soles(total)}`}
       </button>
       <p className="tp-nota">{demoPedido ? 'Esta muestra no guarda pedidos ni abre WhatsApp.' : 'Guardamos tu pedido y después podrás enviar el resumen por WhatsApp.'}</p>
