@@ -218,7 +218,6 @@ body.order-open{overflow:hidden}
 .order-quantity button{width:29px;height:29px;border:1.5px solid var(--red);border-radius:50%;background:transparent;color:var(--red);font-size:18px;line-height:1}
 .order-quantity button:hover,.order-quantity button:focus-visible{background:var(--red);color:var(--cream)}
 .order-quantity button:disabled{opacity:.3;cursor:default}
-.order-second-step{margin-top:34px}
 .fulfillment-options{border:0;padding:0;margin:0;display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .fulfillment-options label{display:flex;gap:8px;align-items:start;min-height:77px;padding:13px 10px;border:1.5px solid rgba(157,22,38,.25);border-radius:10px;font-size:12px;font-weight:800;cursor:pointer}
 .fulfillment-options label:has(input:checked){border-color:var(--red);background:#fff1df}
@@ -233,6 +232,14 @@ body.order-open{overflow:hidden}
 .order-panel-footer p{font-size:11px;line-height:1.35;margin:5px 0 12px}.order-error{color:#9d0624;font-weight:800}
 .order-send{width:100%;padding:15px;border:0;border-radius:99px;background:var(--red);color:var(--cream);font-size:13px;font-weight:900}
 .order-send:hover,.order-send:focus-visible{background:#a8002b}
+.order-back { width: 100%; min-height: 44px; border: 0; background: transparent; color: var(--red); font: inherit; font-size: 13px; font-weight: 800; }
+.order-send:disabled { opacity: .62; cursor: default; }
+.order-panel [hidden] { display: none; }
+.order-panel-content h3[tabindex], .order-panel-content input { scroll-margin-top: 12px; }
+@media (max-width: 420px) {
+  .order-panel .order-panel-content { padding: 12px; }
+  .order-panel .order-panel-header, .order-panel .order-panel-footer { padding: 12px; }
+}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 @media(max-width:760px){.price-action{align-items:flex-start}.product-info .card-add{font-size:10px;padding:8px 10px}.snack-card .card-add{font-size:10px}.order-panel-header{padding:20px 20px 17px}.order-panel-content{padding:20px}.order-panel-footer{padding:16px 20px 20px}}
 @media(max-width:420px){.fulfillment-options{gap:7px}.fulfillment-options label{font-size:11px;padding:10px 7px}.fulfillment-options small{font-size:9px}}

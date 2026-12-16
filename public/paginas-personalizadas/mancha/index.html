@@ -10,9 +10,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Outfit:wght@500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./styles.css?v=15">
+  <link rel="stylesheet" href="./styles.css?v=16">
   <script src="./script.js?v=15" defer></script>
-  <script src="./order.js" defer></script>
+  <script src="./order.js?v=2" defer></script>
   <script src="./media.js" defer></script>
 </head>
 <body>
@@ -187,9 +187,12 @@
         <button class="order-close" id="order-close" type="button" aria-label="Cerrar pedido">×</button>
       </div>
       <div class="order-panel-content">
-        <p class="order-step">01 / ELIGE TUS ANTOJOS</p>
-        <div class="order-menu" id="order-menu"></div>
-        <p class="order-step order-second-step">02 / ¿CÓMO LO RECIBES?</p>
+        <div data-order-section="productos">
+          <h3 class="order-step" id="order-productos" tabindex="-1">01 / ELIGE TUS ANTOJOS</h3>
+          <div class="order-menu" id="order-menu"></div>
+        </div>
+        <div data-order-section="entrega" hidden>
+        <h3 class="order-step" id="order-entrega" tabindex="-1">02 / ¿CÓMO LO RECIBES?</h3>
         <fieldset class="fulfillment-options">
           <legend class="sr-only">Forma de entrega</legend>
           <label><input type="radio" name="fulfillment" value="pickup" checked><span>Recojo en tienda<small>Jr. Diego de Almagro 501, Jesús María</small></span></label>
@@ -197,15 +200,21 @@
         </fieldset>
         <div class="fulfillment-detail" id="pickup-detail"><strong>Te esperamos en Mancha.</strong><p>Te confirmamos por WhatsApp cuándo estará listo tu pedido.</p></div>
         <div class="fulfillment-detail" id="delivery-detail" hidden><label for="delivery-address">Dirección de entrega <span aria-hidden="true">*</span></label><input id="delivery-address" type="text" autocomplete="street-address" placeholder="Calle, número, distrito y referencia"><p>Confirmaremos cobertura y costo de envío antes de preparar el pedido.</p></div>
+        </div>
+        <div data-order-section="datos" hidden>
+        <h3 class="order-step" id="order-datos" tabindex="-1">03 / REVISA TU PEDIDO</h3>
         <label class="order-field" for="order-name">Tu nombre <span>(opcional)</span><input id="order-name" type="text" autocomplete="name" placeholder="¿A nombre de quién?"></label>
         <label class="order-field" for="order-when">¿Para cuándo? <span>(opcional)</span><input id="order-when" type="text" placeholder="Por ejemplo: hoy a las 7 p. m."></label>
         <label class="order-field" for="order-notes">Notas del pedido <span>(opcional)</span><textarea id="order-notes" rows="2" placeholder="Sin cebolla, punto de cocción, etc."></textarea></label>
+        </div>
       </div>
       <div class="order-panel-footer">
         <div class="order-total" id="order-total" aria-live="polite">Elige algo de la carta</div>
         <p id="order-price-note">El precio de bebidas y delivery se confirma por WhatsApp.</p>
         <p class="order-error" id="order-error" role="alert" hidden></p>
-        <button class="order-send" id="order-send" type="button">Continuar en WhatsApp ↗</button>
+        <button class="order-send" id="order-next" type="button">Elegir entrega</button>
+        <button class="order-send" id="order-send" type="button" hidden>Continuar en WhatsApp ↗</button>
+        <button class="order-back" id="order-back" type="button" hidden>Volver</button>
       </div>
     </aside>
   </div>

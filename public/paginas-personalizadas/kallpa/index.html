@@ -86,10 +86,10 @@
       <p>Join the list for future drops and stories from Kallpa.</p>
       <form id="newsletter-form" novalidate>
         <label class="sr-only" for="newsletter-email">Tu correo electrónico</label>
-        <input id="newsletter-email" name="email" type="email" placeholder="Your email" autocomplete="email" required>
+        <input id="newsletter-email" name="email" type="email" placeholder="Tu correo electrónico" autocomplete="email" aria-describedby="newsletter-message" required>
         <button type="submit">SUBSCRIBE</button>
       </form>
-      <p class="newsletter-message" id="newsletter-message" role="status"></p>
+      <p class="newsletter-message" id="newsletter-message" role="status" tabindex="-1"></p>
     </div>
     <div class="footer-meta">
       <div class="footer-links" aria-label="Información"><span>TERMS</span><span>SHIPPING</span><span>REFUNDS</span><span>LEGAL</span></div>

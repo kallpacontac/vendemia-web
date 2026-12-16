@@ -22,13 +22,40 @@ const deliveryAddress = document.querySelector('#delivery-address');
 const orderName = document.querySelector('#order-name');
 const orderWhen = document.querySelector('#order-when');
 const orderNotes = document.querySelector('#order-notes');
+const orderNext = document.querySelector('#order-next');
+const orderSend = document.querySelector('#order-send');
+const orderBack = document.querySelector('#order-back');
+const orderSections = [...orderOverlay.querySelectorAll('[data-order-section]')];
 const quantities = new Map();
 let previousFocus = null;
+let orderStep = 'productos';
 
 const money = amount => `S/ ${amount}`;
 const quantityFor = id => quantities.get(id) || 0;
 const selectedItems = () => orderCatalogue.filter(item => quantityFor(item.id) > 0);
 const fulfillment = () => document.querySelector('input[name="fulfillment"]:checked').value;
+
+function guideOrder(target) {
+  target.focus({ preventScroll: true });
+  target.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+}
+
+function updateOrderSteps() {
+  const count = selectedItems().length;
+  orderSections.forEach(section => { section.hidden = section.dataset.orderSection !== orderStep; });
+  orderNext.hidden = orderStep === 'datos';
+  orderNext.disabled = orderStep === 'productos' && !count;
+  orderNext.textContent = orderStep === 'productos' ? 'Elegir entrega' : 'Revisar pedido';
+  orderSend.hidden = orderStep !== 'datos';
+  orderBack.hidden = orderStep === 'productos';
+}
+
+function goOrderStep(step) {
+  orderStep = step;
+  showError('');
+  updateOrderSteps();
+  guideOrder(document.getElementById(`order-${step}`));
+}
 
 function renderOrder() {
   orderMenu.innerHTML = ['Burgers', 'Antojos', 'Bebidas'].map(group => {
@@ -54,6 +81,7 @@ function renderOrder() {
   orderPriceNote.textContent = pending.length
     ? `${pending.join(' y ').replace(/^./, letter => letter.toUpperCase())} ${pending.length > 1 ? 'se confirman' : 'se confirma'} por WhatsApp antes de preparar el pedido.`
     : 'Confirmaremos disponibilidad y tiempo estimado por WhatsApp.';
+  updateOrderSteps();
 }
 
 function showError(message) {
@@ -65,6 +93,7 @@ function openOrder() {
   if (!orderOverlay.hidden) return;
   previousFocus = document.activeElement;
   orderOverlay.hidden = false;
+  orderStep = 'productos';
   document.body.classList.add('order-open');
   showError('');
   renderOrder();
@@ -124,14 +153,29 @@ document.querySelectorAll('input[name="fulfillment"]').forEach(input => input.ad
   deliveryAddress.required = delivery;
   showError('');
   renderOrder();
+  if (delivery) guideOrder(deliveryAddress);
+  else if (selectedItems().length) goOrderStep('datos');
 }));
 
-document.querySelector('#order-send').addEventListener('click', () => {
+deliveryAddress.addEventListener('input', () => { showError(''); updateOrderSteps(); });
+orderBack.addEventListener('click', () => goOrderStep(orderStep === 'datos' ? 'entrega' : 'productos'));
+orderNext.addEventListener('click', () => {
+  if (orderStep === 'productos') { if (selectedItems().length) goOrderStep('entrega'); return; }
+  if (fulfillment() === 'delivery' && !deliveryAddress.value.trim()) {
+    showError('Escribe la dirección para consultar el delivery.');
+    guideOrder(deliveryAddress);
+    return;
+  }
+  goOrderStep('datos');
+});
+
+orderSend.addEventListener('click', () => {
   const selected = selectedItems();
   if (!selected.length) { showError('Elige al menos un producto de la carta.'); return; }
   if (fulfillment() === 'delivery' && !deliveryAddress.value.trim()) {
+    goOrderStep('entrega');
     showError('Escribe la dirección para consultar el delivery.');
-    deliveryAddress.focus();
+    guideOrder(deliveryAddress);
     return;
   }
 

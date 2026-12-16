@@ -149,4 +149,24 @@ $('#cart-close').addEventListener('click',closeCart);
 cartBackdrop.addEventListener('click',closeCart);
 $('#cart-items').addEventListener('click',event=>{const button=event.target.closest('[data-remove]');if(!button)return;cart.splice(Number(button.dataset.remove),1);saveCart()});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!cartDrawer.hidden)closeCart();if(event.key==='ArrowRight'&&!productView.hidden)changeGallery(1);if(event.key==='ArrowLeft'&&!productView.hidden)changeGallery(-1)});
-$('#newsletter-form').addEventListener('submit',event=>{event.preventDefault();const input=$('#newsletter-email');const message=$('#newsletter-message');if(!input.validity.valid){message.textContent='Introduce un email válido.';input.focus();return}message.textContent='La lista de correo estará disponible cuando Kallpa abra sus ventas.';input.value=''});
+$('#newsletter-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const input = $('#newsletter-email');
+  const message = $('#newsletter-message');
+  if (!input.validity.valid) {
+    input.setAttribute('aria-invalid', 'true');
+    message.textContent = 'Ingresa un correo válido.';
+    input.focus();
+    return;
+  }
+  input.removeAttribute('aria-invalid');
+  message.textContent = 'La lista de correo estará disponible cuando Kallpa abra sus ventas.';
+  input.value = '';
+  message.focus();
+});
+$('#newsletter-email').addEventListener('input', event => {
+  if (event.target.validity.valid) {
+    event.target.removeAttribute('aria-invalid');
+    $('#newsletter-message').textContent = '';
+  }
+});
