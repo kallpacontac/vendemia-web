@@ -15,8 +15,11 @@
  *                   chico, «¿Prefieres Google Wallet?» si el negocio lo tiene.
  *                 · Android fuera de Chrome (Mi Browser, Facebook…): instalar solo en Chrome →
  *                   «Abrir en Chrome para instalarla»; Wallet sí funciona ahí.
- *                 · iPhone: los dos toques (Compartir › Añadir a pantalla de inicio), grandes.
- *                   Dentro de Instagram o Facebook no se puede: se pide abrirla en Safari.
+ *                 · iPhone: Safari no deja instalar con un botón. En Safari, una animación hace los
+ *                   toques (Compartir › Añadir a pantalla de inicio; en iOS 26 antes «···») y una
+ *                   flecha señala el botón de la barra (AnimacionIos.tsx, 16-dic-2026). En otros
+ *                   navegadores de iPhone, los pasos en texto. Dentro de Instagram o Facebook no
+ *                   se puede: se pide abrirla en Safari.
  *   2 · Avisos    · Solo si no quedaron activos solos (el permiso se pide en «Crear mi tarjeta»
  *                   y la tarjeta se suscribe sola, Tarjeta.tsx). En iPhone sin instalar no existe.
  *   3 · Listo     · Y, si el negocio regala un sello por guardarla (sql/0035), se dice aquí.
@@ -38,6 +41,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Bell, Check, Download, EllipsisVertical, ExternalLink, Gift, Share, SquarePlus } from 'lucide-react';
 import { enlaceChrome } from './navegador';
+import AnimacionIos, { FlechaSafari, versionSafari, type IosSafari } from './AnimacionIos';
 import type { EventoInstalar } from './AvisoInstalar';
 
 type Fase = 'guardar' | 'wallet' | 'ios-listo' | 'avisos' | 'listo';
@@ -105,6 +109,8 @@ export default function PasoGuardar(props: {
   const [pasosManual, setPasosManual] = useState(false);
   const [salida, setSalida] = useState(false);
   const [dentroDeApp, setDentroDeApp] = useState(false);
+  /** Safari de iPhone y su versión de barra (null: otro navegador, o no es iPhone). */
+  const [safari, setSafari] = useState<IosSafari | null>(null);
   /** La pregunta a Google de antes de irse a Wallet: al volver vale solo una más nueva. */
   const desde = useRef(-1);
 
@@ -113,6 +119,7 @@ export default function PasoGuardar(props: {
   // Recién creada → paso 1. Vuelta de Google Wallet → se espera a saber si quedó guardada.
   useEffect(() => {
     setDentroDeApp(iosDentroDeApp(navigator.userAgent));
+    setSafari(versionSafari(navigator.userAgent));
     if (FORZADO) return setFase(FORZADO);
     if (enApp) return;
     if (leerPendiente(slug)) setFase('wallet');
@@ -201,6 +208,8 @@ export default function PasoGuardar(props: {
   }
 
   const regalo = props.regalo;
+  /** iPhone en Safari: la animación y la flecha a su barra. */
+  const conAnimacion = plataforma === 'ios' && !dentroDeApp ? safari : null;
   const conWallet = wallet.disponible && plataforma !== 'ios';
   const marca = (
     <span className="fz-paso__marca" aria-hidden="true">
@@ -221,14 +230,19 @@ export default function PasoGuardar(props: {
     cuerpo = (
       <>
         <small className="fz-paso__num">Paso 1 de 2 · tu tarjeta ya está creada</small>
-        {regalo ? <span className="fz-paso__icono fz-paso__icono--regalo" aria-hidden="true"><Gift /></span> : marca}
+        {/* Con la animación de iPhone no hay sitio: sin icono y con el texto corto. */}
+        {conAnimacion ? null : regalo ? <span className="fz-paso__icono fz-paso__icono--regalo" aria-hidden="true"><Gift /></span> : marca}
         <h2 id="fz-paso-t">{regalo ? `Guárdala y llévate ${regalo} de regalo` : 'Guarda tu tarjeta en tu teléfono'}</h2>
-        <p>
-          {plataforma === 'otra' ? 'La abres con un toque al llegar a ' : 'Queda como una app: la abres con un toque al llegar a '}
-          {props.negocio}
-          {props.premio ? ` y te avisamos cuando ganes ${props.premio}.` : ' y te avisamos de tus premios.'}
-          {' '}Si cierras esta página sin guardarla, es fácil perderla.
-        </p>
+        {conAnimacion ? (
+          <p>Queda como una app y te avisamos cuando ganes {props.premio ?? 'un premio'}. Mira cómo:</p>
+        ) : (
+          <p>
+            {plataforma === 'otra' ? 'La abres con un toque al llegar a ' : 'Queda como una app: la abres con un toque al llegar a '}
+            {props.negocio}
+            {props.premio ? ` y te avisamos cuando ganes ${props.premio}.` : ' y te avisamos de tus premios.'}
+            {' '}Si cierras esta página sin guardarla, es fácil perderla.
+          </p>
+        )}
 
         {plataforma === 'ios' ? (
           dentroDeApp ? (
@@ -237,11 +251,13 @@ export default function PasoGuardar(props: {
             </div>
           ) : (
             <>
-              <ol className="fz-paso__pasos">
-                <li><span>1</span> Toca <Share size={17} aria-label="Compartir" /> <b>Compartir</b> en la barra de Safari <small>(o ··· y luego Compartir)</small></li>
-                <li><span>2</span> Elige <SquarePlus size={17} aria-hidden="true" /> <b>«Añadir a pantalla de inicio»</b></li>
-                <li><span>3</span> Ábrela desde el icono de {props.negocio}{regalo ? ': ahí se suma tu regalo' : ''}</li>
-              </ol>
+              {safari ? <AnimacionIos ios={safari} negocio={props.negocio} logo={props.logo} /> : (
+                <ol className="fz-paso__pasos">
+                  <li><span>1</span> Toca <Share size={17} aria-label="Compartir" /> <b>Compartir</b> en la barra del navegador <small>(o ··· y luego Compartir)</small></li>
+                  <li><span>2</span> Elige <SquarePlus size={17} aria-hidden="true" /> <b>«Añadir a pantalla de inicio»</b></li>
+                  <li><span>3</span> Ábrela desde el icono de {props.negocio}{regalo ? ': ahí se suma tu regalo' : ''}</li>
+                </ol>
+              )}
               <button type="button" className="fz-paso__ir" onClick={() => setFase('ios-listo')}>
                 <Check size={18} aria-hidden="true" /> Ya la añadí
               </button>
@@ -332,9 +348,11 @@ export default function PasoGuardar(props: {
     );
   }
 
+  const flecha = fase === 'guardar' ? conAnimacion : null;
   return (
     <div className="fz-paso" role="dialog" aria-modal="true" aria-labelledby="fz-paso-t">
-      <div className="fz-paso__hoja">{cuerpo}</div>
+      <div className={`fz-paso__hoja${flecha ? ' fz-paso__hoja--flecha' : ''}`}>{cuerpo}</div>
+      {flecha && <FlechaSafari ios={flecha} />}
     </div>
   );
 }
