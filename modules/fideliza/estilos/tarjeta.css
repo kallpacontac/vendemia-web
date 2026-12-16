@@ -276,3 +276,43 @@
 .fz-oculto{position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 a.fz-aviso-app__ir{text-decoration:none}
 .fz{padding-top:16px}
+
+/* 15-dic-2026 · El paso «Guarda tu tarjeta» (publico/PasoGuardar.tsx): una hoja que tapa la tarjeta
+   recién creada, con el mismo aspecto oscuro y dorado que los avisos de abajo. Un botón grande. */
+.fz-paso{position:fixed;inset:0;z-index:70;display:flex;align-items:flex-end;justify-content:center;background:rgba(20,17,15,.66);backdrop-filter:blur(3px);animation:fz-entrar .25s ease-out}
+.fz-paso__hoja{box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:10px;width:100%;max-width:480px;max-height:100%;overflow-y:auto;
+  padding:26px 22px calc(18px + env(safe-area-inset-bottom,0px));border-radius:28px 28px 0 0;background:#14110F;color:#fff;text-align:center;
+  font:500 15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;box-shadow:0 -10px 40px rgba(0,0,0,.35);animation:fz-aviso-sube .4s cubic-bezier(.2,.8,.2,1) both}
+@media(min-width:520px){.fz-paso{align-items:center;padding:20px}.fz-paso__hoja{border-radius:28px}}
+.fz-paso__hoja h2{margin:2px 0 0;font-size:24px;line-height:1.2;font-weight:800;letter-spacing:-.01em}
+.fz-paso__hoja>p{margin:0 0 6px;font-size:15px;opacity:.82}
+.fz-paso__num{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#FFC93C}
+.fz-paso__marca{display:grid;place-items:center;width:64px;height:64px;border-radius:50%;overflow:hidden;background:var(--marca,#FFC93C);color:var(--sobre-marca,#14110F);font-size:26px}
+.fz-paso__marca img{width:100%;height:100%;object-fit:cover}
+.fz-paso__icono{display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:#1F9D63;color:#fff}
+.fz-paso__icono svg{width:32px;height:32px}
+.fz-paso__icono--regalo{background:#FFC93C;color:#14110F;animation:fz-ico-late 2.4s ease-in-out .5s infinite}
+.fz-paso__icono--campana{background:#FFC93C;color:#14110F}
+.fz-paso__icono--campana svg{transform-origin:50% 10%;animation:fz-campana 2.4s ease-in-out .6s infinite}
+.fz-paso button{font-family:inherit;cursor:pointer}
+.fz-paso__ir{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:54px;margin-top:4px;border:0;border-radius:16px;background:#FFC93C;color:#14110F;font-size:16.5px;font-weight:800;box-shadow:0 6px 18px rgba(255,201,60,.35)}
+.fz-paso__ir:disabled{opacity:.6;cursor:default}
+.fz-paso__wallet{display:block;width:100%;margin-top:4px;padding:0;border:0;border-radius:27px;background:transparent;color:#fff;min-height:54px;font-size:16px;font-weight:700}
+.fz-paso__wallet img{display:block;width:100%;max-width:378px;height:auto;margin:auto}
+.fz-paso__otra{display:flex;align-items:center;justify-content:center;gap:7px;width:100%;min-height:48px;border:1.5px solid rgba(255,255,255,.22);border-radius:16px;background:transparent;color:#fff;font-size:15px;font-weight:700}
+.fz-paso__pasos{width:100%;margin:2px 0 4px;padding:0;list-style:none;display:grid;gap:8px;text-align:left}
+.fz-paso__pasos li,.fz-paso__pasos p{display:block;margin:0;padding:12px 14px 12px 50px;position:relative;border-radius:14px;background:rgba(255,255,255,.08);font-size:15px;line-height:1.4}
+.fz-paso__pasos p{padding-left:14px}
+.fz-paso__pasos li>span{position:absolute;left:12px;top:10px;display:grid;place-items:center;width:27px;height:27px;border-radius:50%;background:#FFC93C;color:#14110F;font-weight:800;font-size:14px}
+.fz-paso__pasos svg{vertical-align:-3px}
+.fz-paso__pasos small{opacity:.65}
+.fz-paso__no{margin-top:2px;padding:10px 14px;border:0;background:transparent;color:rgba(255,255,255,.62);font-size:14px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.fz-paso__no--espera{visibility:hidden}
+.fz-paso__fino{margin:0;font-size:12px!important;opacity:.6!important}
+.fz-paso__error{margin:0;padding:10px 12px;border-radius:12px;background:rgba(255,99,71,.16);color:#FFB4A6;font-size:14px;width:100%;box-sizing:border-box}
+@media(prefers-reduced-motion:reduce){.fz-paso,.fz-paso__hoja,.fz-paso__icono--regalo,.fz-paso__icono--campana svg{animation:none}}
+/* El regalo por guardarla, ya sumado (fuera del paso). */
+.fz-regalo-guardar{display:flex;align-items:center;gap:12px;border:2px solid #FFC93C}
+.fz-regalo-guardar svg{flex:none;width:26px;height:26px;color:#C98A00}
+.fz-regalo-guardar p{margin:0;font-size:14.5px}
+.fz>.fz-regalo-guardar{order:1}

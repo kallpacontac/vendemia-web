@@ -73,6 +73,8 @@ interface Club {
   /** 26-nov-2026: el enlace a la página del negocio dentro del pase de Google Wallet. */
   walletEnlace: boolean;
   avisos: boolean;
+  /** sql/0035: 1 sello de regalo al guardar la tarjeta (Wallet o app). Apagado de fábrica. */
+  regaloGuardar: boolean;
   registro: Registro;
 }
 
@@ -84,7 +86,7 @@ export default function CrearClub() {
 function EditorClub({ contexto }: { contexto: ReturnType<typeof useFideliza> }) {
   const { companyId, ajustes, puede, recargar: recargarCtx, cargando: cargandoContexto } = contexto;
   const avisar = useAvisar();
-  const [c, setC] = useState<Club>({ negocio: '', nombre: '', logo: '', color: '#FF4900', tarjeta: 'viva', sello: 'check', sellos: 8, premio: '', espera: null, veces: 1, visitas: 'visitas', visitaUna: '', visitaVarias: '', wallet: true, walletEnlace: true, avisos: true, registro: REGISTRO_ACTUAL });
+  const [c, setC] = useState<Club>({ negocio: '', nombre: '', logo: '', color: '#FF4900', tarjeta: 'viva', sello: 'check', sellos: 8, premio: '', espera: null, veces: 1, visitas: 'visitas', visitaUna: '', visitaVarias: '', wallet: true, walletEnlace: true, avisos: true, regaloGuardar: false, registro: REGISTRO_ACTUAL });
   const modo = useSesion().compania?.business_mode ?? null;
   /** Lo último que se tocó de «Lo que ve tu cliente»: se resalta en la vista previa. */
   const [foco, setFoco] = useState<string | null>(null);
@@ -138,6 +140,7 @@ function EditorClub({ contexto }: { contexto: ReturnType<typeof useFideliza> }) 
       wallet: estilo?.wallet !== false,
       walletEnlace: estilo?.wallet_enlace !== false,
       avisos: estilo?.avisos !== false,
+      regaloGuardar: estilo?.regalo_guardar === true,
       registro: datos.alta?.registro ?? REGISTRO_ACTUAL,
     };
     setC(inicial);
@@ -314,6 +317,7 @@ function EditorClub({ contexto }: { contexto: ReturnType<typeof useFideliza> }) 
           wallet: c.wallet,
           wallet_enlace: c.walletEnlace,
           avisos: c.avisos,
+          regalo_guardar: c.regaloGuardar,
         },
       });
       // 3 · La regla: lo que ya hubiera (compra mínima, sucursales…) se conserva; cambian sellos y premio.
@@ -530,6 +534,7 @@ function EditorClub({ contexto }: { contexto: ReturnType<typeof useFideliza> }) 
           )}
           <small className="fz-def">En su tarjeta sale «{visitaDe.titulo}».</small>
           <ul className="fz-club__opciones">
+            <Opcion nombre="1 sello de regalo por guardar la tarjeta" ayuda="Al crearla, tu cliente ve «Guárdala y llévate 1 sello de regalo». Se suma cuando Google confirma que está en su Wallet o cuando la abre desde el icono de su teléfono. Una vez por cliente." on={c.regaloGuardar} editable={editable} alternar={() => { setC({ ...c, regaloGuardar: !c.regaloGuardar }); tocar('regalo'); }} />
             <Opcion nombre="Botón «Agregar a Google Wallet»" ayuda="Apagado, la tarjeta no lo ofrece. Quien ya la guardó la sigue teniendo." on={c.wallet} editable={editable} alternar={() => { setC({ ...c, wallet: !c.wallet }); tocar('wallet'); }} />
             <Opcion nombre="Enlace a tu página dentro de Google Wallet" ayuda={`En el pase sale «Ver la página de ${c.negocio || 'tu negocio'}». Apagado, el pase no lleva ningún enlace; los ya guardados lo pierden en su siguiente sello.`} on={c.walletEnlace} editable={editable} alternar={() => { setC({ ...c, walletEnlace: !c.walletEnlace }); tocar('wallet-enlace'); }} />
             <Opcion nombre="Casilla «Quiero que me avise»" ayuda="La de la tarjeta para prender o quitar los avisos. El aviso flotante de instalar y activar sigue igual." on={c.avisos} editable={editable} alternar={() => { setC({ ...c, avisos: !c.avisos }); tocar('avisos'); }} />

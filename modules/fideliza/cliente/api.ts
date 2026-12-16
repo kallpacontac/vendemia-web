@@ -26,7 +26,7 @@ export class ErrorFideliza extends Error {
 }
 
 export async function accion<T = unknown>(nombre: string, datos: Record<string, unknown>): Promise<T> {
-  if (demoActivo() && !['config.estado', 'metricas', 'miembro.buscar', 'miembro.ficha', 'caja.buscar', 'equipo.listar', 'campana.audiencia', 'logo.comprobar'].includes(nombre)) {
+  if (demoActivo() && !['config.estado', 'metricas', 'alcance', 'miembro.buscar', 'miembro.ficha', 'caja.buscar', 'equipo.listar', 'campana.audiencia', 'logo.comprobar'].includes(nombre)) {
     throw new ErrorFideliza('demo', 'Estás en modo demo: no se guarda nada. Sal del modo demo para cambiar algo de verdad.', 0);
   }
   const { data } = await supabase().auth.getSession();

@@ -11,6 +11,7 @@ import { SELLOS, selloValido, trazoSello } from '@/modules/fideliza/dominio/sell
 import { conAvisosEnTarjeta, conWalletEnTarjeta, nombreVisita } from '@/modules/fideliza/dominio/tarjetaOpciones';
 import { celularRegistroValido, type PerfilRegistro } from '@/modules/fideliza/dominio/registro';
 import AvisoActivar from './AvisoActivar';
+import PasoGuardar from './PasoGuardar';
 import ExtrasTarjeta from './ExtrasTarjeta';
 import AvisoInstalar, { EVENTO as PEDIR_INSTALAR, type EventoInstalar } from './AvisoInstalar';
 import { enlaceChrome, errorDeAvisos, navegadorSinApp } from './navegador';
@@ -182,6 +183,22 @@ export default function Tarjeta(props: {
   const [nueva, setNueva] = useState(false);
   const [walletGuardada, setWalletGuardada] = useState(false);
   const [walletVerificada, setWalletVerificada] = useState(false);
+  /** Cuántas respuestas de Google van (el paso «Guarda tu tarjeta» espera una nueva al volver). */
+  const [walletVez, setWalletVez] = useState(0);
+  /**
+   * sql/0035: el sello de regalo por guardarla. `activo` = el negocio lo da; `dado` = esta tarjeta
+   * (o este celular) ya lo recibió. null = aún no se sabe (o sin la 0035): no se promete nada.
+   */
+  const [regaloCfg, setRegaloCfg] = useState<{ activo: boolean; dado: boolean } | null>(null);
+  const [regaloGanado, setRegaloGanado] = useState(false);
+  /** El paso «Guarda tu tarjeta» está abierto / ya salió en esta visita (entonces no salen los avisos de abajo). */
+  const [pasoAbierto, setPasoAbierto] = useState(false);
+  const [pasoVisto, setPasoVisto] = useState(false);
+  const alCambiarPaso = useCallback((abierto: boolean) => {
+    setPasoAbierto(abierto);
+    if (abierto) setPasoVisto(true);
+  }, []);
+  const appAnotada = useRef(false);
   const comprobandoWallet = useRef(false);
   const volviendoDeWallet = useRef(false);
   const [ocupado, setOcupado] = useState<string | null>(null);
@@ -220,6 +237,7 @@ export default function Tarjeta(props: {
     tienePremio: premios.length > 0,
     faltan: faltan > 0 ? `${faltan.toLocaleString('es-PE')} ${faltan === 1 ? UNIDAD[tipo].una : UNIDAD[tipo].varias}` : null,
     unoSolo: faltan === 1,
+    regalo: null as string | null,
   };
 
   useEffect(() => {
@@ -228,13 +246,15 @@ export default function Tarjeta(props: {
       if (comprobandoWallet.current) return;
       comprobandoWallet.current = true;
       try {
-        const r = await pedir<{ guardada: boolean }>({ accion: 'wallet_estado', token });
+        const r = await pedir<{ guardada: boolean; regalo?: boolean }>({ accion: 'wallet_estado', token });
         setWalletGuardada(r.guardada);
         if (r.guardada) volviendoDeWallet.current = false;
+        if (r.regalo) ganoRegalo();
       } catch {
         // Si Google no responde, conservamos el botón y no afirmamos que se guardó.
       } finally {
         setWalletVerificada(true);
+        setWalletVez((n) => n + 1);
         setOcupado((actual) => actual === 'wallet' ? null : actual);
         comprobandoWallet.current = false;
       }
@@ -257,6 +277,15 @@ export default function Tarjeta(props: {
       window.clearTimeout(segundoIntento);
     };
   }, [token, props.walletDisponible]);
+
+  // sql/0035: ¿regala un sello por guardarla? Sin la 0035 responde que no.
+  useEffect(() => {
+    if (muestra) return;
+    pedir<{ regalo?: boolean; regalo_dado?: boolean }>({ accion: 'guardar_estado', token })
+      .then((r) => setRegaloCfg({ activo: r.regalo === true, dado: r.regalo_dado === true }))
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
 
   /**
    * Con la tarjeta abierta en el mostrador, lo que hace el empleado se ve solo:
@@ -342,6 +371,9 @@ export default function Tarjeta(props: {
     const alPoder = () => setInstalar(instalarGuardado<EventoInstalar>());
     alPoder();
     window.addEventListener('vm:instalar', alPoder);
+    // Chrome confirma que se instaló (desde el paso, el aviso o su menú): queda anotada.
+    const alInstalarse = () => anotarApp();
+    window.addEventListener('appinstalled', alInstalarse);
     const on = () => setEnLinea(true);
     const off = () => setEnLinea(false);
     setEnLinea(navigator.onLine);
@@ -351,6 +383,7 @@ export default function Tarjeta(props: {
       window.removeEventListener('online', on);
       window.removeEventListener('offline', off);
       window.removeEventListener('vm:instalar', alPoder);
+      window.removeEventListener('appinstalled', alInstalarse);
     };
   }, [token, props.vapid, props.inicial.brand.slug]);
 
@@ -365,6 +398,12 @@ export default function Tarjeta(props: {
     return () => { vivo = false; };
   }, [pushPosible, permisoAvisos, d.push.consent, d.push.devices]);
 
+  // Abierta desde el icono: está instalada. Se anota (Números) y, si toca, su sello de regalo.
+  useEffect(() => {
+    if (enApp && !muestra) anotarApp();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enApp]);
+
   // Recién creada y el permiso ya lo dio al tocar «Crear mi tarjeta» (/n/<slug>/unirse):
   // los avisos quedan activados solos, sin otro toque. Una vez por visita.
   const autoAvisos = useRef(false);
@@ -375,6 +414,23 @@ export default function Tarjeta(props: {
     void activarAvisos('push-alta-v1');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nueva, pushPosible, permisoAvisos, d.member.status, d.push.consent, d.push.devices]);
+
+  /** sql/0035: la base sumó el sello de regalo por guardarla. */
+  function ganoRegalo() {
+    setRegaloGanado(true);
+    setRegaloCfg((c) => (c ? { ...c, dado: true } : { activo: true, dado: true }));
+    navigator.vibrate?.(200);
+    void actualizar();
+  }
+
+  /** Instalada (abierta desde el icono o Chrome lo confirmó): una vez por carga de la página. */
+  function anotarApp() {
+    if (appAnotada.current || muestra) return;
+    appAnotada.current = true;
+    void pedir<{ regalo?: boolean }>({ accion: 'guardada_app', token })
+      .then((r) => { if (r.regalo) ganoRegalo(); })
+      .catch(() => { appAnotada.current = false; });
+  }
 
   async function actualizar() {
     setOcupado('ver');
@@ -470,6 +526,9 @@ export default function Tarjeta(props: {
   // Android: siempre hay un botón para instalar en la tarjeta (el aviso de abajo puede estar descansando).
   const respaldoInstalar = plataforma !== 'ios' && !enApp && !avisoVisible && (instalar !== null || plataforma === 'android');
   const notaFavoritos = plataforma === 'otra' && !walletOn && !enApp;
+  // «1 sello» de regalo por guardarla, si el negocio lo da y esta tarjeta aún no lo recibió.
+  const regaloPendiente = regaloCfg?.activo && !regaloCfg.dado && tipo !== 'points' ? `1 ${UNIDAD[tipo].una}` : null;
+  gancho.regalo = regaloPendiente;
   // «Tus últimos cortes / cafés / visitas»: lo elige el dueño en Mi club o se sugiere por el rubro.
   const visitaDe = nombreVisita(d.brand.style?.visitas, d.brand.display_name, SELLOS.find((x) => x.id === d.brand.style?.sello)?.rubro, d.brand.style);
 
@@ -504,6 +563,12 @@ export default function Tarjeta(props: {
           <Sparkles className="fz-ok__brillo" aria-hidden="true" />
         </div>
       )}
+      {regaloGanado && !pasoAbierto && (
+        <div className="fz-caja fz-regalo-guardar" role="status">
+          <Gift aria-hidden="true" />
+          <p><b>¡Sumaste 1 {UNIDAD[tipo].una} de regalo!</b> Gracias por guardar tu tarjeta de {d.brand.display_name}.</p>
+        </div>
+      )}
       {!enLinea && (
         <div className="fz-caja fz-alerta" role="alert">
           Sin conexión. Lo que ves se leyó el {fechaHora(leido)} y puede no estar al día.
@@ -526,7 +591,7 @@ export default function Tarjeta(props: {
           {conWallet && (
             <>
               <div>
-                <p className="fz-grande">Lleva tu tarjeta siempre contigo</p>
+                <p className="fz-grande">{regaloPendiente ? `Guárdala y llévate ${regaloPendiente} de regalo` : 'Lleva tu tarjeta siempre contigo'}</p>
                 <p className="fz-nota">Agrégala a tu teléfono para encontrarla rápido cuando visites el local.</p>
               </div>
               <button
@@ -549,6 +614,7 @@ export default function Tarjeta(props: {
           )}
           {respaldoIos && (
             <p className="fz-nota">
+              {regaloPendiente && !conWallet && <><b>Llévate {regaloPendiente} de regalo.</b>{' '}</>}
               <b>Guárdala en tu iPhone:</b> pulsa <b>Compartir</b> y luego <b>Añadir a pantalla de inicio</b>. Tu tarjeta quedará como una app
               {props.vapid ? ' y, desde ahí, podrás recibir avisos de tus premios' : ''}.
             </p>
@@ -561,7 +627,7 @@ export default function Tarjeta(props: {
               className="fz-btn"
               onClick={() => (instalar ? void instalar.prompt().finally(soltarInstalar) : window.dispatchEvent(new CustomEvent(PEDIR_INSTALAR, { detail: 'android' })))}
             >
-              Instalar mi tarjeta como app
+              {regaloPendiente && !conWallet ? `Instálala y llévate ${regaloPendiente} de regalo` : 'Instalar mi tarjeta como app'}
             </button>
           ))}
           {notaFavoritos && (
@@ -806,7 +872,31 @@ export default function Tarjeta(props: {
         </div>
       )}
 
-      {!muestra && pushPosible && d.member.status === 'active' && !avisosActivos && (
+      {/* 15-dic-2026: recién creada, el paso «Guarda tu tarjeta» hace de los dos avisos de abajo. */}
+      {!muestra && d.member.status === 'active' && (
+        <PasoGuardar
+          slug={d.brand.slug}
+          negocio={d.brand.display_name}
+          logo={d.brand.logo_url ? fotoEnCirculo(d.brand.logo_url) : null}
+          nueva={nueva}
+          plataforma={plataforma}
+          enApp={enApp}
+          sinApp={sinApp}
+          instalar={instalar}
+          alUsarInstalar={soltarInstalar}
+          alInstalar={anotarApp}
+          wallet={{ disponible: walletOn && plataforma !== 'ios', ocupado: ocupado === 'wallet', vez: walletVez, guardada: walletGuardada, abrir: () => void wallet() }}
+          avisos={{ posibles: pushPosible, activos: avisosActivos, ocupado: ocupado === 'push', activar: () => activarAvisos('push-paso-v1') }}
+          regalo={regaloPendiente}
+          regaloGanado={regaloGanado ? `1 ${UNIDAD[tipo].una}` : null}
+          premio={d.program?.reward?.trim() || null}
+          conAvisos={Boolean(props.vapid)}
+          error={aviso}
+          alCambiar={alCambiarPaso}
+        />
+      )}
+
+      {!muestra && !pasoVisto && pushPosible && d.member.status === 'active' && !avisosActivos && (
         <AvisoActivar
           slug={d.brand.slug}
           negocio={d.brand.display_name}
@@ -820,7 +910,7 @@ export default function Tarjeta(props: {
         />
       )}
 
-      {!muestra && d.member.status === 'active' && !cederInstalar && (
+      {!muestra && !pasoVisto && d.member.status === 'active' && !cederInstalar && (
         <AvisoInstalar
           slug={d.brand.slug}
           plataforma={plataforma}

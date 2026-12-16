@@ -784,3 +784,12 @@ fieldset.fz-club__registro small{display:block}
 .fz-movil__pantalla{max-height:min(640px,calc(100vh - 150px));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
 .fz-movil__marco{position:relative;overflow:hidden;background:#F9F9F6}
 .fz-movil__marco iframe{position:absolute;top:0;left:0;display:block;border:0;transform-origin:0 0;pointer-events:none;background:#F9F9F6}
+
+/* 15-dic-2026 · «Clientes que puedes avisar» en Números (sql/0035), con las piezas de .fz-grupos. */
+.fz-alcance{margin-top:16px}
+.fz-alcance__cifra{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;margin:8px 0 2px}
+.fz-alcance__cifra strong{font-size:40px;font-weight:650;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums}
+.fz-alcance__cifra>span{font-size:14px;color:#6b6c66}
+.fz-alcance .fz-grupos__lista{grid-template-columns:repeat(3,minmax(0,1fr))}
+.fz-alcance .fz-numeros__nota svg{vertical-align:-2px;color:#0fa968}
+@media(max-width:760px){.fz-alcance .fz-grupos__lista{grid-template-columns:1fr}}

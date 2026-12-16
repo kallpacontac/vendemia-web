@@ -14,7 +14,7 @@
  */
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowUpRight, CalendarHeart, Megaphone, Repeat2, UserPlus, Users, Wallet } from 'lucide-react';
+import { ArrowUpRight, BellRing, CalendarHeart, Gift, Megaphone, Repeat2, UserPlus, Users, Wallet } from 'lucide-react';
 import ContadorAnimado from '@/components/panel/ContadorAnimado';
 import '@/components/panel/resumen-negocio.css';
 import { useCargar } from '@/components/panel/useCargar';
@@ -57,6 +57,22 @@ export interface ExtraNumeros {
   amigos?: { activo: boolean; traidos: number; invitados: number; premios: number } | null;
 }
 
+/** sql/0035 (loyalty_alcance): de las tarjetas activas, hoy. */
+export interface Alcance {
+  total: number;
+  /** Permiso dado y un teléfono suscrito. */
+  avisos: number;
+  /** Google confirmó el pase (se anota desde el 15-dic-2026, al abrir la tarjeta). */
+  wallet: number;
+  /** Abierta desde el icono o instalada desde Chrome. */
+  app: number;
+  guardada: number;
+  /** Avisos o Wallet: los recordatorios salen por los dos. */
+  alcanzables: number;
+  regalo: boolean;
+  regalos_dados: number;
+}
+
 export default function Numeros({ companyId }: { companyId: string }) {
   const [dias, setDias] = useState(30);
   const { datos, cargando, error, releer } = useCargar(async () => {
@@ -83,6 +99,13 @@ export default function Numeros({ companyId }: { companyId: string }) {
       return null; // sin la 0028
     }
   }, [companyId, dias]);
+  const { datos: alcance } = useCargar(async () => {
+    try {
+      return await accion<Alcance>('alcance', { companyId });
+    } catch {
+      return null; // sin la 0035
+    }
+  }, [companyId]);
   const n = useMemo(() => (datos ? calcularNumeros(datos.visitas, datos.altas, dias) : null), [datos, dias]);
   const extra: ExtraNumeros | null = m
     ? {
@@ -98,11 +121,50 @@ export default function Numeros({ companyId }: { companyId: string }) {
   if (cargando && !datos) return <Cargando texto="Calculando tus números…" />;
   if (error) return <Fallo texto={error} reintentar={releer} />;
   if (!n) return null;
-  return <VistaNumeros n={n} dias={dias} setDias={setDias} extra={extra} />;
+  return <VistaNumeros n={n} dias={dias} setDias={setDias} extra={extra} alcance={alcance} />;
+}
+
+/**
+ * 15-dic-2026 (Alvaro: «el valor de mi tarjeta es ese: el poder de marketing»). A quién le
+ * llegan tus promociones y recordatorios: el resto solo te ve si viene por su cuenta.
+ */
+export function TarjetaAlcance({ a }: { a: Alcance }) {
+  const faltan = Math.max(0, a.total - a.alcanzables);
+  const pct = a.total > 0 ? Math.round((a.alcanzables / a.total) * 100) : 0;
+  return (
+    <article className="fz-numeros__card fz-grupos fz-alcance">
+      <div className="negocio-card-head"><h2>Clientes que puedes avisar</h2><span className="negocio-currency">hoy</span></div>
+      <p className="fz-alcance__cifra">
+        <strong><ContadorAnimado valor={a.alcanzables} /></strong>
+        <span>de {a.total.toLocaleString('es-PE')} con tarjeta{a.total > 0 ? ` · ${pct} %` : ''}</span>
+      </p>
+      <p className="fz-numeros__sub">Les llegan tus promociones, recordatorios y avisos de premio: tienen los avisos activos o la tarjeta en Google Wallet.</p>
+      <div className="fz-grupos__barra" role="img" aria-label={`${a.alcanzables} de ${a.total} clientes reciben tus avisos`}>
+        {a.alcanzables > 0 && <i className="fz-grupo--ok" style={{ width: `${pct}%` }} />}
+      </div>
+      <ul className="fz-grupos__lista">
+        <li><i className="fz-grupo--ok" aria-hidden="true" /><div><b>Avisos activos</b><small>Les llega la notificación al teléfono</small></div><strong>{a.avisos}</strong></li>
+        <li><i className="fz-grupo--ok" aria-hidden="true" /><div><b>En Google Wallet</b><small>Desde el 15-dic, al abrir su tarjeta</small></div><strong>{a.wallet}</strong></li>
+        <li><i className="fz-grupo--neutro" aria-hidden="true" /><div><b>App instalada</b><small>La abren con un toque desde su pantalla</small></div><strong>{a.app}</strong></li>
+      </ul>
+      {faltan > 0 && (
+        <p className="fz-numeros__nota">
+          <b>{faltan}</b> {faltan === 1 ? 'cliente no recibe' : 'clientes no reciben'} nada tuyo: pídeles en caja que guarden su tarjeta.
+          {a.regalo ? ` Ya regalas 1 sello por guardarla${a.regalos_dados ? ` (${a.regalos_dados} dado${a.regalos_dados === 1 ? '' : 's'})` : ''}.` : ''}
+        </p>
+      )}
+      {!a.regalo && (
+        <Link href="/panel/fideliza/club" className="negocio-boton fz-grupos__accion"><Gift size={15} /> Regala 1 sello a quien la guarde</Link>
+      )}
+      {a.regalo && faltan === 0 && a.total > 0 && (
+        <p className="fz-numeros__nota"><BellRing size={14} aria-hidden="true" /> Todos tus clientes reciben tus avisos.</p>
+      )}
+    </article>
+  );
 }
 
 /** Solo la vista: se puede pintar con cualquier `Numeros` (p. ej. de ejemplo). */
-export function VistaNumeros({ n, dias, setDias, extra = null }: { n: NumerosCalc; dias: number; setDias: (d: number) => void; extra?: ExtraNumeros | null }) {
+export function VistaNumeros({ n, dias, setDias, extra = null, alcance = null }: { n: NumerosCalc; dias: number; setDias: (d: number) => void; extra?: ExtraNumeros | null; alcance?: Alcance | null }) {
 
   const periodo = PERIODOS.find((p) => p.dias === dias)!.nombre.toLowerCase();
   const porMiembro = n.vinieron ? (n.visitas / n.vinieron).toFixed(1).replace('.', ',') : '0';
@@ -238,6 +300,9 @@ export function VistaNumeros({ n, dias, setDias, extra = null }: { n: NumerosCal
           <p className="negocio-chart-note">Las últimas 12 semanas. La de esta semana aún está en curso.</p>
         </article>
       </div>
+
+      {/* 1b · A cuántos les llegan tus avisos (sql/0035). */}
+      {alcance && <TarjetaAlcance a={alcance} />}
 
       {/* 2 · Cuándo vienen: por franjas del día y por día de la semana. */}
       <div className="fz-numeros__fila fz-cuando">

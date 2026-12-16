@@ -99,6 +99,10 @@ function formulario(n: Negocio, slug: string, placa: string | null, aviso?: stri
   if (x.codigo) qGoogle.set('de', x.codigo);
   const entrar = `/api/fideliza/publico/google?${esc(qGoogle.toString())}`;
   const p = n.program!;
+  // sql/0035: el sello de regalo por guardarla se anuncia desde aquí (lo da la base, no esta página).
+  const estiloMarca = n.brand.style && typeof n.brand.style === 'object' ? n.brand.style : null;
+  const regaloGuardar = estiloMarca?.regalo_guardar === true && (p.rule_type === 'stamps' || p.rule_type === 'visits')
+    ? `1 ${p.rule_type === 'visits' ? 'visita' : 'sello'}` : null;
   const vueltaGoogle =
     x.google === 'sin'
       ? 'Esa cuenta de Google no tiene una tarjeta guardada aquí. Si ya tenías una, pídela en el local.'
@@ -135,6 +139,7 @@ ${x.enUso ? `<section class="caja" role="alert"><p class="premio">Ese celular ya
   <p class="nota">${esc(p.name)}</p>
   <p class="premio">${esc(fraseRegla(p))}</p>
   ${p.description ? `<p class="nota">${esc(p.description)}</p>` : ''}
+  ${regaloGuardar ? `<p class="nota"><b>🎁 Guárdala en tu teléfono al crearla y llévate ${regaloGuardar} de regalo.</b></p>` : ''}
 </section>
 <p id="ya" class="caja" hidden><a class="btn" id="ya-a" href="#">Ya tienes una tarjeta aquí: ábrela</a></p>
 ${conFormulario ? `<form class="caja" method="post" action="/n/${esc(slug)}/unirse" id="f">

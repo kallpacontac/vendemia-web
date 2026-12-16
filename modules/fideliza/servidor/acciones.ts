@@ -378,6 +378,8 @@ export const ACCIONES = {
           wallet_enlace: z.boolean().optional(),
           avisos: z.boolean().optional(),
           caja_solo_qr: z.boolean().optional(),
+          // sql/0035: un sello de regalo al guardar la tarjeta (Wallet o app). Apagado de fábrica.
+          regalo_guardar: z.boolean().optional(),
           // Trabajos con foto (dominio/portafolio.ts). El tope de tamaño lo pone sql/0020.
           portafolio: z
             .object({
@@ -1072,6 +1074,11 @@ export const ACCIONES = {
       to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     }),
     ejecutar: (d, { sb }) => rpc(sb, 'loyalty_metrics', { p_company: d.companyId, p_from: d.from, p_to: d.to }),
+  }),
+  /** sql/0035: de las tarjetas activas, a cuántas puedes avisar (avisos o Wallet) y cuántas están guardadas. */
+  alcance: accion({
+    esquema: z.object({ companyId: compania }),
+    ejecutar: (d, { sb }) => rpc(sb, 'loyalty_alcance', { p_company: d.companyId }),
   }),
   /**
    * Drena la cola de ESTA compañía ahora, sin esperar al cron. Primero se

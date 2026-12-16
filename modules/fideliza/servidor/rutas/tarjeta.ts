@@ -1,7 +1,8 @@
 /**
  * Lo que el titular hace con SU tarjeta: ver el saldo actualizado, completar su
  * perfil, consentimiento, avisos push y pedir el enlace de Google Wallet. Nada
- * cambia saldos.
+ * cambia saldos, salvo el sello de regalo por guardarla (sql/0035): uno por tarjeta y por
+ * celular, lo decide la base, y en Wallet solo después de que Google confirme el pase.
  *
  * 3-dic-2026: sin `contacto`, `alias` ni `borrar`. Ninguna pantalla los usaba desde el 25-nov, y
  * por aquí se podía poner el celular de otra persona, o borrarse y volver por otro regalo de
@@ -11,7 +12,7 @@
  * logs de acceso de cada petición.
  */
 import { z } from 'zod';
-import { cuerpo, desdeError, fallo, huellaIp, limitar, ok } from '@/modules/fideliza/servidor/http';
+import { cuerpo, desdeError, fallo, huellaIp, limitar, log, ok } from '@/modules/fideliza/servidor/http';
 import { rpc, servidor } from '@/modules/fideliza/servidor/supabase';
 import { enlaceParaTarjeta, tarjetaGuardadaEnWallet } from '@/modules/fideliza/servidor/wallet/sincronizar';
 import { FIDELIZA_URL } from '@/modules/fideliza/dominio/config';
@@ -25,6 +26,9 @@ const esquema = z.discriminatedUnion('accion', [
   z.object({ accion: z.literal('ver'), token }),
   z.object({ accion: z.literal('wallet'), token }),
   z.object({ accion: z.literal('wallet_estado'), token }),
+  // sql/0035: el paso «Guarda tu tarjeta» (¿hay sello de regalo?) y «se abrió desde el icono».
+  z.object({ accion: z.literal('guardar_estado'), token }),
+  z.object({ accion: z.literal('guardada_app'), token }),
   // 0028: «Trae a un amigo» y si está guardada con Google.
   z.object({ accion: z.literal('extras'), token }),
   z.object({
@@ -66,7 +70,22 @@ export async function POST(req: Request) {
       return ok({ url });
     }
     if (d.accion === 'wallet_estado') {
-      return ok({ guardada: await tarjetaGuardadaEnWallet(d.token) });
+      const guardada = await tarjetaGuardadaEnWallet(d.token);
+      // Google lo confirmó: queda anotada (Números) y, si el negocio lo regala, su sello.
+      const r = guardada ? await anotarGuardada(d.token, 'wallet') : null;
+      return ok({ guardada, regalo: r?.regalo === true });
+    }
+    if (d.accion === 'guardada_app') {
+      const r = await anotarGuardada(d.token, 'app');
+      return ok({ regalo: r?.regalo === true });
+    }
+    if (d.accion === 'guardar_estado') {
+      try {
+        return ok(await rpc(sb, 'loyalty_srv_guardar_estado', { p_card_token: d.token }));
+      } catch {
+        // Sin sql/0035: el paso sale igual, sin regalo.
+        return ok({ status: 'ok', regalo: false, regalo_dado: false, guardada: [] });
+      }
     }
     if (d.accion === 'extras') {
       const google = configGoogleTarjeta().listo;
@@ -99,6 +118,19 @@ export async function POST(req: Request) {
     return ok(r);
   } catch (e) {
     return desdeError(e, 'publico/tarjeta');
+  }
+}
+
+/**
+ * sql/0035: anota la tarjeta como guardada y da el sello de regalo si toca. Si falla (sin la 0035,
+ * red), la tarjeta sigue igual: no se le dice al cliente que ganó nada.
+ */
+async function anotarGuardada(token: string, via: 'wallet' | 'app'): Promise<{ regalo?: boolean } | null> {
+  try {
+    return await rpc<{ regalo?: boolean }>(servidor(), 'loyalty_srv_tarjeta_guardada', { p_card_token: token, p_via: via });
+  } catch (e) {
+    log('tarjeta_guardada_error', { via, mensaje: e instanceof Error ? e.message.slice(0, 120) : 'x' });
+    return null;
   }
 }
 

@@ -56,6 +56,8 @@ export interface Gancho {
   /** «2 sellos», «1 sello»… o null si no aplica (por mes, sin meta, ya completa). */
   faltan: string | null;
   unoSolo: boolean;
+  /** sql/0035: «1 sello» de regalo por guardarla, si el negocio lo da y aún no lo recibió. */
+  regalo?: string | null;
 }
 
 interface Memoria {
@@ -215,12 +217,16 @@ export default function AvisoInstalar(props: {
   const premio = g.premio ? `tu ${g.premio}` : 'tu premio';
   // En iPhone, instalarla es la ÚNICA forma de recibir avisos: se dice.
   const conAvisos = props.conAvisos ? (plataforma === 'ios' ? ` En iPhone, así te llega el aviso cuando ganes${g.tienePremio ? ' otro' : ''}.` : ` Y te avisamos cuando ganes${g.tienePremio ? ' otro' : ''}.`) : '';
-  const titulo = g.tienePremio
+  const titulo = g.regalo
+    ? `Instálala y llévate ${g.regalo} de regalo`
+    : g.tienePremio
     ? '¡Tienes un premio! Tenlo a un toque'
     : g.faltan
       ? `${g.unoSolo ? '¡Solo te falta' : 'Te faltan'} ${g.faltan} para ${premio}${g.unoSolo ? '!' : ''}`
       : 'Ten tu tarjeta a un toque';
-  const texto = g.tienePremio
+  const texto = g.regalo
+    ? `${plataforma === 'ios' ? 'Añádela a tu pantalla de inicio y ábrela desde el icono' : 'Instálala y ábrela desde el icono'}: ahí se suma tu regalo.${conAvisos}`
+    : g.tienePremio
     ? `Ábrela desde tu pantalla, como una app, y muéstrala al llegar.${conAvisos}`
     : g.faltan
       ? `Instala tu tarjeta y ábrela con un toque, sin buscar el enlace.${conAvisos}`
@@ -246,7 +252,7 @@ export default function AvisoInstalar(props: {
 
   return (
     <div className="fz-aviso-app fz-aviso-app--llama" role="dialog" aria-live="polite" aria-label="Instalar tu tarjeta">
-      <span className="fz-aviso-app__ico" aria-hidden="true">{g.tienePremio || g.faltan ? <Gift size={22} /> : <Download size={22} />}</span>
+      <span className="fz-aviso-app__ico" aria-hidden="true">{g.regalo || g.tienePremio || g.faltan ? <Gift size={22} /> : <Download size={22} />}</span>
       <div className="fz-aviso-app__tx">
         <b>{enPasos ? 'Instala tu tarjeta en 2 pasos' : titulo}</b>
         {!enPasos && <small>{texto}</small>}

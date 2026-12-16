@@ -64,6 +64,11 @@ export interface OpcionesTarjeta {
   avisos?: boolean;
   /** true = el equipo con rol de caja (barberos) solo suma escaneando el QR del cliente. */
   caja_solo_qr?: boolean;
+  /**
+   * true = 1 sello de regalo al guardar la tarjeta (sql/0035). Apagado de fábrica. Lo lee la base
+   * (loyalty_regalo_guardar_vivo): la tarjeta solo pregunta si lo hay, nunca lo decide.
+   */
+  regalo_guardar?: boolean;
 }
 
 /**
