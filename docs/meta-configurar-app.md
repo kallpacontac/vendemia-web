@@ -79,6 +79,77 @@ entra y su respuesta.
 
 Aprobada la revisión: **Access Verification** como Tech Provider (en el panel de la app).
 
+### 4.1 Por qué no se puede conectar un WhatsApp Business antes de la revisión (17-dic)
+
+Al poner un número que ya está en la app WhatsApp Business, Meta corta con **#3441107** («La app de
+este socio aún no se configuró para conectar números de la app de WhatsApp Business»). Su solución
+oficial: acceso avanzado a los dos permisos de WhatsApp **por App Review**. Ni ser Evaluador ni el
+modo desarrollo lo saltan. El número de prueba de Meta tampoco sirve (no se verifica en Embedded
+Signup, #3441083).
+
+Por eso **los videos se graban con un número que no esté en ningún WhatsApp** (un chip nuevo, o el
+«número virtual» de Meta, que tarda hasta 5 días): en el panel, marcar «Es un número nuevo que no
+usaré en la app WhatsApp Business» y verificar por SMS. Aprobada la revisión, el 947144701 y los
+clientes (Saray) entran por coexistencia.
+
+### 4.2 La primera solicitud: solo los dos permisos de WhatsApp
+
+El alta de WhatsApp solo llama a `oauth/access_token`, `{waba}/phone_numbers`,
+`{waba}/subscribed_apps`, `{numero}/register`, `{waba}/message_templates` y `{numero}/messages`:
+basta con `whatsapp_business_management` y `whatsapp_business_messaging`. Los de páginas e
+Instagram van en otra solicitud cuando exista su configuración: pedirlos sin poder mostrarlos
+arriesga rechazos y demora.
+
+Antes de enviar, en la app:
+- **Settings › Basic**: ícono 1024×1024, categoría (Business and pages / Messaging), correo de
+  contacto, y las tres URLs: `https://vendemias.com/privacidad`, `https://vendemias.com/terminos`,
+  `https://vendemias.com/eliminacion-de-datos` (las tres responden 200, comprobado el 17-dic).
+- **Verificación del negocio** de Kallpa en el portafolio: completada (sin eso no deja enviar).
+- **Webhooks** (WhatsApp › Configuration): los campos de §3, en especial `account_update`,
+  `history`, `smb_app_state_sync` y `smb_message_echoes` (los exige la coexistencia). El
+  receptor guarda cualquier campo (`meta_srv_eventos`), así que no hace falta código nuevo.
+
+**Textos para pegar** (en inglés; los revisores leen inglés):
+
+*whatsapp_business_messaging — How will your app use this permission?*
+
+> Vendemia is a SaaS for small businesses in Peru (barbershops, salons, sports venues). Each
+> business connects its own WhatsApp Business number to Vendemia through Embedded Signup. We use
+> whatsapp_business_messaging to send and receive messages on that number on the business's behalf:
+> replies to customers who wrote first (appointment confirmations, prices, booking links) and,
+> outside the 24-hour window, only approved templates such as appointment reminders. Messages are
+> shown in the business's inbox inside the Vendemia panel, where the owner or their staff answer.
+> We do not send unsolicited marketing on our own behalf, and each business only sees the
+> conversations of its own number.
+
+*whatsapp_business_management — How will your app use this permission?*
+
+> After a business finishes Embedded Signup, we use whatsapp_business_management to read the phone
+> number it shared (status and quality), subscribe our app to its WhatsApp Business Account
+> webhooks, register the number on the Cloud API, and manage its message templates: the business
+> creates templates from the Vendemia panel (for example, appointment reminders), submits them for
+> approval and sees their status (pending, approved, rejected). We never create or modify assets the
+> business did not share with us, and the business can disconnect at any time from the panel.
+
+*Instrucciones para el revisor (Step-by-step instructions)*
+
+> 1. Go to https://vendemias.com/panel and log in (test account below).
+> 2. Open Configuración → "WhatsApp oficial, Instagram y Messenger" → "Conectar WhatsApp" and complete Embedded Signup with a
+>    business portfolio and phone number.
+> 3. Once connected, the card shows the number. Use "Enviar un mensaje de prueba" to send a message
+>    to any WhatsApp number (whatsapp_business_messaging).
+> 4. In the same card, the templates list shows "Pedir aprobación"; pressing it submits the templates
+>    to Meta and they move to "En revisión" (whatsapp_business_management).
+> The screencasts show the full flow with a real number.
+
+Si se da una cuenta de prueba, crear un usuario del panel solo para Meta (no el del dueño) y
+ponerlo en el campo de credenciales; si no, dejar claro que los videos muestran el flujo completo.
+
+*Data handling (preguntas de tratamiento de datos)*: encargados = Meta (API), el proveedor de IA de
+la asistente, Supabase (base de datos y archivos) y Vercel (alojamiento); responsable = Kallpa
+Triatlón S.A.C. (Perú); no se venden datos ni se usan para publicidad; el negocio pide la
+eliminación en `/eliminacion-de-datos`. Debe coincidir con `/privacidad` (lib/legal.ts).
+
 ## 5. Variables
 
 **Vercel** (Production):
