@@ -13,6 +13,7 @@ import { celularRegistroValido, type PerfilRegistro } from '@/modules/fideliza/d
 import AvisoActivar from './AvisoActivar';
 import PasoGuardar from './PasoGuardar';
 import ExtrasTarjeta from './ExtrasTarjeta';
+import { compartirVale, useFotoVale } from './RegalaVisita';
 import AvisoInstalar, { EVENTO as PEDIR_INSTALAR, type EventoInstalar } from './AvisoInstalar';
 import { enlaceChrome, errorDeAvisos, navegadorSinApp } from './navegador';
 import type { Extras } from './ExtrasTarjeta';
@@ -176,7 +177,10 @@ export default function Tarjeta(props: {
   /** Qué visita de «Últimos movimientos» está desplegada (una a la vez). Cerrada al cargar. */
   const [visitaAbierta, setVisitaAbierta] = useState<number | null>(null);
   /** 0033: el mensaje listo para regalar un vale, si el negocio lo tiene prendido. */
-  const [regalar, setRegalar] = useState<{ mensaje: string; regalo: string | null } | null>(null);
+  const [regalar, setRegalar] = useState<{ mensaje: string; regalo: string | null; foto: string | null } | null>(null);
+  // 17-dic-2026: con la celebración abierta se baja la foto del vale; al tocar «Regálale…» va como
+  // foto + texto (como el bloque de abajo). Sin ella, WhatsApp con el texto, como antes.
+  const fotoFiesta = useFotoVale(regalar?.foto ?? null, fiesta !== null);
   const ultimo = useRef(props.inicial);
   const [enLinea, setEnLinea] = useState(true);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -866,7 +870,7 @@ export default function Tarjeta(props: {
             <b>{fiesta.premio}</b>
             <p>{fiesta.tipo === 'canjeado' ? `Gracias por venir a ${d.brand.display_name}. ¡Disfrútalo!` : 'Muestra tu código al personal para canjearlo, ahora o en tu próxima visita.'}</p>
             {regalar && (
-              <a className="fz-fiesta__regalar" href={`https://wa.me/?text=${encodeURIComponent(regalar.mensaje)}`} target="_blank" rel="noopener noreferrer" onClick={() => setFiesta(null)}>
+              <a className="fz-fiesta__regalar" href={`https://wa.me/?text=${encodeURIComponent(regalar.mensaje)}`} target="_blank" rel="noopener noreferrer" onClick={(e) => { compartirVale(e, fotoFiesta, regalar.mensaje); setFiesta(null); }}>
                 <Gift size={18} aria-hidden="true" /> {regalar.regalo ? 'Regálale algo a un amigo' : 'Invita a un amigo'}
               </a>
             )}

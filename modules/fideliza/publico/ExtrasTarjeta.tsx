@@ -13,7 +13,7 @@
  */
 import { useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
-import RegalaVisita, { mensajeRegalo, regaloDe, type Amigos } from './RegalaVisita';
+import RegalaVisita, { fotoDelVale, mensajeRegalo, regaloDe, type Amigos } from './RegalaVisita';
 
 export interface Extras {
   status: string;
@@ -41,7 +41,8 @@ export default function ExtrasTarjeta({ muestra, token, negocio, activa, logo, m
   token: string; negocio: string; activa: boolean; logo: string | null; marca: string;
   /** Nombre de pila de quien tiene la tarjeta, como sale en su vale. */
   quien: string;
-  alListo?: (r: { mensaje: string; regalo: string | null } | null) => void;
+  /** 17-dic-2026: y la foto del vale, para que la celebración también lo mande como foto. */
+  alListo?: (r: { mensaje: string; regalo: string | null; foto: string | null } | null) => void;
 }) {
   const [x, setX] = useState<Extras | null>(null);
   const [vuelta, setVuelta] = useState<string | null>(null);
@@ -101,7 +102,8 @@ export default function ExtrasTarjeta({ muestra, token, negocio, activa, logo, m
   const enlace = a && x?.slug ? `${window.location.origin}/n/${x.slug}/unirse?de=${a.codigo}` : '';
   // La celebración de la tarjeta (ganó o canjeó un premio) ofrece regalar: es cuando más ganas hay.
   const aviso = a && enlace ? mensajeRegalo(a, negocio, enlace) : null;
-  useEffect(() => { alListo?.(aviso ? { mensaje: aviso, regalo: regaloDe(a!) } : null); }, [aviso]); // eslint-disable-line react-hooks/exhaustive-deps
+  const foto = a && enlace ? fotoDelVale(a, enlace, negocio, quien, marca) : null;
+  useEffect(() => { alListo?.(aviso ? { mensaje: aviso, regalo: regaloDe(a!), foto } : null); }, [aviso, foto]); // eslint-disable-line react-hooks/exhaustive-deps
   const v = vuelta ? VUELTA[vuelta] : null;
 
   return (

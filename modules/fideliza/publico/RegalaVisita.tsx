@@ -59,13 +59,54 @@ function urlFoto(enlace: string, version: string) {
 }
 const huella = (t: string) => Array.from(t).reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
 
+/** La dirección de la foto del vale; cambia si cambia lo que dice (para no usar una vieja). */
+export function fotoDelVale(a: Amigos, enlace: string, negocio: string, quien: string, marca: string) {
+  return urlFoto(enlace, huella(`${quien}|${regaloDe(a)}|${a.regalo_dias}|${a.vale_color}|${marca}|${negocio}`));
+}
+
+/**
+ * La foto, bajada de antemano (`cuando`): el navegador solo deja compartir justo después de tocar,
+ * sin esperar a una descarga. null si el teléfono no comparte archivos o si no se pudo bajar.
+ */
+export function useFotoVale(url: string | null, cuando: boolean): File | null {
+  const [foto, setFoto] = useState<File | null>(null);
+  useEffect(() => {
+    if (!url || !cuando || foto || typeof navigator === 'undefined' || typeof navigator.canShare !== 'function') return;
+    let vivo = true;
+    fetch(url)
+      .then((r) => (r.ok ? r.blob() : null))
+      .then((b) => {
+        if (!vivo || !b) return;
+        const f = new File([b], 'regalo.png', { type: 'image/png' });
+        if (navigator.canShare({ files: [f] })) setFoto(f);
+      })
+      .catch(() => {}); // sin foto: el WhatsApp de siempre
+    return () => { vivo = false; };
+  }, [url, cuando, foto]);
+  return foto;
+}
+
+const wa = (texto: string) => `https://wa.me/?text=${encodeURIComponent(texto)}`;
+
+/**
+ * Con foto: el menú de compartir (WhatsApp sale ahí) con el vale y el texto. Sin ella no hace nada
+ * y el enlace a WhatsApp con el texto sigue su camino.
+ */
+export function compartirVale(e: React.MouseEvent<HTMLAnchorElement>, foto: File | null, texto: string) {
+  if (!foto) return;
+  e.preventDefault();
+  navigator.share({ files: [foto], text: texto }).catch((err) => {
+    // Cerró el menú: no pasa nada. Otro fallo: el WhatsApp de siempre.
+    if ((err as DOMException)?.name !== 'AbortError') window.open(wa(texto), '_blank', 'noopener');
+  });
+}
+
 export default function RegalaVisita({ a, enlace, negocio, logo, marca, quien }: {
   a: Amigos; enlace: string; negocio: string; logo: string | null; marca: string; quien: string;
 }) {
   const [copiado, setCopiado] = useState(false);
   const [aqui, setAqui] = useState(false);
   const [qr, setQr] = useState('');
-  const [foto, setFoto] = useState<File | null>(null);
   const raiz = useRef<HTMLElement>(null);
   const regalo = regaloDe(a);
   const faltan = Math.max(a.cada - a.avance, 0);
@@ -79,36 +120,22 @@ export default function RegalaVisita({ a, enlace, negocio, logo, marca, quien }:
   }, [aqui, qr, enlace]);
 
   // La foto se baja cuando el bloque se ve, solo si el teléfono sabe compartir archivos.
-  const fotoUrl = urlFoto(enlace, huella(`${quien}|${regalo}|${a.regalo_dias}|${a.vale_color}|${marca}|${negocio}`));
+  const [visto, setVisto] = useState(false);
+  const foto = useFotoVale(fotoDelVale(a, enlace, negocio, quien, marca), visto);
   useEffect(() => {
-    if (!fotoUrl || !raiz.current || typeof navigator.canShare !== 'function' || typeof IntersectionObserver === 'undefined') return;
-    let vivo = true;
+    if (!raiz.current || typeof IntersectionObserver === 'undefined') return;
     const io = new IntersectionObserver(([e]) => {
       if (!e.isIntersecting) return;
       io.disconnect();
-      fetch(fotoUrl)
-        .then((r) => (r.ok ? r.blob() : null))
-        .then((b) => {
-          if (!vivo || !b) return;
-          const f = new File([b], 'regalo.png', { type: 'image/png' });
-          if (navigator.canShare({ files: [f] })) setFoto(f);
-        })
-        .catch(() => {}); // sin foto: el WhatsApp de siempre
+      setVisto(true);
     }, { rootMargin: '200px' });
     io.observe(raiz.current);
-    return () => { vivo = false; io.disconnect(); };
-  }, [fotoUrl]);
+    return () => io.disconnect();
+  }, []);
 
   /** Con foto: el menú de compartir (WhatsApp sale ahí). Sin ella, el enlace a WhatsApp hace lo suyo. */
-  async function regalar(e: React.MouseEvent<HTMLAnchorElement>) {
-    if (!foto) return;
-    e.preventDefault();
-    try {
-      await navigator.share({ files: [foto], text: mensajeRegalo(a, negocio, enlace) });
-    } catch (err) {
-      // Cerró el menú: no pasa nada. Otro fallo: el WhatsApp de siempre.
-      if ((err as DOMException)?.name !== 'AbortError') window.open(wa(mensajeRegalo(a, negocio, enlace)), '_blank', 'noopener');
-    }
+  function regalar(e: React.MouseEvent<HTMLAnchorElement>) {
+    compartirVale(e, foto, mensajeRegalo(a, negocio, enlace));
   }
 
   async function copiar() {
@@ -120,8 +147,6 @@ export default function RegalaVisita({ a, enlace, negocio, logo, marca, quien }:
       /* el navegador no deja: quedan WhatsApp y el QR */
     }
   }
-  const wa = (texto: string) => `https://wa.me/?text=${encodeURIComponent(texto)}`;
-
   return (
     <section ref={raiz} className="fz-caja fz-caja--flujo fz-amigos" aria-label="Regálale a un amigo">
       <p className="fz-amigos__titulo"><Gift size={19} aria-hidden="true" /> {regalo ? 'Regálale a un amigo' : 'Invita a un amigo'}</p>
@@ -131,7 +156,7 @@ export default function RegalaVisita({ a, enlace, negocio, logo, marca, quien }:
         Tú ganas <b>{a.premio}</b> {a.cada === 1 ? 'cuando venga' : `por cada ${a.cada} amigos que vengan`}.
       </p>
       <ValeWeb d={{ negocio, logo: logo ? fotoEnCirculo(logo) : null, quien, regalo, dias: a.regalo_dias, marca, color: colorValeValido(a.vale_color) }} className="fz-amigos__vale" />
-      <a className="fz-btn fz-amigos__wa" href={wa(mensajeRegalo(a, negocio, enlace))} target="_blank" rel="noopener noreferrer" onClick={(e) => void regalar(e)}>
+      <a className="fz-btn fz-amigos__wa" href={wa(mensajeRegalo(a, negocio, enlace))} target="_blank" rel="noopener noreferrer" onClick={regalar}>
         {regalo ? 'Regalar por WhatsApp' : 'Invitar por WhatsApp'}
       </a>
       {foto && <p className="fz-mini fz-amigos__como">Le llega el vale como foto, con el enlace para reclamarlo.</p>}
