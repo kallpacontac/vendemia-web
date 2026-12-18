@@ -160,6 +160,8 @@ export function redactar(eventos: EventoPendiente[]): Mensaje {
   // Lo que leyó Vendemia Caja en el aviso de Yape, Plin o del banco (lector 0001). A diferencia de
   // una captura, esto SÍ dice que el dinero llegó: lo dice la cuenta del negocio. Va aparte de los
   // comprobantes (ver planificar) y cada pago se apila en la bandeja: uno no tapa al otro.
+  // ⚠️ Vendemia Caja 1.3.0 (modo encargado, AvisoDelPanel.kt) lee ESTE texto para decirlo en voz alta:
+  // «… · Origen · S/ 30» en el título y un cuerpo que empieza por «Llegó»/«✓ …: llegó». Si cambia, cambia la app.
   if (e.datos.clase === 'lector') {
     const origen = (x: EventoPendiente) => String(x.datos.origen || 'Yape');
     const nombre = (x: EventoPendiente) => {
