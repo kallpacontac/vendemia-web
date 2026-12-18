@@ -8,6 +8,7 @@ import { useAvisar } from '@/components/panel/Avisos';
 import { supabase } from '@/lib/supabase/client';
 import { fotoParaCobro, type FotoPago } from '@/lib/panel/fotoPago';
 import { soles } from '@/lib/panel/format';
+import { sumarSelloDeCobro } from '@/components/panel/selloDeCita';
 
 export default function CobroDelBarbero({ companyId, citaId, falta, alCerrar, alListo }: {
   companyId: string;
@@ -49,6 +50,10 @@ export default function CobroDelBarbero({ companyId, citaId, falta, alCerrar, al
         : 'Pagó de más. Caja debe aprobar el cobro.', 'ok');
     } else {
       avisar(`Pago confirmado: ${soles(Number(r.cobrado ?? falta))}`, 'ok');
+      // 17-dic-2026 (datos 0051): el sello de su tarjeta, como en la Caja. Solo si la cita quedó
+      // cobrada entera (la base lo mira); una vez por cita aunque la Caja también la toque.
+      const sello = await sumarSelloDeCobro(companyId, citaId);
+      if (sello) avisar(sello.texto, sello.tono);
     }
     alListo();
   }

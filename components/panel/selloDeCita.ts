@@ -60,7 +60,14 @@ export async function sumarSelloDeCita(
     if (encontrados.length > 1) {
       return { tono: 'espera', texto: 'Ese celular tiene más de una tarjeta: suma el sello en «Escanear tarjeta», eligiendo la suya.' };
     }
-    const m = encontrados[0];
+    return await registrar(companyId, encontrados[0], citaId, totalSoles);
+  } catch (e) {
+    return { tono: 'espera', texto: `Cobrado, pero el sello no se sumó: ${mensaje(e)}. Súmalo en «Escanear tarjeta».` };
+  }
+}
+
+/** El sello en sí: por caja.registrar, con la cita como clave (una vez, la cobre quien la cobre). */
+async function registrar(companyId: string, m: Pick<Miembro, 'id' | 'rule_type'>, citaId: string, totalSoles: number): Promise<SelloResultado> {
     const r = await accion<Resultado>('caja.registrar', {
       companyId,
       memberId: m.id,
@@ -82,7 +89,23 @@ export async function sumarSelloDeCita(
           ? `Tarjeta de ${quien}: +${unidades(r.units, tipo)} (lleva ${saldo}).`
           : `Tarjeta de ${quien}: registrada, sin sumar (por debajo del mínimo).`,
     };
+}
+
+/**
+ * 17-dic-2026 (datos 0051): lo mismo al cobrar desde Mi agenda. El barbero no ve el celular del
+ * cliente: la base busca la tarjeta por la cita (ya cobrada y suya) y solo dice de quién es.
+ * Callado si no hay a quién sumar (sin celular, sin tarjeta, sin la 0051): no es asunto del barbero.
+ */
+export async function sumarSelloDeCobro(companyId: string, citaId: string): Promise<SelloResultado> {
+  type Tarjeta = { status?: string; miembros?: Pick<Miembro, 'id' | 'rule_type'>[]; total?: number; gratis?: boolean };
+  const t = await supabase().rpc('mi_tarjeta_de_cita', { p_company: companyId, p_cita: citaId })
+    .then(({ data, error }) => (error ? null : (data as Tarjeta | null)), () => null);
+  if (t?.status !== 'ok' || !t.miembros?.length) return null;
+  if (t.gratis) return { tono: 'espera', texto: 'Salió gratis con su premio: esta visita no suma sello.' };
+  if (t.miembros.length > 1) return { tono: 'espera', texto: 'Su celular tiene más de una tarjeta: que la caja le sume el sello.' };
+  try {
+    return await registrar(companyId, t.miembros[0], citaId, Number(t.total ?? 0));
   } catch (e) {
-    return { tono: 'espera', texto: `Cobrado, pero el sello no se sumó: ${mensaje(e)}. Súmalo en «Escanear tarjeta».` };
+    return { tono: 'espera', texto: `Cobrado, pero el sello no se sumó: ${mensaje(e)}. Avisa a la caja.` };
   }
 }
