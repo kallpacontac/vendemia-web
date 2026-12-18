@@ -28,7 +28,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { guiarA } from '@/lib/panel/guiar';
 import Link from 'next/link';
-import { Gift, Minus, Plus, QrCode, Receipt, Search, UserPlus, X } from 'lucide-react';
+import { Gift, Minus, Plus, QrCode, Receipt, Search, UserPlus, Users, X } from 'lucide-react';
 import { BotonCobrar } from '@/components/panel/BotonCobrar';
 import { cobrable } from '@/components/panel/ListosParaCobrar';
 import PremioAlCobrar from '@/components/panel/PremioAlCobrar';
@@ -49,6 +49,7 @@ import type { Sede } from '@/modules/tu-pagina/dominio/adelantoCitas';
 import type { LineaCobro } from '@/modules/facturacion/ui/BoletaDelCobro';
 import ComprobanteDelCobro from '@/modules/facturacion/ui/ComprobanteDelCobro';
 import ElegirCumple, { guardarCumple } from '@/components/panel/ElegirCumple';
+import DeParteDe, { anotarDeParte, TarjetaParaSuCelular, useAmigosVivo, useYaCliente, type Recomendador } from '@/components/panel/DeParteDe';
 
 const soloDigitos = (s: string) => s.replace(/\D/g, '');
 const claveSede = (c: string) => `vm-ticket-sede:${c}`;
@@ -178,7 +179,11 @@ export default function CobrarTicket({
   const [nombre, setNombre] = useState('');
   const [enviando, setEnviando] = useState(false);
   /** Lo último cobrado y lo que pasó con su tarjeta de fidelidad. */
-  const [hecho, setHecho] = useState<{ texto: string; tel: string; sello: SelloResultado; id?: string; lineas?: LineaCobro[]; cliente?: string; atendio?: string } | null>(null);
+  const [hecho, setHecho] = useState<{
+    texto: string; tel: string; sello: SelloResultado; id?: string; lineas?: LineaCobro[]; cliente?: string; atendio?: string;
+    /** «Viene de parte de…»: la tarjeta que se le acaba de crear, y por qué no contó (si no contó). */
+    tarjetaNueva?: string | null; amigoNo?: string | null;
+  } | null>(null);
 
   const bruto = items.reduce((t, id) => t + Number(porId.get(id)?.price ?? 0), 0);
   const cuenta = (id: string) => items.filter((x) => x === id).length;
@@ -198,6 +203,7 @@ export default function CobrarTicket({
   };
   const stockDe = (id: string) => porId.get(id)?.stock ?? null;
   const quitarCliente = () => {
+    setDeParte(null);
     setTel('');
     setNombre('');
     setConCliente(false);
@@ -206,6 +212,13 @@ export default function CobrarTicket({
     setCumple('');
   };
   const telLimpio = soloDigitos(tel);
+
+  // ── «Viene de parte de…» (18-dic-2026, DeParteDe.tsx): solo con «Regala una visita» prendido y
+  //    un cliente NUEVO puesto. Sin elegirlo, el cobro es el de siempre. ──
+  const amigosVivo = useAmigosVivo(companyId);
+  const [deParte, setDeParte] = useState<Recomendador | null>(null);
+  const conDeParte = amigosVivo && modoCliente !== 'buscar' && telLimpio.length >= 9;
+  const yaCliente = useYaCliente(companyId, telLimpio, conDeParte);
 
   // ── El premio de su tarjeta (datos 0039). Sin la migración, sin red o sin premios: no sale nada. ──
   const [premios, setPremios] = useState<PremioDeCliente[]>([]);
@@ -288,6 +301,7 @@ export default function CobrarTicket({
       ...(usando ? { premio: paraLaBase(usando, usando) } : {}),
     };
     const premioUsado = usando;
+    const recomendo = deParte;
     const recordarSede = () => {
       try {
         if (pideSede && sede) localStorage.setItem(claveSede(companyId), sede);
@@ -374,6 +388,11 @@ export default function CobrarTicket({
     // La tarjeta de fidelidad, sola: si el celular tiene tarjeta, su sello (una vez por ticket).
     // Cliente nuevo con cumpleaños: a su ficha (datos 0017), ya creada por caja_ticket.
     if (modoCliente === 'nuevo' && cumple && telLimpio.length >= 9) void guardarCumple(companyId, telLimpio, cumple);
+    // «De parte de…»: su tarjeta (creada si no tiene) y quién lo recomendó, ANTES del sello: el sello
+    // es lo que lo hace contar, y con un sello puesto ya no sería un cliente nuevo.
+    const deParteR = recomendo && pagado !== undefined && telLimpio.length >= 9
+      ? await anotarDeParte(companyId, telLimpio, nombre.trim(), recomendo.id)
+      : null;
     const sello = pagado === undefined ? null : await sumarSelloDeCita(companyId, telLimpio, r.id, Number(r.total));
     if (sello) avisar(sello.texto, sello.tono);
     setHecho({
@@ -382,6 +401,8 @@ export default function CobrarTicket({
       cliente: nombre.trim(),
       atendio: r.barbero ?? '',
       sello,
+      tarjetaNueva: deParteR?.token ?? null,
+      amigoNo: deParteR?.motivo ? `No contó como amigo de ${recomendo?.nombre}: ${deParteR.motivo}.` : null,
       // Lo cobrado, para su boleta. Si el cobro no entró, sin boleta: primero se cobra.
       ...(pagado === undefined ? {} : {
         id: r.id,
@@ -418,7 +439,9 @@ export default function CobrarTicket({
           <span>
             Último: <b>{hecho.texto}</b>
             {hecho.sello && <small className="ticket-hecho__sello"><Gift size={13} /> {hecho.sello.texto}</small>}
+            {hecho.amigoNo && <small className="ticket-hecho__sello"><Users size={13} /> {hecho.amigoNo}</small>}
           </span>
+          {hecho.tarjetaNueva && hecho.tel && <TarjetaParaSuCelular token={hecho.tarjetaNueva} nombre={hecho.cliente ?? ''} tel={hecho.tel} />}
           {hecho.tel && hecho.sello?.tono !== 'ok' && (
             <Link className="btn btn-ghost btn-sm" href={`/panel/fideliza/caja?q=${hecho.tel.slice(-9)}`}>
               <Gift size={14} /> Sumar a su tarjeta
@@ -555,6 +578,11 @@ export default function CobrarTicket({
                     <UserPlus size={14} /> Es cliente nuevo
                   </button>
                 </>
+              )}
+              {conDeParte && (!yaCliente || deParte) && (
+                yaCliente
+                  ? <small className="muted departe-nota">{nombre.trim().split(' ')[0] || 'Este cliente'} ya era cliente: no cuenta como amigo de nadie.</small>
+                  : <DeParteDe companyId={companyId} cliente={nombre} telCliente={telLimpio} valor={deParte} alCambiar={setDeParte} />
               )}
             </>
           ) : (

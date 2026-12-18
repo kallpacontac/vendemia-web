@@ -2902,3 +2902,17 @@ button.fpill{font-family:inherit;min-height:36px}
 .listo>.premio-cobro{margin:0 0 12px}
 .mia-premio{grid-column:1/-1;display:grid;gap:4px}
 .mia-premio>small{font-size:12.5px;color:var(--ink-soft)}
+
+
+/* «Viene de parte de…» en Cobrar (components/panel/DeParteDe.tsx, 18-dic-2026). */
+.departe{display:grid;gap:6px;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
+/* En celular y tablet `.search` va con order:3 (la barra de arriba): aquí, en su sitio. */
+.departe .search{order:0}
+.departe-elegido{margin-top:8px}
+.departe-elegido>span{flex:1;min-width:0}
+.departe-nota{display:block;margin-top:6px}
+.departe-tarjeta{flex-basis:100%;display:grid;gap:8px;padding-top:10px;border-top:1px solid var(--line)}
+.departe-tarjeta__botones{display:flex;flex-wrap:wrap;gap:8px;max-width:560px}
+.departe-tarjeta__botones .btn{flex:1 1 160px;justify-content:center}
+.departe-tarjeta__qr{display:grid;justify-items:center;gap:6px;padding:12px;border-radius:12px;background:#fff;color:#1d1a17}
+.departe-tarjeta__qr svg{width:100%;height:100%}
