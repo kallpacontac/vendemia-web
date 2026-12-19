@@ -1,10 +1,12 @@
 # Qué se le pide a Mia en un CRM · tres rubros (19-dic-2026)
 
-Investigación pedida por Alvaro. Complementa [asistente-operador.md](asistente-operador.md), que
-ya define dónde vive el asistente, sus límites y los comandos para Vendemia. Aquí está **qué
+Investigación pedida por Alvaro. El asistente es **Mia**: un solo asistente del dueño. Su versión
+nueva (en la web, con tarjetas y Confirmar) está en [asistente-operador.md](asistente-operador.md),
+que define dónde vive, sus límites y los comandos para Vendemia. Aquí está **qué
 preguntas y qué acciones necesita cada tipo de negocio**, para elegir las herramientas.
 
-Leyenda: **Hay** = Mia ya lo contesta o está en el diseño del operador. **Falta** = hay que
+Leyenda: **Hay** = Mia ya lo contesta hoy. **En obra** = está en la versión nueva de Mia, que
+se está construyendo y todavía no está subida (no se puede probar). **Falta** = hay que
 construirlo. **Dato nuevo** = falta guardar algo que hoy no existe en la base.
 
 ---
@@ -14,7 +16,7 @@ construirlo. **Dato nuevo** = falta guardar algo que hoy no existe en la base.
 La mayoría de lo que pide un dueño **no es una acción: es una consulta**. «Pásame la fecha de la
 cita de Juan», «¿qué tengo que hacer hoy?», «¿cuánto le cotizamos a la constructora?». La IA
 busca, junta y contesta con una **tarjeta** que se puede tocar. Las pocas acciones que cambian
-algo (agendar, mandar, separar) van con **tarjeta → Confirmar**, como ya decide el operador.
+algo (agendar, mandar, separar) van con **tarjeta → Confirmar**, como ya decide la versión nueva de Mia.
 
 Tres tipos de pedido:
 
@@ -38,20 +40,20 @@ cita / visita / demo, cliente / comprador / prospecto).
 
 | Le dices… | Devuelve o hace | Estado |
 |---|---|---|
-| «¿Qué tengo que hacer hoy?» | Tarjetas por urgencia: por contestar, citas de hoy, recordatorios, seguimientos vencidos, borradores por aprobar | Hay (operador: `pendientes`) |
+| «¿Qué tengo que hacer hoy?» | Tarjetas por urgencia: por contestar, citas de hoy, recordatorios, seguimientos vencidos, borradores por aprobar | En obra (`pendientes`) |
 | «Pásame la ficha de X» | **Ficha**: quién es, qué busca o compró, última conversación en 3 líneas, citas, pendientes, notas, próximo paso, responsable + botones | Parcial: Mia contesta «¿Qué sé de Carlos?»; falta la tarjeta con botones |
-| «¿Cuándo es la cita de X?» / «Pásame la fecha de X» | La fecha, la hora y el lugar o el enlace, en una línea | Hay (agenda) |
+| «¿Cuándo es la cita de X?» / «Pásame la fecha de X» | La fecha, la hora y el lugar o el enlace, en una línea | Hay |
 | «¿Qué citas tengo mañana?» | Lista con hora, contacto y si confirmó | Hay |
-| «¿Cómo fue con X?» | Resumen de la conversación + «Abrir chat» | Hay (operador: `conversacion`) |
-| «¿Quién me escribió hoy?» | Nuevos, quién pidió qué, quién es bot | Hay (operador: `quien_escribio`) |
-| «¿Quién no me contestó?» | Contactos sin respuesta hace más de N días | Hay (filtro `no_contestan`) |
-| «¿Cómo va el embudo?» | Cuántos hay por etapa y cuántos están quietos | Hay (operador: `embudo`) |
-| «Agenda a X el martes a las 10» | Cita + evento en Google Calendar (+ Meet si es en línea) + aviso al cliente | Diseñado (operador: `agendar`) |
-| «Pásala a las 11» / «Cancélala» | Mueve o cancela | Diseñado |
-| «Escríbele a X que…» | Borrador en el chat → «Por aprobar». Nunca sale solo | Hay (borradores) |
-| «Anota que X quiere…» | Nota en la ficha | Diseñado (operador: `nota`) |
-| «Recuérdame llamar a X el lunes» | Recordatorio con push 1 h antes | Diseñado |
-| «Pon a X en cliente» | Cambia la etapa | Diseñado |
+| «¿Cómo fue con X?» | Resumen de la conversación + «Abrir chat» | En obra (`conversacion`) |
+| «¿Quién me escribió hoy?» | Nuevos, quién pidió qué, quién es bot | En obra (`quien_escribio`) |
+| «¿Quién no me contestó?» | Contactos sin respuesta hace más de N días | En obra (filtro `no_contestan`) |
+| «¿Cómo va el embudo?» | Cuántos hay por etapa y cuántos están quietos | En obra (`embudo`) |
+| «Agenda a X el martes a las 10» | Cita + evento en Google Calendar (+ Meet si es en línea) + aviso al cliente | En obra (`agendar`) |
+| «Pásala a las 11» / «Cancélala» | Mueve o cancela | En obra |
+| «Escríbele a X que…» | Borrador en el chat → «Por aprobar». Nunca sale solo | Panel listo; falta que Mia los cree |
+| «Anota que X quiere…» | Nota en la ficha | En obra (`nota`) |
+| «Recuérdame llamar a X el lunes» | Recordatorio con push 1 h antes | En obra |
+| «Pon a X en cliente» | Cambia la etapa | En obra |
 | «Pásale a X a Diego» | Responsable del contacto + aviso a Diego | Falta (hay responsable, falta la tool) |
 | «Encárgale a Diego que…» | Tarea a otra persona del equipo, con fecha | Falta |
 | «¿Qué le mandé a X?» | Archivos, cotizaciones y fichas enviadas, con fecha | Falta (dato nuevo: registro de envíos) |
@@ -59,7 +61,7 @@ cita / visita / demo, cliente / comprador / prospecto).
 **Lo que se aprende de Ventor y entra en el núcleo:**
 - Cuando el bot pasa un chat a una persona, deja un **resumen para el equipo** con una tarea.
 - «Analiza mis chats» → «3 de 5 preguntaron por X» → **regla para el bot** como borrador con
-  Confirmar. Ya está en el diseño del operador (`analizar` + `regla`).
+  Confirmar. Ya está en la versión nueva de Mia (`analizar` + `regla`).
 
 ---
 
@@ -77,7 +79,7 @@ prometió y para cuándo, qué usa y qué no, quién lo atiende.
 | Le dices… | Estado |
 |---|---|
 | «Pásame la ficha de Magic Studio» (plan, desde cuándo, quién decide, qué le prometimos, próximo paso) | Parcial |
-| «¿Quién pidió demo y no la agendó?» | Hay (`pidieron_demo`) |
+| «¿Quién pidió demo y no la agendó?» | En obra (`pidieron_demo`) |
 | «¿Qué demos tengo esta semana?» | Hay |
 | «¿Qué le prometimos a BC Group y para cuándo?» | Falta · **dato nuevo: compromisos** (texto + fecha + hecho) |
 | «¿A quién le vence el plan o la prueba esta semana?» | Falta · dato nuevo: suscripción por negocio |
@@ -86,13 +88,13 @@ prometió y para cuándo, qué usa y qué no, quién lo atiende.
 | «¿Quién tiene el bot apagado o el WhatsApp desconectado?» | Falta · el dato existe (instancias), falta la tool |
 | «Del lote de prospección, ¿cuántos respondieron? ¿Quiénes?» | Parcial (CRM), falta por lote |
 | «¿De dónde vienen los que cierran?» | Falta · dato: fuente del contacto |
-| «¿Qué objeciones se repiten?» («es caro», «ya tengo sistema») | Diseñado (`analizar`) |
+| «¿Qué objeciones se repiten?» («es caro», «ya tengo sistema») | En obra (`analizar`) |
 
 ### Acciones
 
 | Le dices… | Hace | Estado |
 |---|---|---|
-| «Agenda demo con Nancy el 12 a las 8» | Cita + Meet + invitación | Diseñado |
+| «Agenda demo con Nancy el 12 a las 8» | Cita + Meet + invitación | En obra |
 | «Mándale la propuesta del Best Seller» | PDF de propuesta con su nombre → borrador por aprobar | Falta |
 | «Mándale el enlace de pago» / «Recuérdale el pago» | Borrador con el enlace | Falta |
 | «Anota que le prometí Instagram para el 18» | Compromiso con fecha + aviso el día antes | Falta |
@@ -230,8 +232,8 @@ para un corredor (propiedades de terceros).
 ## 5 · Qué construir y en qué orden
 
 1. **La ficha como tarjeta**, con botones, para todos los rubros. Es la consulta que más se pide
-   y la que mejor se ve en una demo por voz. Sale del núcleo del operador.
-2. **Llevar el operador de Vendemia a cualquier negocio**: las mismas tools con
+   y la que mejor se ve en una demo por voz. Sale del núcleo de Mia.
+2. **Llevar la Mia nueva de Vendemia a cualquier negocio**: las mismas tools con
    `vocabulario.ts`. Pendientes, agenda, redactar, nota, recordatorio y etapa ya están diseñados.
 3. **Inmobiliaria**: casi todo encaja en citas + catálogo + CRM. Lo nuevo: estado de la unidad,
    separación con vencimiento, el cruce oferta-demanda y el resultado de la visita.
@@ -239,7 +241,7 @@ para un corredor (propiedades de terceros).
 5. **Acabados**: cotizaciones con versiones, despiece e importaciones. Es lo más grande y es a
    medida; conviene cotizarlo como proyecto.
 
-**Reglas que no cambian** (de Mia y del operador):
+**Reglas que no cambian** (de Mia):
 - Todo número sale de una función con su fórmula (despiece, costo puesto en almacén, cuota,
   tasa de cierre). La IA solo lo cuenta.
 - Nada sale a un cliente sin Confirmar.
