@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * El mensaje que Mia acaba de redactar, DENTRO del chat de Mia Gerente: se lee,
+ * El mensaje que Mia acaba de redactar, DENTRO del chat de Mia: se lee,
  * se corrige y se aprueba aquí mismo, sin ir a Mensajes (Alvaro, 24-oct-2026).
  * La misma tarjeta, con el mismo camino de aprobación, que la del chat del
  * cliente (components/panel/TarjetaBorrador, lib/panel/borradores).

@@ -112,7 +112,7 @@ function etiquetaEscalacion(kind: string, detalle: Record<string, unknown>, v: V
   if (kind === 'paid_removal') return `Quitar ${v.reserva} (pagad${v.a})`;
   if (kind === 'paid_reschedule') return `Reprogramar ${v.reserva} (pagad${v.a})`;
   if (kind === 'paid_order_cancel') return 'Cancelar pedido (pagado)';
-  /* Mia Gerente le mandó una oferta con rebaja y el cliente la aceptó. Un precio
+  /* Mia le mandó una oferta con rebaja y el cliente la aceptó. Un precio
      pactado de un servicio o un plan todavía no llega al cobro, así que Mia no
      lo cierra: se lo pasa a una persona (bot, tools/oferta.ts). */
   if (kind === 'oferta_por_confirmar') return 'Aceptó la oferta que le mandaste: confírmale el precio';

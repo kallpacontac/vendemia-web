@@ -47,7 +47,7 @@ export function TarjetaBorrador({
   yo: string | null;
   /** Con qué nombre firma quien aprueba (el de su cuenta); null = «[tu nombre]». */
   miNombre?: string | null;
-  /** Dentro de la burbuja de Mia Gerente: a lo ancho, sin alinearse a la derecha. */
+  /** Dentro de la burbuja de Mia: a lo ancho, sin alinearse a la derecha. */
   enMia?: boolean;
   /** Tras aprobar o descartar: releer los borradores. */
   alCambiar: () => void;

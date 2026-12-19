@@ -59,8 +59,8 @@ const NAV = [
   // El dueño le pregunta a Mia por su negocio. Se enseña en cualquier plan
   // —quien decide si hay asistente es el bot—, pero no al empleado: ver
   // puedeUsarAsistente en lib/panel/asistente.ts.
-  // «Mia Gerente»: el nombre comercial del asistente del dueño (Alvaro, 14-oct-2026).
-  { href: '/panel/asistente', icon: Sparkles, label: 'Mia Gerente', sinEmpleado: true },
+  // «Mia», a secas: el nombre del asistente del dueño (Alvaro, 19-dic-2026; antes llevaba «Gerente» detrás).
+  { href: '/panel/asistente', icon: Sparkles, label: 'Mia', sinEmpleado: true },
   { href: '/panel/mensajes', icon: MessageCircle, label: 'Mensajes' },
   // El embudo de los contactos en columnas, sacadas de hechos (lib/panel/prospectos.ts).
   { href: '/panel/crm', icon: SquareKanban, label: 'CRM' },

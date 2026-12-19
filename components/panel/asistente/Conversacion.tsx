@@ -379,7 +379,7 @@ export default function Conversacion({
       <div className="asis__msgs" ref={fondo} role="log" aria-live="polite">
         {burbujas.length === 0 && !enVuelo && (
           <div className="asis__vacio">
-            <b>Mia Gerente</b>
+            <b>Mia</b>
             <span>
               Pregúntale cómo va tu negocio, escribiendo o hablando. Lo que hablen se queda en esta pantalla: al
               salir o recargar, se borra.

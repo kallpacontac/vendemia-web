@@ -3,7 +3,7 @@
  * BORRADORES · los mensajes a clientes que Mia redacta y alguien aprueba
  * ══════════════════════════════════════════════════════════════════════════
  *
- * Los crea el bot (Mia Gerente) en `borradores`, y el panel los pinta como una
+ * Los crea el bot (Mia) en `borradores`, y el panel los pinta como una
  * tarjeta al final del chat de ese cliente (components/panel/TarjetaBorrador).
  * Diseño: docs/prompt-bot-mia-gerente-contactar.md, parte 10.
  *
@@ -73,7 +73,7 @@ export async function getBorradores(companyId: string): Promise<Borrador[]> {
   return (data ?? []) as Borrador[];
 }
 
-/** Uno solo, para la tarjeta dentro del chat de Mia Gerente. null si no se ve (o no existe). */
+/** Uno solo, para la tarjeta dentro del chat de Mia. null si no se ve (o no existe). */
 export async function getBorrador(id: string): Promise<Borrador | null> {
   if (demoActivo()) return null;
   const { data, error } = await supabase()
