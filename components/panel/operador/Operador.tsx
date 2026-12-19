@@ -80,6 +80,13 @@ import { useDictado } from '@/lib/panel/operador/useDictado';
 import { guardarRespuesta, haceMinutos, leerGuardada, olvidarCacheMia } from '@/lib/panel/operador/cache';
 import { COLORES, SIGNIFICADO, borrarTarea, guardarTarea, leerTareas, marcarHecha, type Color, type Tarea } from '@/lib/panel/operador/tareas';
 
+/**
+ * Cuántas tarjetas de contacto se ven de entrada (19-dic, Alvaro: «me da todo un
+ * listado… limitemos»). El resto, con «Ver los N restantes»; y debajo, cómo pedir
+ * uno en particular.
+ */
+const CONTACTOS_A_LA_VISTA = 4;
+
 /** Rondas de herramientas por pregunta. Una pregunta normal usa 1 o 2. */
 const MAX_RONDAS = 6;
 
@@ -294,6 +301,8 @@ function Hoja({
   /** Las tarjetas por las que ya se mandó el aviso: una vez por tanda. */
   const avisada = useRef('');
   const [confirmandoTodas, setConfirmandoTodas] = useState(false);
+  /** Los bloques de tarjetas que la persona abrió enteros. */
+  const [enteros, setEnteros] = useState<number[]>([]);
   const [texto, setTexto] = useState('');
   const [pensando, setPensando] = useState(false);
   const historial = useRef<Anthropic.MessageParam[]>([]);
@@ -575,7 +584,15 @@ function Hoja({
                   </div>
                 ) : (
                   <div key={x.id} className="op-tarjetas">
-                    {x.tarjetas.map((t) =>
+                    {(() => {
+                      // Muchos contactos: los primeros, y el resto a pedido.
+                      const contactos = x.tarjetas.filter((t) => t.tipo === 'contacto').length;
+                      const recortar = contactos > CONTACTOS_A_LA_VISTA + 1 && !enteros.includes(x.id);
+                      let vistos = 0;
+                      const lista = recortar ? x.tarjetas.filter((t) => t.tipo !== 'contacto' || ++vistos <= CONTACTOS_A_LA_VISTA) : x.tarjetas;
+                      return (
+                        <>
+                          {lista.map((t) =>
                       t.tipo === 'contacto' ? (
                         <Contacto key={`${t.id}-${t.chip?.texto ?? ''}`} t={t} />
                       ) : t.tipo === 'postit' ? (
@@ -589,7 +606,18 @@ function Hoja({
                           alEditar={(p) => cambiarTarjeta(x.id, t.id, { p })}
                         />
                       ),
-                    )}
+                          )}
+                          {recortar && (
+                            <button className="op-mas" onClick={() => setEnteros((l) => [...l, x.id])}>
+                              Ver {contactos - CONTACTOS_A_LA_VISTA === 1 ? 'el que falta' : `los ${contactos - CONTACTOS_A_LA_VISTA} restantes`}
+                            </button>
+                          )}
+                          {contactos > CONTACTOS_A_LA_VISTA + 1 && (
+                            <small className="op-pista">¿Buscas a alguien? Dime su nombre: «¿cómo fue con …?» o «escríbele a …».</small>
+                          )}
+                        </>
+                      );
+                    })()}
                   </div>
                 ),
               )}
@@ -1024,18 +1052,17 @@ function Contacto({ t }: { t: TarjetaContacto }) {
           <small>{t.sub}</small>
         </div>
         {t.chip && <span className={`op-chip op-chip--${t.chip.tono}`}>{t.chip.texto}</span>}
+        {t.accion && (
+          <a className="op-t__ir" href={t.accion.href} aria-label={`${t.accion.texto}: ${t.nombre}`} title={t.accion.texto}>
+            <MessageSquare size={15} />
+          </a>
+        )}
       </div>
       {t.aviso && (
         <div className="op-aviso">
           <Info size={13} />
           {t.aviso}
         </div>
-      )}
-      {t.accion && (
-        <a className="op-btn" href={t.accion.href}>
-          <MessageSquare size={14} />
-          {t.accion.texto}
-        </a>
       )}
     </div>
   );
