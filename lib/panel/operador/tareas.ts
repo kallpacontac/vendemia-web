@@ -40,6 +40,8 @@ export interface Tarea {
   invitados: string[];
   googleEvento: string | null;
   hecha: boolean;
+  /** Lima, 'YYYY-MM-DD': el día en que se marcó hecha. Para «Lo que hiciste hoy». */
+  hechaEl: string | null;
 }
 
 interface Fila {
@@ -80,6 +82,7 @@ const deFila = (f: Fila): Tarea => {
     invitados: f.invitados ?? [],
     googleEvento: f.google_evento,
     hecha: !!f.hecho_at,
+    hechaEl: f.hecho_at ? aLima(f.hecho_at).fecha : null,
   };
 };
 

@@ -21,9 +21,10 @@
  * con `/panel?asistente=pendientes` (pregunta sola), `?asistente=tareas` o
  * `?asistente=confirmar` (lo que quedó por confirmar).
  *
- * Se le habla: el micrófono dicta con el navegador o graba y transcribe en la
- * web (lib/panel/operador/useDictado.ts). «Tengo esto, esto y esto» → varios
- * post-its y un solo botón «Guardar los N».
+ * Se le habla: el micrófono usa el dictado del navegador, SIN IA (19-dic: «la
+ * voz no usaremos IA»); donde no lo hay, el 🎤 del teclado del celular. Ver
+ * lib/panel/operador/useDictado.ts. «Tengo esto, esto y esto» → varios post-its
+ * y un solo botón «Guardar los N». La pestaña «Mi día» es el tablero de post-its.
  *
  * La conversación NO se guarda en el navegador: vive en memoria y se va al
  * cerrar la pestaña o cambiar de negocio. Lo único que se guarda (localStorage,
@@ -75,7 +76,6 @@ import {
   type TarjetaPropuesta,
 } from '@/lib/panel/operador/herramientas';
 import { useDictado } from '@/lib/panel/operador/useDictado';
-import { duracion } from '@/lib/panel/asistente';
 import { COLORES, SIGNIFICADO, borrarTarea, guardarTarea, leerTareas, marcarHecha, type Color, type Tarea } from '@/lib/panel/operador/tareas';
 
 /** Rondas de herramientas por pregunta. Una pregunta normal usa 1 o 2. */
@@ -422,7 +422,10 @@ function Hoja({
     return () => document.removeEventListener('visibilitychange', avisarSiOculta);
   }, [avisarSiOculta]);
 
-  const dictado = useDictado(companyId, (dicho) => void preguntar(dicho));
+  const dictado = useDictado(
+    (dicho) => void preguntar(dicho),
+    () => caja.current?.focus(),
+  );
 
   const cambiarTarjeta = (idVista: number, clave: string, cambio: Partial<TarjetaPropuesta> | { t: Tarea }) =>
     setVista((v) =>
@@ -494,7 +497,7 @@ function Hoja({
             <MessageSquare size={14} /> Conversación
           </button>
           <button className={pestana === 'tablero' ? 'is-on' : ''} onClick={() => alCambiarPestana('tablero')}>
-            <StickyNote size={14} /> Mis pendientes
+            <StickyNote size={14} /> Mi día
           </button>
         </nav>
 
@@ -586,18 +589,10 @@ function Hoja({
               <textarea
                 ref={caja}
                 rows={1}
-                value={dictado.estado === 'escuchando' ? dictado.parcial : dictado.enCurso || dictado.estado === 'transcribiendo' ? '' : texto}
-                readOnly={dictado.enCurso || dictado.estado === 'transcribiendo'}
+                value={dictado.escuchando ? dictado.parcial : texto}
+                readOnly={dictado.escuchando}
                 maxLength={1500}
-                placeholder={
-                  dictado.estado === 'escuchando'
-                    ? 'Te escucho… toca ■ cuando termines'
-                    : dictado.estado === 'grabando'
-                      ? `Grabando ${duracion(dictado.segundos)}… toca ■ cuando termines`
-                      : dictado.estado === 'transcribiendo'
-                        ? 'Pasando tu voz a texto…'
-                        : 'Habla o escribe: «tengo que llamar a Nancy el lunes y…»'
-                }
+                placeholder={dictado.escuchando ? 'Te escucho… toca ■ cuando termines' : 'Habla o escribe: «tengo que llamar a Nancy el lunes y…»'}
                 onChange={(e) => setTexto(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) {
@@ -606,20 +601,20 @@ function Hoja({
                   }
                 }}
               />
-              {dictado.enCurso && (
+              {dictado.escuchando && (
                 <button className="op-enviar op-enviar--suave" type="button" onClick={dictado.cancelar} aria-label="Cancelar el dictado">
                   <X size={16} />
                 </button>
               )}
-              {dictado.disponible && !texto.trim() ? (
+              {!texto.trim() ? (
                 <button
-                  className={`op-enviar op-mic ${dictado.enCurso ? 'is-on' : ''}`}
+                  className={`op-enviar op-mic ${dictado.escuchando ? 'is-on' : ''}`}
                   type="button"
-                  disabled={pensando || dictado.estado === 'transcribiendo'}
-                  onClick={dictado.enCurso ? dictado.terminar : dictado.empezar}
-                  aria-label={dictado.enCurso ? 'Terminar y enviar' : 'Hablarle a Mia'}
+                  disabled={pensando}
+                  onClick={dictado.escuchando ? dictado.terminar : dictado.empezar}
+                  aria-label={dictado.escuchando ? 'Terminar y enviar' : 'Hablarle a Mia'}
                 >
-                  {dictado.enCurso ? <Square size={14} /> : <Mic size={17} />}
+                  {dictado.escuchando ? <Square size={14} /> : <Mic size={17} />}
                 </button>
               ) : (
                 <button className="op-enviar" type="submit" disabled={pensando || !texto.trim()} aria-label="Enviar">
@@ -646,44 +641,120 @@ const tareaVacia = (): TarjetaPropuesta => ({
   p: { clase: 'tarea', titulo: '', detalle: '', color: 'amarillo', fecha: hoyLima(), hora: '18:00', avisoMin: 60, invitados: [], meet: false, enCalendario: false },
 });
 
+const diaLargo = (iso: string) =>
+  new Intl.DateTimeFormat('es-PE', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${iso}T12:00:00Z`));
+const conMayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+const otroDia = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+const porHora = (a: Tarea, b: Tarea) => (a.fecha ?? '').localeCompare(b.fecha ?? '') || (a.hora ?? '').localeCompare(b.hora ?? '');
+
+/**
+ * «Mi día» (19-dic, Alvaro: «dónde veo mis tareas diarias de manera didáctica»).
+ * Arriba, cuánto queda para hoy y cuánto ya se hizo, con una barra. Después, en
+ * este orden: lo atrasado (con «Pasar a hoy»), lo de hoy por hora, los próximos
+ * días uno por uno, lo que no tiene fecha y lo que ya se hizo hoy, que queda como
+ * bitácora. Sin nada, explica cómo se usa en cuatro pasos.
+ */
 function Tablero({ companyId }: { companyId: string }) {
   const [tareas, setTareas] = useState<Tarea[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [nueva, setNueva] = useState<TarjetaPropuesta | null>(null);
-  const [verHechas, setVerHechas] = useState(false);
+  const [verSemana, setVerSemana] = useState(false);
 
+  // Siempre con las hechas de los últimos 7 días: «Lo que hiciste hoy» sale de ahí.
   const cargar = useCallback(async () => {
-    const r = await leerTareas(companyId, verHechas);
+    const r = await leerTareas(companyId, true);
     if (typeof r === 'string') setError(r);
     else {
       setError(null);
       setTareas(r);
     }
-  }, [companyId, verHechas]);
+  }, [companyId]);
   useEffect(() => {
     void cargar();
   }, [cargar]);
 
   const hoy = hoyLima();
-  const vivas = (tareas ?? []).filter((t) => !t.hecha);
-  const grupos: { titulo: string; lista: Tarea[]; tono?: string }[] = [
-    { titulo: 'Atrasados', lista: vivas.filter((t) => t.fecha && t.fecha < hoy), tono: 'mal' },
-    { titulo: 'Hoy', lista: vivas.filter((t) => t.fecha === hoy) },
-    { titulo: 'Próximos', lista: vivas.filter((t) => t.fecha && t.fecha > hoy) },
-    { titulo: 'Sin fecha', lista: vivas.filter((t) => !t.fecha) },
-    ...(verHechas ? [{ titulo: 'Hechos esta semana', lista: (tareas ?? []).filter((t) => t.hecha) }] : []),
-  ];
+  const manana = otroDia(hoy, 1);
+  const lista = tareas ?? [];
+  const vivas = lista.filter((t) => !t.hecha);
+  const atrasados = vivas.filter((t) => t.fecha && t.fecha < hoy).sort(porHora);
+  const deHoy = vivas.filter((t) => t.fecha === hoy).sort(porHora);
+  const proximos = vivas.filter((t) => t.fecha && t.fecha > hoy).sort(porHora);
+  const sinFecha = vivas.filter((t) => !t.fecha);
+  const hechasHoy = lista.filter((t) => t.hecha && t.hechaEl === hoy);
+  const hechasAntes = lista.filter((t) => t.hecha && t.hechaEl !== hoy);
+  const quedan = atrasados.length + deHoy.length;
+  const total = quedan + hechasHoy.length;
+  const avance = total ? Math.round((hechasHoy.length * 100) / total) : 0;
+  const dias = [...new Set(proximos.map((t) => t.fecha as string))];
 
+  const cambiar = (n: Tarea) => setTareas((l) => (l ?? []).map((x) => (x.id === n.id ? n : x)));
+  const quitar = (id: string) => setTareas((l) => (l ?? []).filter((x) => x.id !== id));
+  const pasarAHoy = async (t: Tarea) => {
+    const r = await guardarTarea(companyId, {
+      id: t.id,
+      titulo: t.titulo,
+      detalle: t.detalle,
+      color: t.color,
+      fecha: hoy,
+      hora: t.hora,
+      avisoMin: t.avisoMin,
+      leadId: t.leadId,
+      invitados: t.invitados,
+    });
+    if (typeof r === 'string') setError(r);
+    else cambiar(r);
+  };
+
+  const seccion = (titulo: string, items: Tarea[], o: { tono?: 'mal' | 'ok'; soloHora?: boolean; aHoy?: boolean } = {}) =>
+    items.length ? (
+      <section key={titulo} className="op-grupo">
+        <h4 className={o.tono ? `op-grupo--${o.tono}` : ''}>
+          {titulo} <span>{items.length}</span>
+        </h4>
+        <div className="op-postits">
+          {items.map((t) => (
+            <Postit
+              key={t.id}
+              t={t}
+              conEdicion
+              soloHora={o.soloHora}
+              companyId={companyId}
+              alCambiar={cambiar}
+              alBorrar={() => quitar(t.id)}
+              alPasarAHoy={o.aHoy ? () => void pasarAHoy(t) : undefined}
+            />
+          ))}
+        </div>
+      </section>
+    ) : null;
+
+  const proximo = proximos[0];
   return (
     <div className="op-cuerpo">
+      <section className="op-dia">
+        <small>Mi día</small>
+        <b>{conMayuscula(diaLargo(hoy))}</b>
+        {tareas && (
+          <p>
+            {total === 0
+              ? `Nada para hoy.${proximo ? ` Lo próximo: «${proximo.titulo}», ${proximo.fecha === manana ? 'mañana' : diaLargo(proximo.fecha as string)}.` : ''}`
+              : quedan === 0
+                ? `Terminaste lo de hoy: ${hechasHoy.length} ${hechasHoy.length === 1 ? 'cosa hecha' : 'cosas hechas'}.`
+                : `Te ${quedan === 1 ? 'queda' : 'quedan'} ${quedan} para hoy${atrasados.length ? ` (${atrasados.length} ${atrasados.length === 1 ? 'atrasada' : 'atrasadas'})` : ''}${hechasHoy.length ? ` · ya hiciste ${hechasHoy.length}` : ''}.`}
+          </p>
+        )}
+        {total > 0 && (
+          <div className="op-dia__barra" role="progressbar" aria-valuenow={avance} aria-valuemin={0} aria-valuemax={100} aria-label="Avance de hoy">
+            <i style={{ width: `${avance}%` }} />
+          </div>
+        )}
+      </section>
+
       <div className="op-tablero__barra">
         <button className="op-btn op-btn--pri" style={{ width: 'auto' }} onClick={() => setNueva(tareaVacia())} disabled={!!nueva}>
           <Plus size={14} /> Nuevo post-it
         </button>
-        <label className="op-check">
-          <input type="checkbox" checked={verHechas} onChange={(e) => setVerHechas(e.target.checked)} />
-          Ver hechos
-        </label>
       </div>
       <div className="op-leyenda">
         {COLORES.map((c) => (
@@ -721,44 +792,61 @@ function Tablero({ companyId }: { companyId: string }) {
           <i />
         </div>
       )}
-      {tareas && !vivas.length && !nueva && !verHechas && (
-        <div className="op-vacio">
-          <p>No tienes pendientes. Crea uno aquí o díselo a Mia: «recuérdame pagar la luz el viernes a las 6».</p>
+      {tareas && !vivas.length && !hechasHoy.length && !nueva && (
+        <div className="op-vacio op-pasos">
+          <b>Así se usa</b>
+          <ol>
+            <li>En «Conversación», toca el 🎤 y dile todo junto: «tengo que llamar a Nancy el lunes, mandar la propuesta y el jueves a las 4 reunión con el distribuidor».</li>
+            <li>Mia te arma un post-it por cada cosa. Revísalos y toca «Guardar».</li>
+            <li>Te aviso al celular 1 hora antes, y a las 8:00 te digo qué tienes en el día.</li>
+            <li>Cuando lo hagas, toca «Hecho»: queda en «Lo que hiciste hoy».</li>
+          </ol>
         </div>
       )}
-      {grupos
-        .filter((g) => g.lista.length)
-        .map((g) => (
-          <section key={g.titulo} className="op-grupo">
-            <h4 className={g.tono === 'mal' ? 'op-grupo--mal' : ''}>
-              {g.titulo} <span>{g.lista.length}</span>
-            </h4>
-            <div className="op-postits">
-              {g.lista.map((t) => (
-                <Postit
-                  key={t.id}
-                  t={t}
-                  conEdicion
-                  companyId={companyId}
-                  alCambiar={(nuevaT) => setTareas((l) => (l ?? []).map((x) => (x.id === nuevaT.id ? nuevaT : x)))}
-                  alBorrar={() => setTareas((l) => (l ?? []).filter((x) => x.id !== t.id))}
-                />
-              ))}
-            </div>
-          </section>
-        ))}
+
+      {seccion('Atrasados', atrasados, { tono: 'mal', aHoy: true })}
+      {seccion('Hoy', deHoy, { soloHora: true })}
+      {dias.map((d) => seccion(d === manana ? 'Mañana' : conMayuscula(diaLargo(d)), proximos.filter((t) => t.fecha === d)))}
+      {seccion('Cuando puedas', sinFecha)}
+      {seccion('Lo que hiciste hoy', hechasHoy, { tono: 'ok' })}
+      {hechasAntes.length > 0 && (
+        <label className="op-check">
+          <input type="checkbox" checked={verSemana} onChange={(e) => setVerSemana(e.target.checked)} />
+          Ver lo que hice esta semana ({hechasAntes.length})
+        </label>
+      )}
+      {verSemana && seccion('Antes, esta semana', hechasAntes, { tono: 'ok' })}
     </div>
   );
 }
 
-function cuandoTarea(t: Tarea): { texto: string; tono: 'mal' | 'aviso' | 'neutro' } | null {
+function cuandoTarea(t: Tarea, soloHora = false): { texto: string; tono: 'mal' | 'aviso' | 'neutro' } | null {
   if (!t.fecha) return null;
+  if (soloHora && !t.hecha) return { texto: hora12(t.hora ?? '09:00'), tono: 'aviso' };
   const hoy = hoyLima();
   const texto = `${fechaCorta(t.fecha)}${t.hora ? ` ${hora12(t.hora)}` : ''}`;
   return { texto: t.fecha < hoy ? `Atrasado · ${texto}` : texto, tono: t.fecha < hoy ? 'mal' : t.fecha === hoy ? 'aviso' : 'neutro' };
 }
 
-function Postit({ companyId, t, alCambiar, alBorrar, conEdicion }: { companyId: string; t: Tarea; alCambiar: (t: Tarea) => void; alBorrar?: () => void; conEdicion?: boolean }) {
+function Postit({
+  companyId,
+  t,
+  alCambiar,
+  alBorrar,
+  conEdicion,
+  soloHora,
+  alPasarAHoy,
+}: {
+  companyId: string;
+  t: Tarea;
+  alCambiar: (t: Tarea) => void;
+  alBorrar?: () => void;
+  conEdicion?: boolean;
+  /** En «Hoy»: solo la hora, el día ya se sabe. */
+  soloHora?: boolean;
+  /** En «Atrasados»: moverlo a hoy con un toque. */
+  alPasarAHoy?: () => void;
+}) {
   const [editando, setEditando] = useState(false);
   const [borrador, setBorrador] = useState<Propuesta>({
     clase: 'tarea',
@@ -774,14 +862,14 @@ function Postit({ companyId, t, alCambiar, alBorrar, conEdicion }: { companyId: 
   });
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const c = cuandoTarea(t);
+  const c = cuandoTarea(t, soloHora);
 
   const hecha = async () => {
     setOcupado(true);
     const err = await marcarHecha(t.id, !t.hecha);
     setOcupado(false);
     if (err) setError(err);
-    else alCambiar({ ...t, hecha: !t.hecha });
+    else alCambiar({ ...t, hecha: !t.hecha, hechaEl: t.hecha ? null : hoyLima() });
   };
   const guardar = async () => {
     if (borrador.clase !== 'tarea') return;
@@ -845,6 +933,11 @@ function Postit({ companyId, t, alCambiar, alBorrar, conEdicion }: { companyId: 
         <button onClick={() => void hecha()} disabled={ocupado} title={t.hecha ? 'Reabrir' : 'Marcar hecho'}>
           <CheckCircle2 size={15} /> {t.hecha ? 'Reabrir' : 'Hecho'}
         </button>
+        {alPasarAHoy && !t.hecha && (
+          <button onClick={alPasarAHoy} disabled={ocupado} title="Pasarlo a hoy">
+            <MoveRight size={14} /> Pasar a hoy
+          </button>
+        )}
         {conEdicion && !t.hecha && (
           <button onClick={() => setEditando(true)} title="Editar">
             <Pencil size={14} />

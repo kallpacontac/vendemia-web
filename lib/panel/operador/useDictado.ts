@@ -5,38 +5,33 @@
  * HABLARLE A MIA · «oye, tengo esto, esto y esto»
  * ══════════════════════════════════════════════════════════════════════════
  *
- * 19-dic-2026, Alvaro: «lo más práctico con voz, rápido». Se toca el
- * micrófono, se habla, se toca otra vez y lo dicho se manda solo.
+ * 19-dic-2026, Alvaro: «lo más práctico con voz, rápido», y «la voz no usaremos
+ * IA». Se toca el micrófono, se habla, se toca otra vez y lo dicho se manda solo.
  *
- * Dos caminos, y se elige el primero que sirva:
+ * Pasar la voz a texto NO usa IA: lo hace el dictado del navegador (Web Speech
+ * API), gratis, y el texto va saliendo mientras se habla. Lo traen Chrome
+ * (Android y PC) y Safari. La IA solo entra después, para entender lo dicho y
+ * armar los post-its.
  *
- *   1. EL DICTADO DEL NAVEGADOR (Web Speech API). Gratis, sin IA y el texto va
- *      saliendo mientras se habla. Lo traen Chrome (Android y PC) y Safari.
- *   2. GRABAR Y TRANSCRIBIR EN LA WEB (/api/asistente/voz). Para donde el
- *      dictado no está o falla: Firefox y, sobre todo, el iPhone con el panel
- *      instalado como app, donde Safari a veces no deja dictar. No pasa por el
- *      bot: Mia no depende de él (decisión del 19-dic).
- *
- * Si el dictado del navegador falla (permiso del servicio, red) o dos veces
- * seguidas no oye nada, este celular se queda en «grabar» (localStorage): no se
- * le vuelve a hacer probar lo que ya no le funcionó.
+ * Donde el navegador no dicta (Firefox, o el iPhone con el panel instalado, que
+ * a veces no lo deja), queda el micrófono DEL TECLADO del celular: también es
+ * gratis y sin IA. Entonces el botón abre la caja de texto y lo dice. Si el
+ * dictado del navegador falla una vez (o dos veces no oye nada), este celular
+ * se queda en «teclado» (localStorage) para no hacerle probar lo que no sirve.
  *
  * Se toca para empezar y se toca para parar, no «mantener pulsado»: en el
- * celular ese gesto falla (ver useGrabadora).
+ * celular ese gesto falla (el dedo se mueve, se suelta sin querer).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useGrabadora } from '@/components/panel/asistente/useGrabadora';
-import { supabase } from '@/lib/supabase/client';
 
 /** Un dictado largo («tengo esto, esto y esto») cabe de sobra; más, se corta y se manda. */
 const MAX_DICTADO_S = 120;
 const CLAVE_MODO = 'mia:voz';
 
-type Estado = 'reposo' | 'escuchando' | 'grabando' | 'transcribiendo';
+export const USA_EL_TECLADO = 'Aquí tu navegador no dicta. Toca el micrófono 🎤 de tu teclado, habla y luego envía.';
 
 /* La Web Speech API no está en los tipos de TypeScript: lo justo para usarla. */
 interface Resultado {
-  isFinal: boolean;
   0: { transcript: string };
 }
 interface EventoResultado {
@@ -61,92 +56,74 @@ function ctorDelNavegador(): CtorReconocedor | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
-const leerModo = (): 'navegador' | 'grabar' => {
+/**
+ * El iPhone con el panel instalado (pantalla de inicio): ahí el dictado de Safari
+ * arranca —se enciende el micrófono— pero no devuelve texto (WebKit bug 321436;
+ * ya lo contaba Firtman con iOS 14.5). Se va directo al teclado.
+ */
+function esIphoneInstalado(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const instalado = (navigator as { standalone?: boolean }).standalone === true || window.matchMedia?.('(display-mode: standalone)').matches;
+  return ios && Boolean(instalado);
+}
+
+const usaTeclado = (): boolean => {
+  if (esIphoneInstalado()) return true;
   try {
-    return localStorage.getItem(CLAVE_MODO) === 'grabar' ? 'grabar' : 'navegador';
+    return localStorage.getItem(CLAVE_MODO) !== null;
   } catch {
-    return 'navegador';
+    return false;
   }
 };
-const quedarseEnGrabar = () => {
+const quedarseEnTeclado = () => {
   try {
-    localStorage.setItem(CLAVE_MODO, 'grabar');
+    localStorage.setItem(CLAVE_MODO, 'teclado');
   } catch {
-    /* modo privado: da igual, se vuelve a probar la próxima vez */
+    /* modo privado: se vuelve a probar la próxima vez */
   }
 };
 
-/** Lo que devuelve la ruta de voz. */
-const ERRORES_VOZ: Record<string, string> = {
-  sin_voz: 'Aquí no puedo pasar tu voz a texto todavía. Escríbelo, por favor.',
-  demasiados: 'Muchos audios seguidos. Espera unos minutos.',
-  muy_largo: 'El audio es muy largo. Prueba en partes más cortas.',
-  vacio: 'No te escuché. Toca el micrófono y vuelve a intentarlo.',
-};
-
-export function useDictado(companyId: string, alTexto: (texto: string) => void) {
-  const [estado, setEstado] = useState<Estado>('reposo');
+/**
+ * @param alTexto  lo dicho, ya terminado: se manda a Mia.
+ * @param alTeclado abrir la caja de texto para dictar con el teclado.
+ */
+export function useDictado(alTexto: (texto: string) => void, alTeclado: () => void) {
+  const [escuchando, setEscuchando] = useState(false);
   /** Lo que se va oyendo, para enseñarlo mientras se habla. */
   const [parcial, setParcial] = useState('');
   const [aviso, setAviso] = useState<string | null>(null);
-  const [haySoporte, setHaySoporte] = useState(false);
 
   const alTextoRef = useRef(alTexto);
   alTextoRef.current = alTexto;
+  const alTecladoRef = useRef(alTeclado);
+  alTecladoRef.current = alTeclado;
   const reconocedor = useRef<Reconocedor | null>(null);
   const texto = useRef('');
   const fallo = useRef(false);
   const vacios = useRef(0);
   const corte = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Camino 2: grabar y transcribir en la web.
-  const grabadora = useGrabadora((audio) => {
-    void (async () => {
-      setEstado('transcribiendo');
-      try {
-        const { data } = await supabase().auth.getSession();
-        const res = await fetch(`/api/asistente/voz?company_id=${encodeURIComponent(companyId)}`, {
-          method: 'POST',
-          headers: { 'content-type': audio.type || 'audio/webm', authorization: `Bearer ${data.session?.access_token ?? ''}` },
-          body: audio,
-        });
-        const r = (await res.json().catch(() => ({ status: `http_${res.status}` }))) as { status: string; texto?: string };
-        if (r.status === 'ok' && r.texto?.trim()) alTextoRef.current(r.texto.trim());
-        else setAviso(ERRORES_VOZ[r.status] ?? 'No pude pasar tu voz a texto. Inténtalo otra vez o escríbelo.');
-      } catch {
-        setAviso('Sin conexión. Revisa tu internet e inténtalo otra vez.');
-      } finally {
-        setEstado('reposo');
-      }
-    })();
-  });
-
-  useEffect(() => {
-    setHaySoporte(Boolean(ctorDelNavegador()) || grabadora.disponible);
-  }, [grabadora.disponible]);
-
   const limpiarCorte = () => {
     if (corte.current) clearTimeout(corte.current);
     corte.current = null;
+  };
+  const alTecladoConAviso = () => {
+    setAviso(USA_EL_TECLADO);
+    alTecladoRef.current();
   };
 
   const empezar = useCallback(() => {
     setAviso(null);
     setParcial('');
     const Ctor = ctorDelNavegador();
-    if (!Ctor || leerModo() === 'grabar') {
-      setEstado('grabando');
-      void grabadora.empezar();
-      return;
-    }
+    if (!Ctor || usaTeclado()) return alTecladoConAviso();
     let r: Reconocedor;
     try {
       r = new Ctor();
     } catch {
-      quedarseEnGrabar();
-      setEstado('grabando');
-      void grabadora.empezar();
-      return;
+      quedarseEnTeclado();
+      return alTecladoConAviso();
     }
     r.lang = 'es-PE';
     r.continuous = true;
@@ -167,63 +144,56 @@ export function useDictado(companyId: string, alTexto: (texto: string) => void) 
     };
     r.onerror = (e) => {
       // 'no-speech' y 'aborted' no son fallos del dictado: solo no se habló.
-      if (e.error && e.error !== 'no-speech' && e.error !== 'aborted') {
-        fallo.current = true;
-        if (e.error === 'not-allowed' && !grabadora.disponible) setAviso('Activa el permiso del micrófono para hablarle a Mia.');
-        else {
-          quedarseEnGrabar();
-          setAviso('Aquí el dictado del navegador no funciona. Toca el micrófono otra vez: grabaré tu voz.');
-        }
+      if (!e.error || e.error === 'no-speech' || e.error === 'aborted') return;
+      fallo.current = true;
+      if (e.error === 'not-allowed') setAviso('Activa el permiso del micrófono para hablarle a Mia, o usa el 🎤 de tu teclado.');
+      else {
+        quedarseEnTeclado();
+        alTecladoConAviso();
       }
     };
     r.onend = () => {
       limpiarCorte();
       reconocedor.current = null;
-      setEstado('reposo');
+      setEscuchando(false);
       setParcial('');
       const dicho = texto.current.trim();
       if (dicho) {
         vacios.current = 0;
         alTextoRef.current(dicho);
       } else if (!fallo.current) {
-        // Dos veces sin oír nada: en este celular el dictado no sirve.
+        // Dos veces sin oír nada: en este celular el dictado del navegador no sirve.
         vacios.current += 1;
         if (vacios.current >= 2) {
-          quedarseEnGrabar();
-          setAviso('No te escuché. Toca el micrófono otra vez: grabaré tu voz.');
+          quedarseEnTeclado();
+          alTecladoConAviso();
         } else setAviso('No te escuché. Toca el micrófono y vuelve a intentarlo.');
       }
     };
     reconocedor.current = r;
     try {
       r.start();
-      setEstado('escuchando');
+      setEscuchando(true);
       corte.current = setTimeout(() => r.stop(), MAX_DICTADO_S * 1000);
     } catch {
       reconocedor.current = null;
-      quedarseEnGrabar();
-      setEstado('grabando');
-      void grabadora.empezar();
+      quedarseEnTeclado();
+      alTecladoConAviso();
     }
-  }, [grabadora]);
+  }, []);
 
   /** Para y manda lo dicho. */
-  const terminar = useCallback(() => {
-    if (reconocedor.current) reconocedor.current.stop();
-    else grabadora.terminar();
-  }, [grabadora]);
+  const terminar = useCallback(() => reconocedor.current?.stop(), []);
 
   /** Para y tira lo dicho. */
   const cancelar = useCallback(() => {
     limpiarCorte();
-    if (reconocedor.current) {
-      texto.current = '';
-      fallo.current = true;
-      reconocedor.current.abort();
-    } else grabadora.cancelar();
-    setEstado('reposo');
+    texto.current = '';
+    fallo.current = true;
+    reconocedor.current?.abort();
+    setEscuchando(false);
     setParcial('');
-  }, [grabadora]);
+  }, []);
 
   // Al salir se corta y se tira.
   useEffect(
@@ -234,26 +204,5 @@ export function useDictado(companyId: string, alTexto: (texto: string) => void) 
     [],
   );
 
-  // La grabadora avisa cuando de verdad empezó o si no pudo (permiso denegado).
-  const enCurso = estado === 'escuchando' || (estado === 'grabando' && grabadora.estado !== 'reposo');
-  useEffect(() => {
-    if (estado === 'grabando' && grabadora.estado === 'reposo' && !grabadora.disponible) {
-      setEstado('reposo');
-      setAviso('Activa el permiso del micrófono para hablarle a Mia.');
-    }
-  }, [estado, grabadora.estado, grabadora.disponible]);
-
-  return {
-    /** Hay alguna forma de hablar en este navegador. */
-    disponible: haySoporte,
-    estado,
-    enCurso,
-    parcial,
-    segundos: grabadora.segundos,
-    aviso,
-    quitarAviso: () => setAviso(null),
-    empezar,
-    terminar,
-    cancelar,
-  };
+  return { escuchando, parcial, aviso, quitarAviso: () => setAviso(null), empezar, terminar, cancelar };
 }
