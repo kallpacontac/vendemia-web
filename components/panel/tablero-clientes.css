@@ -235,3 +235,9 @@
 .tcl .tcl__caja--apagada:hover { opacity: .85; }
 .tcl__tarjeta--apagada .tcl__aviso { background: transparent; color: var(--fl-gris); padding: 0; }
 .tcl__tarjeta--apagada:hover { opacity: .85; }
+/* Tocar una etiqueta de la tarjeta: el buscador se queda con ella. */
+.tcl__sello--tocable { cursor: pointer; }
+.tcl__sello--tocable:hover { text-decoration: underline; }
+.tcl__limpiar { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--ink-mute); cursor: pointer; flex: none; }
+.tcl__limpiar:hover { background: var(--bg-soft, #F3F3EF); color: var(--ink); }

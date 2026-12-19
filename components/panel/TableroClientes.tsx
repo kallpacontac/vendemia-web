@@ -51,7 +51,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { CalendarCheck, ChevronDown, Clock, GripVertical, Hand, Inbox, Info, ListTodo, Mail, MessageCircle, NotebookPen, PauseCircle, Search, Sparkles, Tag, UserRound } from 'lucide-react';
+import { CalendarCheck, ChevronDown, Clock, GripVertical, Hand, Inbox, Info, ListTodo, Mail, MessageCircle, NotebookPen, PauseCircle, Search, Sparkles, Tag, UserRound, X } from 'lucide-react';
 import { preguntarAlAsistente } from '@/components/panel/operador/abrir';
 import { useCargar } from '@/components/panel/useCargar';
 import { useAvisar } from '@/components/panel/Avisos';
@@ -371,8 +371,13 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
         </div>
         <div className="search tcl__buscar">
           <Search size={16} />
-          <input aria-label="Buscar por nombre, campaña o teléfono" placeholder="Buscar contacto…"
+          <input aria-label="Buscar por nombre, etiqueta, campaña o teléfono" placeholder="Buscar nombre o etiqueta…"
             value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+          {busqueda && (
+            <button type="button" className="tcl__limpiar" aria-label="Quitar la búsqueda" onClick={() => setBusqueda('')}>
+              <X size={14} />
+            </button>
+          )}
         </div>
       </div>
       {datos && regla !== 'auto' && <p className="tcl__regla">{AYUDA_REGLA[regla]}</p>}
@@ -415,7 +420,7 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
                   ) : (
                     enCol.map((p) =>
                       regla === 'auto' || !esMovible(p) ? (
-                        <Tarjeta key={p.id} p={p} apagada={!entra(p)} />
+                        <Tarjeta key={p.id} p={p} apagada={!entra(p)} alEtiqueta={setBusqueda} />
                       ) : (
                         <TarjetaMovible
                           key={p.id}
@@ -426,6 +431,7 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
                           alEmpezar={(ev) => empezar(ev, p)}
                           alMover={(etapa) => void moverA(p, etapa)}
                           sinClic={sinClic}
+                          alEtiqueta={setBusqueda}
                         />
                       ),
                     )
@@ -573,7 +579,18 @@ function accionDe(p: Prospecto, toca: QueToca | null): string | null {
   return 'Abrir';
 }
 
-function Tarjeta({ p, sinClic, apagada }: { p: Prospecto; sinClic?: React.MutableRefObject<boolean>; apagada?: boolean }) {
+function Tarjeta({
+  p,
+  sinClic,
+  apagada,
+  alEtiqueta,
+}: {
+  p: Prospecto;
+  sinClic?: React.MutableRefObject<boolean>;
+  apagada?: boolean;
+  /** Tocar una etiqueta: el tablero se queda con los que la llevan. */
+  alEtiqueta?: (e: string) => void;
+}) {
   const toca = queToca(p);
   const nombreEsTelefono = !!p.telefono && p.nombre === `+${p.telefono}`;
   const quieta = !toca || toca.tono === 'espera';
@@ -615,7 +632,29 @@ function Tarjeta({ p, sinClic, apagada }: { p: Prospecto; sinClic?: React.Mutabl
           {p.canal === 'whatsapp' && <MessageCircle size={13} aria-hidden />}
           {p.correo && <Mail size={13} aria-hidden />}
         </span>
-        {p.etiquetas.slice(0, 2).map((e) => <span key={e} className="tcl__sello tcl__sello--etiqueta" title={e}><Tag size={12} /> {e}</span>)}
+        {p.etiquetas.slice(0, 2).map((e) => (
+          <span
+            key={e}
+            className="tcl__sello tcl__sello--etiqueta tcl__sello--tocable"
+            title={`Ver los contactos con «${e}»`}
+            role="button"
+            tabIndex={0}
+            onClick={(ev) => {
+              // Dentro del enlace de la tarjeta: filtra, no abre el chat.
+              ev.preventDefault();
+              ev.stopPropagation();
+              alEtiqueta?.(e);
+            }}
+            onKeyDown={(ev) => {
+              if (ev.key !== 'Enter' && ev.key !== ' ') return;
+              ev.preventDefault();
+              ev.stopPropagation();
+              alEtiqueta?.(e);
+            }}
+          >
+            <Tag size={12} /> {e}
+          </span>
+        ))}
         {p.etiquetas.length > 2 && <span className="tcl__sello tcl__sello--etiqueta" title={p.etiquetas.slice(2).join(', ')}>+{p.etiquetas.length - 2}</span>}
         {p.etiqueta && !p.etiquetas.some((e) => e.toLowerCase() === p.etiqueta.toLowerCase()) && (
           <span className="tcl__sello tcl__sello--campana" title={`Campaña: ${p.etiqueta}`}>{p.etiqueta}</span>
@@ -648,9 +687,11 @@ function TarjetaMovible({
   alEmpezar,
   alMover,
   sinClic,
+  alEtiqueta,
 }: {
   p: Prospecto;
   regla: ReglaCrm;
+  alEtiqueta?: (e: string) => void;
   enVuelo: boolean;
   apagada?: boolean;
   alEmpezar: (e: React.PointerEvent) => void;
@@ -691,7 +732,7 @@ function TarjetaMovible({
       >
         <GripVertical size={16} />
       </button>
-      <Tarjeta p={p} sinClic={sinClic} apagada={apagada} />
+      <Tarjeta p={p} sinClic={sinClic} apagada={apagada} alEtiqueta={alEtiqueta} />
       {menu && (
         <div className="tcl__menu" role="menu" aria-label="Mover a">
           <p className="tcl__menu-titulo">Mover a…</p>

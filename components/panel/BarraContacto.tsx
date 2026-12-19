@@ -65,11 +65,14 @@ export default function BarraContacto({
   clave,
   inicialEtiquetas,
   alCambiar,
+  alTocarEtiqueta,
   children,
 }: {
   companyId: string;
   clave: string;
   inicialEtiquetas?: string[];
+  /** Tocar una etiqueta: ver los contactos que la llevan. */
+  alTocarEtiqueta?: (etiqueta: string) => void;
   /** Para que la lista de fuera se entere sin releer. Vacío = otra cosa (responsable, nota). */
   alCambiar?: (c: CambioContacto) => void;
   /** Botones propios del canal («Es promoción»), al final. */
@@ -107,6 +110,7 @@ export default function BarraContacto({
         inicial={inicialEtiquetas}
         cargado={datos}
         alCambiar={(etiquetas) => alCambiar?.({ etiquetas })}
+        alTocar={alTocarEtiqueta}
       />
       {(equipo.length > 1 || datos?.responsable) && (
         <Responsable

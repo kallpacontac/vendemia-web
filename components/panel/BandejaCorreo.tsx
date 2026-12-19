@@ -541,6 +541,10 @@ export default function BandejaCorreo({
                       if (c.etiquetas) tocarHilo(hilo.contacto, { etiquetas: c.etiquetas, revisado: true });
                       if (c.paso !== undefined) tocarHilo(hilo.contacto, { paso: c.paso?.texto ?? null, paso_vence: c.paso?.vence ?? null, revisado: true });
                     }}
+                    alTocarEtiqueta={(e) => {
+                      setConEtiqueta(e);
+                      setEnChat(false); // en el teléfono, vuelve a la lista
+                    }}
                   />
                 ) : null}
               </div>

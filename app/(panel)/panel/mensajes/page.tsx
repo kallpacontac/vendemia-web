@@ -28,7 +28,7 @@
  * ⚠️ `messages` no tiene company_id: su política resuelve el permiso a través
  * de `leads`, así que siempre se consulta por lead_id.
  */
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { AlertTriangle, Check, CheckCheck, ChevronLeft, Mail, MessageCircle, MessageSquarePlus, Pencil, Search, Send, Sparkles } from 'lucide-react';
 import { useSesion } from '@/components/panel/Sesion';
@@ -304,6 +304,12 @@ function Mensajes() {
   );
   /** Lo marcado aquí: manda sobre lo leído (undefined = lo de la base). */
   const [hechoAqui, setHechoAqui] = useState<Record<string, string | null>>({});
+  /** Etiquetas puestas o quitadas aquí: mandan sobre lo leído, para buscar por ellas sin releer. */
+  const [etqAqui, setEtqAqui] = useState<Record<string, string[]>>({});
+  const etiquetasDe = useCallback(
+    (leadId: string) => etqAqui[leadId] ?? delContactos?.get(claveLead(leadId))?.etiquetas ?? [],
+    [etqAqui, delContactos],
+  );
   const hechoDe = (leadId: string) =>
     leadId in hechoAqui ? hechoAqui[leadId] : delContactos?.get(claveLead(leadId))?.hechoAt ?? null;
 
@@ -474,7 +480,8 @@ function Mensajes() {
       // Listos, Manual y Por aprobar son cosas de WhatsApp: ahí no sale el correo.
       const entra = filtro === 'atender' ? porResponder(h) : filtro === 'new' ? porRevisar(h) : filtro === 'all' ? !h.hecho : false;
       if (!entra) return false;
-      return !q || h.nombre.toLowerCase().includes(q) || h.contacto.includes(q) || h.asunto.toLowerCase().includes(q);
+      return !q || h.nombre.toLowerCase().includes(q) || h.contacto.includes(q) || h.asunto.toLowerCase().includes(q)
+        || (h.etiquetas ?? []).some((e) => e.toLowerCase().includes(q));
     });
   }, [correo.hilos, filtro, busqueda]);
   const porAtenderTodo = motivoDe.size + correo.pendientes;
@@ -487,11 +494,18 @@ function Mensajes() {
       if (filtro === 'new' && l.status !== 'new') return false;
       if (filtro === 'manual' && (botPendiente[l.id] ?? l.botActivo)) return false;
       if (filtro === 'por_aprobar' && borradorDe.get(l.id)?.estado !== 'por_aprobar') return false;
-      // Un prospecto no tiene nombre: se le busca por el negocio (va en las notas) o por el número.
-      if (!coincideContacto(l, busqueda, l.ultimoMensaje)) return false;
+      // Un prospecto no tiene nombre: se le busca por el negocio (va en las notas), el número o sus etiquetas.
+      if (!coincideContacto(l, busqueda, l.ultimoMensaje, ...etiquetasDe(l.id))) return false;
       return true;
     });
-  }, [leads, filtro, busqueda, botPendiente, borradorDe, motivoDe]);
+  }, [leads, filtro, busqueda, botPendiente, borradorDe, motivoDe, etiquetasDe]);
+
+  /** Tocar una etiqueta en el chat: la lista muestra todos los que la llevan, en Todos. */
+  function verEtiqueta(etiqueta: string) {
+    setBusqueda(etiqueta);
+    setFiltro('all');
+    setEnChat(false); // en el teléfono, vuelve a la lista
+  }
 
   const citasDelLead = useMemo(
     () => (datos?.citas ?? []).filter((c) => c.lead_id === activoId),
@@ -860,6 +874,9 @@ function Mensajes() {
                         Por aprobar
                       </span>
                     )}
+                    {etiquetasDe(l.id).length > 0 && (
+                      <div className="bco__item-etqs">{etiquetasDe(l.id).map((e) => <span key={e}>{e}</span>)}</div>
+                    )}
                   </div>
                 </div>
               );
@@ -923,7 +940,14 @@ function Mensajes() {
           {/* Lo del contacto, en todos los canales: etiquetas, próximo paso, responsable y notas (datos 0043/0044). */}
           {activo && companyId && (
             <div className="wa-contacto">
-              <BarraContacto companyId={companyId} clave={claveLead(activo.id)} />
+              <BarraContacto
+                companyId={companyId}
+                clave={claveLead(activo.id)}
+                alCambiar={(c) => {
+                  if (c.etiquetas) setEtqAqui((m) => ({ ...m, [activo.id]: c.etiquetas! }));
+                }}
+                alTocarEtiqueta={verEtiqueta}
+              />
             </div>
           )}
 

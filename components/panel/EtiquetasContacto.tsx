@@ -17,9 +17,12 @@ export default function EtiquetasContacto({
   inicial,
   cargado,
   alCambiar,
+  alTocar,
 }: {
   companyId: string;
   clave: string;
+  /** Tocar el nombre de una etiqueta: quien lo usa muestra los contactos que la llevan. */
+  alTocar?: (etiqueta: string) => void;
   /** Si ya se tienen (de la lista), para no esperar a la base. */
   inicial?: string[];
   alCambiar?: (etiquetas: string[]) => void;
@@ -111,7 +114,11 @@ export default function EtiquetasContacto({
       <Tag size={13} className="etq__icono" aria-hidden />
       {etiquetas.map((e) => (
         <span key={e} className="etq__chip">
-          {e}
+          {alTocar ? (
+            <button type="button" className="etq__ver" title={`Ver los contactos con «${e}»`} onClick={() => alTocar(e)}>{e}</button>
+          ) : (
+            e
+          )}
           <button type="button" aria-label={`Quitar «${e}»`} onClick={() => void guardar(etiquetas.filter((x) => x !== e))}>
             <X size={12} />
           </button>
