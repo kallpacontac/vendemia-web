@@ -134,6 +134,8 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
   const [foco, setFoco] = useState<Foco>('todo');
   /** Las columnas plegadas que se abrieron (sin respuesta, bot, no le interesa). */
   const [abiertas, setAbiertas] = useState<Set<Etapa>>(new Set());
+  /** La plegada que se acaba de abrir: sale al final, a la derecha, y hay que llevar la vista hasta ella. */
+  const [recienAbierta, setRecienAbierta] = useState<Etapa | null>(null);
 
   const porEtapa = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
@@ -171,6 +173,13 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
     (e) => e.principal || abiertas.has(e.id) || (foco !== 'todo' && (porEtapa.get(e.id) ?? []).some(entra)),
   );
   const plegadas = ETAPAS.filter((e) => !e.principal && !visibles.includes(e));
+
+  useEffect(() => {
+    if (!recienAbierta) return;
+    const col = columnasRef.current?.querySelector<HTMLElement>(`[data-etapa="${recienAbierta}"]`);
+    col?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'end' });
+    setRecienAbierta(null);
+  }, [recienAbierta]);
 
   /** Mueve y guarda. `null` = que lo decida Mia. */
   async function moverA(p: Prospecto, etapa: Etapa | null) {
@@ -350,7 +359,10 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
               type="button"
               className="tcl__abrir-col"
               title={`${e.ayuda}. Toca para verlos.`}
-              onClick={() => setAbiertas((s) => new Set(s).add(e.id))}
+              onClick={() => {
+                setAbiertas((s) => new Set(s).add(e.id));
+                setRecienAbierta(e.id);
+              }}
             >
               {e.titulo} <b>{porEtapa.get(e.id)?.length ?? 0}</b>
               <ChevronDown size={13} />
