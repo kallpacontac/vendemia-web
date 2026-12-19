@@ -12,6 +12,7 @@
  */
 import { supabase } from '@/lib/supabase/client';
 import { demoActivo } from '@/lib/panel/demo';
+import { olvidarCacheMia } from './cache';
 
 export const COLORES = ['amarillo', 'rojo', 'azul', 'verde', 'morado', 'gris'] as const;
 export type Color = (typeof COLORES)[number];
@@ -132,18 +133,22 @@ export async function guardarTarea(companyId: string, t: NuevaTarea & { id?: str
     ? await sb.from('asistente_tareas').update(fila).eq('id', t.id).select().single()
     : await sb.from('asistente_tareas').insert(fila).select().single();
   if (r.error) return faltaSql(r.error) ? SIN_SQL : r.error.message;
+  // Cambió un post-it: «¿qué hago hoy?» guardado ya no es verdad (lib/panel/operador/cache.ts).
+  olvidarCacheMia(companyId);
   return deFila(r.data as Fila);
 }
 
 export async function marcarHecha(id: string, hecha = true): Promise<string | null> {
   if (demoActivo()) return EN_DEMO;
   const { error } = await supabase().from('asistente_tareas').update({ hecho_at: hecha ? new Date().toISOString() : null }).eq('id', id);
+  if (!error) olvidarCacheMia();
   return error ? (faltaSql(error) ? SIN_SQL : error.message) : null;
 }
 
 export async function borrarTarea(id: string): Promise<string | null> {
   if (demoActivo()) return EN_DEMO;
   const { error } = await supabase().from('asistente_tareas').delete().eq('id', id);
+  if (!error) olvidarCacheMia();
   return error ? (faltaSql(error) ? SIN_SQL : error.message) : null;
 }
 

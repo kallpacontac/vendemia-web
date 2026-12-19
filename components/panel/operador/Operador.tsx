@@ -46,6 +46,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  RefreshCw,
   FileText,
   Info,
   MessageSquare,
@@ -76,6 +77,7 @@ import {
   type TarjetaPropuesta,
 } from '@/lib/panel/operador/herramientas';
 import { useDictado } from '@/lib/panel/operador/useDictado';
+import { guardarRespuesta, haceMinutos, leerGuardada, olvidarCacheMia } from '@/lib/panel/operador/cache';
 import { COLORES, SIGNIFICADO, borrarTarea, guardarTarea, leerTareas, marcarHecha, type Color, type Tarea } from '@/lib/panel/operador/tareas';
 
 /** Rondas de herramientas por pregunta. Una pregunta normal usa 1 o 2. */
@@ -97,7 +99,11 @@ type Vista =
   | { id: number; de: 'tu'; texto: string }
   | { id: number; de: 'asis'; texto: string }
   | { id: number; de: 'tarjetas'; tarjetas: Tarjeta[] }
-  | { id: number; de: 'error'; texto: string };
+  | { id: number; de: 'error'; texto: string }
+  /** La respuesta de arriba salió de lo guardado (lib/panel/operador/cache.ts): de cuándo es y «Actualizar». */
+  | { id: number; de: 'guardada'; pregunta: string; at: number };
+type SinId<T> = T extends unknown ? Omit<T, 'id'> : never;
+type VistaSinId = SinId<Vista>;
 
 const ERRORES: Record<string, string> = {
   sin_ia: 'Mia no tiene la IA configurada todavía (falta ANTHROPIC_API_KEY en el servidor).',
@@ -277,6 +283,8 @@ function Hoja({
   /** En /panel/asistente: sin velo ni botón de cerrar. */
   enPagina?: boolean;
 }) {
+  const { session } = useSesion();
+  const usuario = session?.user?.id ?? '';
   const [vista, setVista] = useState<Vista[]>([]);
   const vistaRef = useRef<Vista[]>([]);
   vistaRef.current = vista;
@@ -304,15 +312,31 @@ function Hoja({
   }, [vista, pensando]);
 
   const preguntar = useCallback(
-    async (pregunta: string) => {
+    async (pregunta: string, actualizar = false) => {
       const q = pregunta.trim().slice(0, 1500);
       if (!q || pensando) return;
       setTexto('');
       setVista((v) => [...v, { id: nid(), de: 'tu', texto: q }]);
+
+      // Lo mismo preguntado hace menos de 4 h, hoy y sin cambios desde entonces: la respuesta guardada.
+      if (!actualizar && !hechos.current.length) {
+        const g = leerGuardada<VistaSinId>(companyId, usuario, q);
+        if (g) {
+          historial.current = [...historial.current, ...(g.segmento as Anthropic.MessageParam[])];
+          setVista((v) => [...v, ...g.vista.map((x) => ({ ...x, id: nid() }) as Vista), { id: nid(), de: 'guardada', pregunta: q, at: g.at }]);
+          return;
+        }
+      }
       setPensando(true);
+      const nuevos: VistaSinId[] = [];
+      const agregar = (x: VistaSinId) => {
+        nuevos.push(x);
+        setVista((v) => [...v, { ...x, id: nid() } as Vista]);
+      };
 
       const previo = hechos.current.length ? `(Desde tu última respuesta, la persona confirmó en las tarjetas: ${hechos.current.join(' · ')})\n\n` : '';
       hechos.current = [];
+      const desde = historial.current.length;
       const hist: Anthropic.MessageParam[] = [...historial.current, { role: 'user', content: `${previo}${q}` }];
 
       try {
@@ -338,26 +362,31 @@ function Hoja({
             .map((b) => b.text.replace(/\*\*(.+?)\*\*/g, '$1').replace(/^#{1,6}\s+/gm, '').trim())
             .filter(Boolean)
             .join('\n\n');
-          if (dicho) setVista((v) => [...v, { id: nid(), de: 'asis', texto: dicho }]);
+          if (dicho) agregar({ de: 'asis', texto: dicho });
 
           const usos = r.contenido.filter((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use');
           if (r.parada !== 'tool_use' || !usos.length) break;
           const salidas = await Promise.all(usos.map((u) => ejecutar(companyId, u.name, (u.input ?? {}) as Record<string, unknown>)));
           const tarjetas = salidas.flatMap((s) => s.tarjetas);
-          if (tarjetas.length) setVista((v) => [...v, { id: nid(), de: 'tarjetas', tarjetas }]);
+          if (tarjetas.length) agregar({ de: 'tarjetas', tarjetas });
           hist.push({
             role: 'user',
             content: usos.map((u, i) => ({ type: 'tool_result' as const, tool_use_id: u.id, content: salidas[i].paraModelo, ...(salidas[i].error ? { is_error: true } : {}) })),
           });
         }
         historial.current = hist;
+        // Solo las consultas que terminaron con una respuesta: nada que confirmar dentro.
+        const conAcciones = nuevos.some((x) => x.de === 'tarjetas' && x.tarjetas.some((t) => t.tipo === 'propuesta'));
+        if (!conAcciones && nuevos.length && hist[hist.length - 1]?.role === 'assistant') {
+          guardarRespuesta(companyId, usuario, q, hist.slice(desde), nuevos);
+        }
       } catch {
         setVista((v) => [...v, { id: nid(), de: 'error', texto: 'Sin conexión con el asistente. Revisa tu internet e inténtalo otra vez.' }]);
       } finally {
         setPensando(false);
       }
     },
-    [companyId, pensando],
+    [companyId, pensando, usuario],
   );
 
   // La pregunta que trae el aviso push, una sola vez.
@@ -452,7 +481,11 @@ function Hoja({
     cambiarTarjeta(idVista, t.id, { estado: 'enviando' });
     const r = await confirmar(companyId, t);
     cambiarTarjeta(idVista, t.id, r);
-    if (r.estado === 'hecho') hechos.current.push(r.resultado ?? t.p.clase);
+    if (r.estado === 'hecho') {
+      hechos.current.push(r.resultado ?? t.p.clase);
+      // Algo cambió: lo guardado («¿qué hago hoy?») ya no es verdad.
+      olvidarCacheMia(companyId);
+    }
   };
 
   /** «Guardar los 3»: confirma una por una todas las que esperan (menos los mensajes, que se mandan desde su chat). */
@@ -533,6 +566,13 @@ function Hoja({
                   <div key={x.id} className="op-asis">{x.texto}</div>
                 ) : x.de === 'error' ? (
                   <div key={x.id} className="op-error">{x.texto}</div>
+                ) : x.de === 'guardada' ? (
+                  <div key={x.id} className="op-guardada">
+                    <span>Respuesta guardada {haceMinutos(x.at)}</span>
+                    <button onClick={() => void preguntar(x.pregunta, true)} disabled={pensando}>
+                      <RefreshCw size={12} /> Actualizar
+                    </button>
+                  </div>
                 ) : (
                   <div key={x.id} className="op-tarjetas">
                     {x.tarjetas.map((t) =>
