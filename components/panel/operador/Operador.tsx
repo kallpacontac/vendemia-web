@@ -15,19 +15,28 @@
  *   · Mis pendientes: el tablero de post-its (avisos 0007), por atrasados, hoy,
  *     próximos y sin fecha. Se crean, cambian y cierran aquí mismo, sin IA.
  *
- * No es un módulo: no tiene ruta ni entrada en el menú (regla del 23-nov). Vive
- * en el layout del panel, encima de cualquier pantalla. Los avisos push lo abren
- * con `/panel?asistente=pendientes` (pregunta sola) o `?asistente=tareas`.
+ * Es MIA (19-dic, Alvaro: «el asistente es Mia»), y no depende del bot: vive
+ * en la web. Flota en el layout del panel, encima de cualquier pantalla, y en
+ * /panel/asistente ocupa la página entera (MiaPagina). Los avisos push la abren
+ * con `/panel?asistente=pendientes` (pregunta sola), `?asistente=tareas` o
+ * `?asistente=confirmar` (lo que quedó por confirmar).
  *
- * Como Mia Gerente: la conversación NO se guarda en el navegador. Vive en
- * memoria y se va al cerrar la pestaña o cambiar de negocio. Los post-its sí
- * viven en la base: son de la persona.
+ * Se le habla: el micrófono dicta con el navegador o graba y transcribe en la
+ * web (lib/panel/operador/useDictado.ts). «Tengo esto, esto y esto» → varios
+ * post-its y un solo botón «Guardar los N».
+ *
+ * La conversación NO se guarda en el navegador: vive en memoria y se va al
+ * cerrar la pestaña o cambiar de negocio. Lo único que se guarda (localStorage,
+ * 24 h) son las tarjetas SIN CONFIRMAR, para que el aviso «Te dejé 3 cosas por
+ * confirmar» lleve a ellas aunque el celular haya cerrado la app. Se borran al
+ * confirmarlas o descartarlas. Los post-its sí viven en la base: son de la persona.
  *
  * El contrato: lib/panel/operador/servidor.ts (el modelo y sus límites),
  * herramientas.ts (lo que hace cada herramienta) y tareas.ts (los post-its).
  */
 import './operador.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { EVENTO_ASISTENTE, type PedidoAsistente } from './abrir';
 import type Anthropic from '@anthropic-ai/sdk';
 import {
@@ -39,11 +48,13 @@ import {
   FileText,
   Info,
   MessageSquare,
+  Mic,
   MoveRight,
   Pencil,
   Plus,
   Send,
   Sparkles,
+  Square,
   StickyNote,
   Trash2,
   X,
@@ -63,6 +74,8 @@ import {
   type TarjetaContacto,
   type TarjetaPropuesta,
 } from '@/lib/panel/operador/herramientas';
+import { useDictado } from '@/lib/panel/operador/useDictado';
+import { duracion } from '@/lib/panel/asistente';
 import { COLORES, SIGNIFICADO, borrarTarea, guardarTarea, leerTareas, marcarHecha, type Color, type Tarea } from '@/lib/panel/operador/tareas';
 
 /** Rondas de herramientas por pregunta. Una pregunta normal usa 1 o 2. */
@@ -76,7 +89,7 @@ const PRINCIPALES = [
 ];
 const SUGERENCIAS = [
   '¿Quién pidió una demo o información esta semana?',
-  'Recuérdame pagar la luz el viernes a las 6 pm',
+  'Tengo que llamar a Nancy el lunes, mandar la propuesta el martes y el jueves a las 4 reunión con el distribuidor',
   '¿Cómo le fue a Mia esta semana? ¿Qué mejoro?',
 ];
 
@@ -87,7 +100,7 @@ type Vista =
   | { id: number; de: 'error'; texto: string };
 
 const ERRORES: Record<string, string> = {
-  sin_ia: 'El asistente no tiene la IA configurada todavía (falta ANTHROPIC_API_KEY en el servidor).',
+  sin_ia: 'Mia no tiene la IA configurada todavía (falta ANTHROPIC_API_KEY en el servidor).',
   sin_permiso: 'Este negocio no es tuyo o tu rol no entra aquí.',
   sin_sesion: 'Tu sesión caducó: vuelve a entrar.',
   demasiados: 'Muchas preguntas seguidas. Espera unos minutos.',
@@ -95,9 +108,41 @@ const ERRORES: Record<string, string> = {
 
 type Pestana = 'chat' | 'tablero';
 
+/* ── Lo que quedó sin confirmar ───────────────────────────────────────── */
+
+const DURA_PENDIENTE = 24 * 3600_000;
+const clavePendientes = (companyId: string) => `mia:por-confirmar:${companyId}`;
+
+/** Las propuestas vivas de la conversación (las que esperan Confirmar). */
+const pendientesDe = (vista: Vista[]): TarjetaPropuesta[] =>
+  vista.flatMap((x) => (x.de === 'tarjetas' ? x.tarjetas.filter((t): t is TarjetaPropuesta => t.tipo === 'propuesta' && t.estado === 'pendiente') : []));
+
+function leerPendientes(companyId: string): TarjetaPropuesta[] {
+  try {
+    const g = JSON.parse(localStorage.getItem(clavePendientes(companyId)) ?? 'null') as { at?: number; tarjetas?: TarjetaPropuesta[] } | null;
+    if (!g || !Array.isArray(g.tarjetas) || Date.now() - Number(g.at ?? 0) > DURA_PENDIENTE) return [];
+    return g.tarjetas.filter((t) => t && t.tipo === 'propuesta' && t.estado === 'pendiente' && t.p && typeof t.p.clase === 'string');
+  } catch {
+    return [];
+  }
+}
+function guardarPendientes(companyId: string, tarjetas: TarjetaPropuesta[]) {
+  try {
+    if (tarjetas.length) localStorage.setItem(clavePendientes(companyId), JSON.stringify({ at: Date.now(), tarjetas }));
+    else localStorage.removeItem(clavePendientes(companyId));
+  } catch {
+    /* modo privado o sin espacio: solo se pierde el recordatorio */
+  }
+}
+/** Cuántas guardadas hay, para la burbuja del botón flotante. */
+const contarPendientes = (companyId: string) => (typeof window === 'undefined' ? 0 : leerPendientes(companyId).length);
+
 export default function Operador() {
   const { session, companyId, compania } = useSesion();
+  const ruta = usePathname();
   const [abierto, setAbierto] = useState(false);
+  /** Las tarjetas sin confirmar: el número del botón flotante. */
+  const [porConfirmar, setPorConfirmar] = useState(0);
   const [pestana, setPestana] = useState<Pestana>('chat');
   /** Lo que pide el aviso push al abrir: una pregunta que se hace sola. */
   const [inicial, setInicial] = useState<string | null>(null);
@@ -125,11 +170,16 @@ export default function Operador() {
     window.history.replaceState(null, '', url.pathname + (url.search ? url.search : '') + url.hash);
     setAbierto(true);
     if (pide === 'tareas') setPestana('tablero');
+    else if (pide === 'confirmar') setPestana('chat');
     else {
       setPestana('chat');
       setInicial('¿Qué hago hoy?');
     }
   }, [puede]);
+
+  useEffect(() => {
+    if (companyId) setPorConfirmar(contarPendientes(companyId));
+  }, [companyId]);
 
   // Desde otra pantalla (el «¿Qué hago hoy?» del CRM): components/panel/operador/abrir.ts.
   useEffect(() => {
@@ -147,16 +197,18 @@ export default function Operador() {
     return () => window.removeEventListener(EVENTO_ASISTENTE, pedido);
   }, [puede]);
 
-  if (!puede || !companyId) return null;
+  // En /panel/asistente Mia ocupa la página (MiaPagina): no se pinta dos veces.
+  if (!puede || !companyId || ruta?.startsWith('/panel/asistente')) return null;
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
   return (
     <div className="flow">
       {!abierto && (
-        <button className="op-fab" onClick={() => setAbierto(true)} aria-label="Abrir el asistente">
+        <button className="op-fab" onClick={() => setAbierto(true)} aria-label={porConfirmar ? `Abrir Mia: ${porConfirmar} por confirmar` : 'Abrir Mia'}>
           <Sparkles size={17} />
-          <span>Asistente</span>
+          <span>Mia</span>
           <kbd>{mac ? '⌘' : 'Ctrl'} K</kbd>
+          {porConfirmar > 0 && <b className="op-fab__n">{porConfirmar}</b>}
         </button>
       )}
       {/* Montado siempre mientras haya negocio: cerrar la hoja no borra la conversación; cambiar de negocio sí (key). */}
@@ -170,6 +222,31 @@ export default function Operador() {
         inicial={inicial}
         alUsarInicial={() => setInicial(null)}
         alCerrar={() => setAbierto(false)}
+        alPendientes={setPorConfirmar}
+      />
+    </div>
+  );
+}
+
+/** Mia a página entera, en /panel/asistente. Quién entra lo decide la página. */
+export function MiaPagina() {
+  const { companyId, compania } = useSesion();
+  const [pestana, setPestana] = useState<Pestana>('chat');
+  const nada = useCallback(() => undefined, []);
+  if (!companyId) return null;
+  return (
+    <div className="flow">
+      <Hoja
+        key={companyId}
+        enPagina
+        companyId={companyId}
+        negocio={compania?.nombre ?? ''}
+        abierto
+        pestana={pestana}
+        alCambiarPestana={setPestana}
+        inicial={null}
+        alUsarInicial={nada}
+        alCerrar={nada}
       />
     </div>
   );
@@ -184,6 +261,8 @@ function Hoja({
   inicial,
   alUsarInicial,
   alCerrar,
+  alPendientes,
+  enPagina,
 }: {
   companyId: string;
   negocio: string;
@@ -193,8 +272,20 @@ function Hoja({
   inicial: string | null;
   alUsarInicial: () => void;
   alCerrar: () => void;
+  /** Cuántas tarjetas quedan sin confirmar (la burbuja del botón flotante). */
+  alPendientes?: (n: number) => void;
+  /** En /panel/asistente: sin velo ni botón de cerrar. */
+  enPagina?: boolean;
 }) {
   const [vista, setVista] = useState<Vista[]>([]);
+  const vistaRef = useRef<Vista[]>([]);
+  vistaRef.current = vista;
+  /** El token y la suscripción push de este celular, listos para cuando la página se oculte. */
+  const jwtRef = useRef('');
+  const endpoint = useRef<string | null>(null);
+  /** Las tarjetas por las que ya se mandó el aviso: una vez por tanda. */
+  const avisada = useRef('');
+  const [confirmandoTodas, setConfirmandoTodas] = useState(false);
   const [texto, setTexto] = useState('');
   const [pensando, setPensando] = useState(false);
   const historial = useRef<Anthropic.MessageParam[]>([]);
@@ -227,6 +318,7 @@ function Hoja({
       try {
         const { data } = await supabase().auth.getSession();
         const jwt = data.session?.access_token ?? '';
+        jwtRef.current = jwt;
         for (let ronda = 0; ronda < MAX_RONDAS; ronda++) {
           const res = await fetch('/api/asistente/turno', {
             method: 'POST',
@@ -276,6 +368,62 @@ function Hoja({
     }
   }, [abierto, inicial, pensando, preguntar, alUsarInicial]);
 
+  // Lo que quedó sin confirmar la última vez (en este navegador, hasta 24 h).
+  useEffect(() => {
+    const quedaron = leerPendientes(companyId);
+    if (quedaron.length) {
+      setVista([
+        { id: nid(), de: 'asis', texto: quedaron.length === 1 ? 'Te quedó 1 cosa por confirmar:' : `Te quedaron ${quedaron.length} cosas por confirmar:` },
+        { id: nid(), de: 'tarjetas', tarjetas: quedaron },
+      ]);
+    }
+    void supabase()
+      .auth.getSession()
+      .then(({ data }) => {
+        jwtRef.current = data.session?.access_token ?? jwtRef.current;
+      });
+    // La suscripción push de ESTE celular: el aviso «por confirmar» va solo aquí.
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      void navigator.serviceWorker.ready
+        .then((r) => r.pushManager?.getSubscription())
+        .then((s) => {
+          endpoint.current = s?.endpoint ?? null;
+        })
+        .catch(() => undefined);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [companyId]);
+
+  /** Si la página está oculta y hay tarjetas sin confirmar, el aviso al celular (una vez por tanda). */
+  const avisarSiOculta = useCallback(() => {
+    if (typeof document === 'undefined' || document.visibilityState !== 'hidden') return;
+    const pend = pendientesDe(vistaRef.current);
+    const firma = pend.map((t) => t.id).sort().join(',');
+    if (!pend.length || firma === avisada.current || !endpoint.current || !jwtRef.current) return;
+    avisada.current = firma;
+    void fetch('/api/asistente/por-confirmar', {
+      method: 'POST',
+      keepalive: true,
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${jwtRef.current}` },
+      body: JSON.stringify({ company_id: companyId, n: pend.length, endpoint: endpoint.current }),
+    }).catch(() => undefined);
+  }, [companyId]);
+
+  // Guardar lo pendiente, contarlo y, si llegó con la página oculta, avisar.
+  useEffect(() => {
+    const pend = pendientesDe(vista);
+    guardarPendientes(companyId, pend);
+    alPendientes?.(pend.length);
+    avisarSiOculta();
+  }, [vista, companyId, alPendientes, avisarSiOculta]);
+
+  useEffect(() => {
+    document.addEventListener('visibilitychange', avisarSiOculta);
+    return () => document.removeEventListener('visibilitychange', avisarSiOculta);
+  }, [avisarSiOculta]);
+
+  const dictado = useDictado(companyId, (dicho) => void preguntar(dicho));
+
   const cambiarTarjeta = (idVista: number, clave: string, cambio: Partial<TarjetaPropuesta> | { t: Tarea }) =>
     setVista((v) =>
       v.map((x) =>
@@ -304,23 +452,42 @@ function Hoja({
     if (r.estado === 'hecho') hechos.current.push(r.resultado ?? t.p.clase);
   };
 
+  /** «Guardar los 3»: confirma una por una todas las que esperan (menos los mensajes, que se mandan desde su chat). */
+  const confirmarTodas = async () => {
+    setConfirmandoTodas(true);
+    try {
+      for (const x of vistaRef.current) {
+        if (x.de !== 'tarjetas') continue;
+        for (const t of x.tarjetas) {
+          if (t.tipo === 'propuesta' && t.estado === 'pendiente' && t.p.clase !== 'mensaje') await alConfirmar(x.id, t);
+        }
+      }
+    } finally {
+      setConfirmandoTodas(false);
+    }
+  };
+  const enGrupo = pendientesDe(vista).filter((t) => t.p.clase !== 'mensaje');
+  const soloPostits = enGrupo.every((t) => t.p.clase === 'tarea');
+
   if (!abierto) return null;
 
   return (
     <>
-      <div className="op-velo" onClick={alCerrar} />
-      <aside className="op-hoja" role="dialog" aria-label="Asistente del panel">
+      {!enPagina && <div className="op-velo" onClick={alCerrar} />}
+      <aside className={`op-hoja ${enPagina ? 'op-hoja--pagina' : ''}`} role={enPagina ? 'region' : 'dialog'} aria-label="Mia">
         <header className="op-cabeza">
           <span className="op-cabeza__ico">
             <Sparkles size={17} />
           </span>
           <div>
-            <b>Asistente</b>
-            <small>Solo {negocio || 'tu negocio'}: contactos, agenda y pendientes</small>
+            <b>Mia</b>
+            <small>Solo {negocio || 'tu negocio'}: háblale o escríbele</small>
           </div>
-          <button onClick={alCerrar} aria-label="Cerrar">
-            <X size={16} />
-          </button>
+          {!enPagina && (
+            <button onClick={alCerrar} aria-label="Cerrar">
+              <X size={16} />
+            </button>
+          )}
         </header>
         <nav className="op-pestanas">
           <button className={pestana === 'chat' ? 'is-on' : ''} onClick={() => alCambiarPestana('chat')}>
@@ -338,7 +505,7 @@ function Hoja({
             <div className="op-cuerpo">
               {!vista.length && (
                 <div className="op-vacio">
-                  <p>Toca una para empezar, o escríbeme como le hablarías a tu asistente. Nada se hace sin que toques Confirmar.</p>
+                  <p>Toca una para empezar, o háblame con el micrófono: «tengo que llamar a Nancy el lunes, mandar la propuesta y…». Nada se hace sin que toques Confirmar.</p>
                   <div className="op-grandes">
                     {PRINCIPALES.map((s) => (
                       <button key={s.texto} className="op-grande" onClick={() => void preguntar(s.texto)}>
@@ -393,6 +560,22 @@ function Hoja({
               <div ref={fin} />
             </div>
 
+            {enGrupo.length >= 2 && (
+              <div className="op-grupo-bar">
+                <span>
+                  {enGrupo.length} por confirmar
+                </span>
+                <button className="op-btn op-btn--pri" onClick={() => void confirmarTodas()} disabled={confirmandoTodas || pensando}>
+                  <Check size={14} />
+                  {confirmandoTodas ? 'Guardando…' : soloPostits ? `Guardar los ${enGrupo.length}` : `Confirmar las ${enGrupo.length}`}
+                </button>
+              </div>
+            )}
+            {dictado.aviso && (
+              <button className="op-voz-aviso" onClick={dictado.quitarAviso}>
+                {dictado.aviso}
+              </button>
+            )}
             <form
               className="op-pie"
               onSubmit={(e) => {
@@ -403,9 +586,18 @@ function Hoja({
               <textarea
                 ref={caja}
                 rows={1}
-                value={texto}
+                value={dictado.estado === 'escuchando' ? dictado.parcial : dictado.enCurso || dictado.estado === 'transcribiendo' ? '' : texto}
+                readOnly={dictado.enCurso || dictado.estado === 'transcribiendo'}
                 maxLength={1500}
-                placeholder="Escribe: «recuérdame llamar a Nancy mañana a las 10»"
+                placeholder={
+                  dictado.estado === 'escuchando'
+                    ? 'Te escucho… toca ■ cuando termines'
+                    : dictado.estado === 'grabando'
+                      ? `Grabando ${duracion(dictado.segundos)}… toca ■ cuando termines`
+                      : dictado.estado === 'transcribiendo'
+                        ? 'Pasando tu voz a texto…'
+                        : 'Habla o escribe: «tengo que llamar a Nancy el lunes y…»'
+                }
                 onChange={(e) => setTexto(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) {
@@ -414,9 +606,26 @@ function Hoja({
                   }
                 }}
               />
-              <button className="op-enviar" type="submit" disabled={pensando || !texto.trim()} aria-label="Enviar">
-                <Send size={16} />
-              </button>
+              {dictado.enCurso && (
+                <button className="op-enviar op-enviar--suave" type="button" onClick={dictado.cancelar} aria-label="Cancelar el dictado">
+                  <X size={16} />
+                </button>
+              )}
+              {dictado.disponible && !texto.trim() ? (
+                <button
+                  className={`op-enviar op-mic ${dictado.enCurso ? 'is-on' : ''}`}
+                  type="button"
+                  disabled={pensando || dictado.estado === 'transcribiendo'}
+                  onClick={dictado.enCurso ? dictado.terminar : dictado.empezar}
+                  aria-label={dictado.enCurso ? 'Terminar y enviar' : 'Hablarle a Mia'}
+                >
+                  {dictado.enCurso ? <Square size={14} /> : <Mic size={17} />}
+                </button>
+              ) : (
+                <button className="op-enviar" type="submit" disabled={pensando || !texto.trim()} aria-label="Enviar">
+                  <Send size={16} />
+                </button>
+              )}
             </form>
             <div className="op-nota">Nada cambia sin que toques Confirmar.</div>
           </>
@@ -514,7 +723,7 @@ function Tablero({ companyId }: { companyId: string }) {
       )}
       {tareas && !vivas.length && !nueva && !verHechas && (
         <div className="op-vacio">
-          <p>No tienes pendientes. Crea uno aquí o díselo al asistente: «recuérdame pagar la luz el viernes a las 6».</p>
+          <p>No tienes pendientes. Crea uno aquí o díselo a Mia: «recuérdame pagar la luz el viernes a las 6».</p>
         </div>
       )}
       {grupos

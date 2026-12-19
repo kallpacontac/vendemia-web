@@ -176,3 +176,26 @@ a.op-postit__aviso:hover{text-decoration:underline}
 .op-grande:first-child{background:var(--flow-dark);border-color:var(--flow-dark)}
 .op-grande:first-child b{color:#fff}
 .op-grande:first-child small{color:#cfcfca}
+
+/* ── Mia por voz y «Guardar los N» (19-dic-2026) ─────────────────────── */
+/* El número del botón flotante: lo que quedó sin confirmar. */
+.op-fab__n{position:absolute;top:-5px;right:-5px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;
+  background:var(--flow-bad,#B42318);color:#fff;font:700 11px/20px 'Plus Jakarta Sans',sans-serif;text-align:center;
+  box-shadow:0 0 0 2px #fff}
+/* En /panel/asistente: la misma hoja, en la página. */
+.op-hoja.op-hoja--pagina{position:relative;inset:auto;z-index:auto;width:100%;max-width:760px;margin:0 auto;
+  height:calc(100dvh - 150px);min-height:460px;box-shadow:var(--flow-sh)}
+@media(max-width:820px){.op-hoja.op-hoja--pagina{width:100%;height:calc(100dvh - 190px);border-radius:16px;
+  border:1px solid var(--flow-line)}}
+/* El micrófono: grande para el pulgar; rojo y latiendo mientras escucha. */
+.op-mic{width:44px;height:44px;border-radius:14px}
+.op-mic.is-on{background:var(--flow-bad,#B42318);color:#fff;animation:op-latido 1.2s ease-in-out infinite}
+@keyframes op-latido{0%,100%{box-shadow:0 0 0 0 rgba(180,35,24,.35)}50%{box-shadow:0 0 0 8px rgba(180,35,24,0)}}
+@media(prefers-reduced-motion:reduce){.op-mic.is-on{animation:none}}
+.op-enviar--suave{background:var(--flow-col);color:var(--ink)}
+.op-voz-aviso{display:block;width:100%;border:none;border-top:1px solid var(--flow-line);cursor:pointer;text-align:left;
+  padding:8px 14px;background:var(--flow-warn-bg);color:var(--flow-warn);font:600 12.5px 'Plus Jakarta Sans',sans-serif}
+/* Varias tarjetas esperando: un solo botón para todas. */
+.op-grupo-bar{display:flex;align-items:center;gap:10px;padding:8px 12px;background:#fff;border-top:1px solid var(--flow-line)}
+.op-grupo-bar span{flex:1;font:600 12.5px 'Plus Jakarta Sans',sans-serif;color:var(--ink-soft)}
+.op-grupo-bar .op-btn{width:auto}
