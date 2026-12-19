@@ -170,7 +170,7 @@ async function tareasVivas(companyId: string): Promise<Tarea[]> {
   return typeof r === 'string' ? [] : r;
 }
 const lineaTarea = (t: Tarea) =>
-  `- [tarea ${t.id}] ${t.titulo}${t.fecha ? ` · ${t.fecha}${t.hora ? ` ${t.hora}` : ''}` : ' · sin fecha'}${t.detalle ? ` · ${corto(t.detalle.replace(/\n/g, ' · '), 140)}` : ''}`;
+  `- [tarea ${t.id}] ${t.titulo}${t.fecha ? ` · ${t.fecha}${t.hora ? ` ${t.hora}` : ''}` : ' · sin fecha'}${t.leadId ? ` · contacto ${t.leadId}` : ''}${t.detalle ? ` · ${corto(t.detalle.replace(/\n/g, ' · '), 140)}` : ''}`;
 
 async function verPendientes(companyId: string): Promise<Salida> {
   const [{ prospectos }, tareas] = await Promise.all([crm(companyId), tareasVivas(companyId)]);
@@ -499,7 +499,7 @@ async function proponerTarea(companyId: string, a: Record<string, unknown>): Pro
   const p: Propuesta = {
     clase: 'tarea',
     titulo,
-    detalle: corto(detalleDe({ paraQue: String(a.para_que ?? '').trim(), necesito: String(a.necesito ?? '').trim(), siguiente: String(a.siguiente_paso ?? '').trim() }), 1500),
+    detalle: corto(detalleDe({ paraQue: String(a.para_que ?? '').trim(), necesito: String(a.necesito ?? '').trim(), siguiente: String(a.siguiente_paso ?? '').trim(), prepara: String(a.preparacion ?? '').trim() }), 1500),
     color,
     fecha,
     hora: fecha ? horaDada ?? '09:00' : null,
@@ -512,7 +512,7 @@ async function proponerTarea(companyId: string, a: Record<string, unknown>): Pro
   };
   return {
     tarjetas: [propuesta(p)],
-    paraModelo: `Tarjeta mostrada: post-it «${titulo}»${fecha ? ` para ${fechaCorta(fecha)} ${p.hora}${horaDada ? '' : ' (sin hora dicha: quedó 9:00)'}` : ' sin fecha'}${p.avisoMin !== null ? `, aviso ${p.avisoMin} min antes` : ''}${p.enCalendario ? ', también en Google Calendar' : ''}. Espera la confirmación.`,
+    paraModelo: `Tarjeta mostrada: post-it «${titulo}»${fecha ? ` para ${fechaCorta(fecha)} ${p.hora}${horaDada ? '' : ' (sin hora dicha: quedó 9:00)'}` : ' sin fecha'}${p.avisoMin !== null ? `, aviso ${p.avisoMin} min antes` : ''}${p.enCalendario ? `, también en Google Calendar${meet ? ' con Meet' : ''}` : ''}${meet && !fecha ? ' (el Meet necesita fecha y hora: pregúntalas)' : ''}. Espera la confirmación.`,
   };
 }
 

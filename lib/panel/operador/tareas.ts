@@ -152,12 +152,17 @@ export async function borrarTarea(id: string): Promise<string | null> {
   return error ? (faltaSql(error) ? SIN_SQL : error.message) : null;
 }
 
-/** El detalle de la plantilla: para qué, qué necesito, siguiente paso. Las vacías no salen. */
-export function detalleDe(p: { paraQue?: string; necesito?: string; siguiente?: string; extra?: string }): string {
+/**
+ * El detalle de la plantilla: para qué, qué necesito, siguiente paso y, si es
+ * una reunión, lo que conviene llevar sabido (sacado de su conversación y sus
+ * notas). Las vacías no salen.
+ */
+export function detalleDe(p: { paraQue?: string; necesito?: string; siguiente?: string; prepara?: string; extra?: string }): string {
   return [
     p.paraQue && `Para qué: ${p.paraQue}`,
     p.necesito && `Necesito: ${p.necesito}`,
     p.siguiente && `Siguiente paso: ${p.siguiente}`,
+    p.prepara && `Para la reunión:\n${p.prepara}`,
     p.extra,
   ]
     .filter(Boolean)

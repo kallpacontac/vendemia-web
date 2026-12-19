@@ -544,7 +544,13 @@ function Hoja({
         </nav>
 
         {pestana === 'tablero' ? (
-          <Tablero companyId={companyId} />
+          <Tablero
+            companyId={companyId}
+            alPreparar={(t) => {
+              alCambiarPestana('chat');
+              void preguntar(`Prepárame para «${t.titulo}»`);
+            }}
+          />
         ) : (
           <>
             <div className="op-cuerpo">
@@ -722,7 +728,11 @@ const porHora = (a: Tarea, b: Tarea) => (a.fecha ?? '').localeCompare(b.fecha ??
  * días uno por uno, lo que no tiene fecha y lo que ya se hizo hoy, que queda como
  * bitácora. Sin nada, explica cómo se usa en cuatro pasos.
  */
-function Tablero({ companyId }: { companyId: string }) {
+/** ¿Es una reunión, llamada o visita? Entonces el post-it ofrece «Prepárame». */
+const ES_REUNION = /reuni|llamad|llamar|videollamad|\bmeet\b|zoom|junta|visita|capacitaci|demo|cita con/i;
+const sePrepara = (t: Tarea) => !t.hecha && (Boolean(t.leadId) || ES_REUNION.test(t.titulo));
+
+function Tablero({ companyId, alPreparar }: { companyId: string; alPreparar?: (t: Tarea) => void }) {
   const [tareas, setTareas] = useState<Tarea[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [nueva, setNueva] = useState<TarjetaPropuesta | null>(null);
@@ -791,6 +801,7 @@ function Tablero({ companyId }: { companyId: string }) {
               alCambiar={cambiar}
               alBorrar={() => quitar(t.id)}
               alPasarAHoy={o.aHoy ? () => void pasarAHoy(t) : undefined}
+              alPreparar={alPreparar && sePrepara(t) ? () => alPreparar(t) : undefined}
             />
           ))}
         </div>
@@ -904,6 +915,7 @@ function Postit({
   conEdicion,
   soloHora,
   alPasarAHoy,
+  alPreparar,
 }: {
   companyId: string;
   t: Tarea;
@@ -914,6 +926,8 @@ function Postit({
   soloHora?: boolean;
   /** En «Atrasados»: moverlo a hoy con un toque. */
   alPasarAHoy?: () => void;
+  /** Reuniones y llamadas: Mia lee su conversación y dice qué llevar sabido. */
+  alPreparar?: () => void;
 }) {
   const [editando, setEditando] = useState(false);
   const [borrador, setBorrador] = useState<Propuesta>({
@@ -1001,6 +1015,11 @@ function Postit({
         <button onClick={() => void hecha()} disabled={ocupado} title={t.hecha ? 'Reabrir' : 'Marcar hecho'}>
           <CheckCircle2 size={15} /> {t.hecha ? 'Reabrir' : 'Hecho'}
         </button>
+        {alPreparar && (
+          <button onClick={alPreparar} title="Mia te dice qué llevar sabido">
+            <Sparkles size={14} /> Prepárame
+          </button>
+        )}
         {alPasarAHoy && !t.hecha && (
           <button onClick={alPasarAHoy} disabled={ocupado} title="Pasarlo a hoy">
             <MoveRight size={14} /> Pasar a hoy
