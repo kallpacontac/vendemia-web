@@ -40,10 +40,19 @@
  * rojo si venció; «Escríbele otra vez · 15 días», roja pasados 30, como el «en riesgo» de
  * HighLevel), «Nuevo» junto al nombre, y abajo quién lo atiende y cuántas notas.
  * 7-dic: «no abrumar»: nada de chips de aviso sueltos; lo que pide algo se dice como acción.
+ *
+ * ESTILO FLOW (19-dic-2026, referencia Elera «Patient Flow», docs/asistente-operador.md §1):
+ *  · Arriba, UNA franja blanca con las cifras (icono en cuadrado oscuro, cifra grande, chip de estado).
+ *    Cada cifra filtra, y al lado va «¿Qué hago hoy?», que se lo pregunta al asistente.
+ *  · Filtrar ATENÚA, no esconde: lo que no entra se queda en su sitio, gris y apagado; lo que entra
+ *    sube arriba de su columna, blanco y con sombra. Así se ve qué falta sin perder el resto.
+ *  · Tarjeta: avatar con la inicial, nombre, lo último que se dijo, una caja con qué pasa y qué
+ *    hacer, el chip de cuánto espera (ámbar pasada 1 h, rojo pasado un día) y el botón de la acción.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { CalendarCheck, ChevronDown, GripVertical, Hand, Inbox, ListTodo, Mail, MessageCircle, NotebookPen, PauseCircle, Search, Tag, UserRound } from 'lucide-react';
+import { CalendarCheck, ChevronDown, Clock, GripVertical, Hand, Inbox, Info, ListTodo, Mail, MessageCircle, NotebookPen, PauseCircle, Search, Sparkles, Tag, UserRound } from 'lucide-react';
+import { preguntarAlAsistente } from '@/components/panel/operador/abrir';
 import { useCargar } from '@/components/panel/useCargar';
 import { useAvisar } from '@/components/panel/Avisos';
 import { cuando, diaMes, hora12, isoLocal, telefono } from '@/lib/panel/format';
@@ -133,11 +142,11 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
       if (q && !p.nombre.toLowerCase().includes(q) && !p.etiqueta.toLowerCase().includes(q) && !p.telefono.includes(q)
         && !(p.correo ?? '').includes(q) && !p.etiquetas.some((e) => e.toLowerCase().includes(q))
         && !(p.responsable ?? '').toLowerCase().includes(q) && !(p.paso?.texto ?? '').toLowerCase().includes(q)) continue;
-      if (foco !== 'todo' && !EN_FOCO[foco](p)) continue;
       m.get(p.etapa)?.push(p);
     }
-    // En cada columna, primero lo que pide algo; lo urgente arriba. Dentro, lo más reciente.
-    for (const l of m.values()) l.sort((a, b) => rango(a) - rango(b));
+    // Con un foco, lo que entra sube arriba (lo demás se queda, apagado). Luego, lo urgente primero.
+    const fuera = (p: Prospecto) => (foco !== 'todo' && !EN_FOCO[foco](p) ? 1 : 0);
+    for (const l of m.values()) l.sort((a, b) => fuera(a) - fuera(b) || rango(a) - rango(b));
     return m;
   }, [lista, busqueda, foco]);
 
@@ -148,16 +157,20 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
       vencidas: lista.filter((p) => p.paso && cuandoPaso(p.paso.vence).tono === 'vencido').length,
       agendados: lista.filter(EN_FOCO.agendados).length,
       revisar: lista.filter(EN_FOCO.revisar).length,
+      citasHoy: lista.filter((p) => p.etapa === 'demo' && p.demoEn && cuandoCita(p.demoEn).hoy).length,
     }),
     [lista],
   );
   const total = lista.length;
 
-  // Con un foco puesto solo salen las columnas que tienen algo; sin foco, las principales y las abiertas.
-  const visibles = ETAPAS.filter((e) =>
-    foco !== 'todo' ? (porEtapa.get(e.id)?.length ?? 0) > 0 : e.principal || abiertas.has(e.id),
+  /** Con un foco: ¿esta tarjeta entra? Las que no, se ven apagadas en su sitio. */
+  const entra = (p: Prospecto) => foco === 'todo' || EN_FOCO[foco](p);
+  const enFoco = foco === 'todo' ? 0 : lista.filter(EN_FOCO[foco]).length;
+  // Las principales y las abiertas siempre; con un foco, también la plegada que tenga algo que entra.
+  const visibles = ETAPAS.filter(
+    (e) => e.principal || abiertas.has(e.id) || (foco !== 'todo' && (porEtapa.get(e.id) ?? []).some(entra)),
   );
-  const plegadas = foco === 'todo' ? ETAPAS.filter((e) => !e.principal) : [];
+  const plegadas = ETAPAS.filter((e) => !e.principal && !visibles.includes(e));
 
   /** Mueve y guarda. `null` = que lo decida Mia. */
   async function moverA(p: Prospecto, etapa: Etapa | null) {
@@ -267,45 +280,56 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
   return (
     <section className="tcl" aria-label="Tablero de clientes">
       {datos && (
-        <div className="tcl__hacer" role="group" aria-label="Qué hacer ahora">
-          <BotonFoco
-            activo={foco === 'contestar'}
-            tono="urge"
-            icono={<MessageCircle size={18} />}
-            numero={cuenta.contestar}
-            titulo="Por contestar"
-            detalle={cuenta.contestar ? 'Te escribieron y esperan tu respuesta' : 'Nadie espera respuesta'}
-            alTocar={() => setFoco((f) => (f === 'contestar' ? 'todo' : 'contestar'))}
-          />
-          <BotonFoco
-            activo={foco === 'tareas'}
-            tono={cuenta.vencidas ? 'urge' : 'aviso'}
-            icono={<ListTodo size={18} />}
-            numero={cuenta.tareas}
-            titulo="Para hoy"
-            detalle={cuenta.vencidas ? `${cuenta.vencidas} vencida${cuenta.vencidas === 1 ? '' : 's'}: empieza por ahí` : 'Tus próximos pasos de hoy y a quién escribirle otra vez'}
-            alTocar={() => setFoco((f) => (f === 'tareas' ? 'todo' : 'tareas'))}
-          />
-          <BotonFoco
-            activo={foco === 'agendados'}
-            tono="ok"
-            icono={<CalendarCheck size={18} />}
-            numero={cuenta.agendados}
-            titulo="Agendados"
-            detalle="Tienen la llamada o la cita reservada"
-            alTocar={() => setFoco((f) => (f === 'agendados' ? 'todo' : 'agendados'))}
-          />
-          {(cuenta.revisar > 0 || foco === 'revisar') && (
+        <div className="tcl__arriba">
+          <div className="tcl__kpis" role="group" aria-label="Qué hacer ahora">
             <BotonFoco
-              activo={foco === 'revisar'}
-              tono="nuevo"
-              icono={<Inbox size={18} />}
-              numero={cuenta.revisar}
-              titulo="Nuevos por revisar"
-              detalle="Primera vez que te escriben por correo"
-              alTocar={() => setFoco((f) => (f === 'revisar' ? 'todo' : 'revisar'))}
+              activo={foco === 'contestar'}
+              icono={<MessageCircle size={16} />}
+              numero={cuenta.contestar}
+              titulo="Por contestar"
+              chip={cuenta.contestar ? { texto: 'Esperan', tono: 'mal' } : { texto: 'Al día', tono: 'ok' }}
+              alTocar={() => setFoco((f) => (f === 'contestar' ? 'todo' : 'contestar'))}
             />
-          )}
+            <BotonFoco
+              activo={foco === 'tareas'}
+              icono={<ListTodo size={16} />}
+              numero={cuenta.tareas}
+              titulo="Para hoy"
+              chip={
+                cuenta.vencidas
+                  ? { texto: `${cuenta.vencidas} vencida${cuenta.vencidas === 1 ? '' : 's'}`, tono: 'mal' }
+                  : cuenta.tareas
+                    ? { texto: 'Hoy', tono: 'aviso' }
+                    : { texto: 'Al día', tono: 'ok' }
+              }
+              alTocar={() => setFoco((f) => (f === 'tareas' ? 'todo' : 'tareas'))}
+            />
+            <BotonFoco
+              activo={foco === 'agendados'}
+              icono={<CalendarCheck size={16} />}
+              numero={cuenta.agendados}
+              titulo="Agendados"
+              chip={cuenta.citasHoy ? { texto: `${cuenta.citasHoy} hoy`, tono: 'aviso' } : { texto: 'Nada hoy', tono: 'neutro' }}
+              alTocar={() => setFoco((f) => (f === 'agendados' ? 'todo' : 'agendados'))}
+            />
+            {(cuenta.revisar > 0 || foco === 'revisar') && (
+              <BotonFoco
+                activo={foco === 'revisar'}
+                icono={<Inbox size={16} />}
+                numero={cuenta.revisar}
+                titulo="Nuevos por revisar"
+                chip={{ texto: 'Correo', tono: 'nuevo' }}
+                alTocar={() => setFoco((f) => (f === 'revisar' ? 'todo' : 'revisar'))}
+              />
+            )}
+          </div>
+          <button type="button" className="tcl__asistente" onClick={() => preguntarAlAsistente('¿Qué hago hoy? ¿A quién le escribo primero?')}>
+            <Sparkles size={16} />
+            <span>
+              <b>¿Qué hago hoy?</b>
+              <small>Te lo ordena el asistente</small>
+            </span>
+          </button>
         </div>
       )}
 
@@ -314,7 +338,10 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
           {foco === 'todo' ? (
             <span><b>{total}</b> contactos</span>
           ) : (
-            <button type="button" className="tcl__quitar" onClick={() => setFoco('todo')}>Ver todo el tablero</button>
+            <>
+              <span>{enFoco ? <><b>{enFoco}</b> resaltados; el resto, apagado</> : VACIO[foco]}</span>
+              <button type="button" className="tcl__quitar" onClick={() => setFoco('todo')}>Quitar filtro</button>
+            </>
           )}
           {/* Las columnas sin nada que hacer, plegadas aquí arriba para que se vean sin desplazar. */}
           {plegadas.filter((e) => !abiertas.has(e.id)).map((e) => (
@@ -340,10 +367,6 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
 
       {cargando && !datos ? (
         <div className="vacio">Cargando…</div>
-      ) : foco !== 'todo' && visibles.length === 0 ? (
-        <div className="vacio">
-          {VACIO[foco]}
-        </div>
       ) : (
         <div ref={columnasRef} className={`tcl__columnas ${arrastre ? 'tcl__columnas--arrastrando' : ''}`}>
           {visibles.map((e) => {
@@ -353,7 +376,7 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
               <div
                 key={e.id}
                 data-etapa={e.id}
-                className={`tcl__col tcl__col--${e.id} ${arrastre ? (admite ? 'tcl__col--admite' : 'tcl__col--no') : ''} ${admite && encima === e.id ? 'tcl__col--encima' : ''}`}
+                className={`tcl__col tcl__col--${e.id} ${foco !== 'todo' && !enCol.some(entra) ? 'tcl__col--apagada' : ''} ${arrastre ? (admite ? 'tcl__col--admite' : 'tcl__col--no') : ''} ${admite && encima === e.id ? 'tcl__col--encima' : ''}`}
               >
                 <h3 className="tcl__cabeza">
                   <span>{e.titulo}</span>
@@ -380,13 +403,14 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
                   ) : (
                     enCol.map((p) =>
                       regla === 'auto' || !esMovible(p) ? (
-                        <Tarjeta key={p.id} p={p} />
+                        <Tarjeta key={p.id} p={p} apagada={!entra(p)} />
                       ) : (
                         <TarjetaMovible
                           key={p.id}
                           p={p}
                           regla={regla}
                           enVuelo={arrastre?.p.id === p.id}
+                          apagada={!entra(p)}
                           alEmpezar={(ev) => empezar(ev, p)}
                           alMover={(etapa) => void moverA(p, etapa)}
                           sinClic={sinClic}
@@ -415,35 +439,36 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
   );
 }
 
+/** Una cifra de la franja: icono oscuro, rótulo, cifra y chip de estado. Tocar filtra (atenúa el resto). */
 function BotonFoco({
   activo,
-  tono,
   icono,
   numero,
   titulo,
-  detalle,
+  chip,
   alTocar,
 }: {
   activo: boolean;
-  tono: 'urge' | 'aviso' | 'ok' | 'nuevo';
   icono: React.ReactNode;
   numero: number;
   titulo: string;
-  detalle: string;
+  chip: { texto: string; tono: 'mal' | 'aviso' | 'ok' | 'neutro' | 'nuevo' };
   alTocar: () => void;
 }) {
   return (
     <button
       type="button"
-      className={`tcl__foco tcl__foco--${tono} ${activo ? 'tcl__foco--activo' : ''} ${numero === 0 ? 'tcl__foco--cero' : ''}`}
+      className={`tcl__kpi ${activo ? 'tcl__kpi--activo' : ''}`}
       aria-pressed={activo}
+      title={activo ? 'Toca otra vez para quitar el filtro' : `Resaltar: ${titulo.toLowerCase()}`}
       onClick={alTocar}
     >
-      <span className="tcl__foco-icono" aria-hidden>{icono}</span>
-      <span className="tcl__foco-texto">
-        <b>{numero} · {titulo}</b>
-        <small>{activo ? 'Toca otra vez para ver todo' : detalle}</small>
+      <span className="tcl__kpi-icono" aria-hidden>{icono}</span>
+      <span className="tcl__kpi-texto">
+        <small>{titulo}</small>
+        <b>{numero}</b>
       </span>
+      <span className={`tcl__chip tcl__chip--${chip.tono}`}>{chip.texto}</span>
     </button>
   );
 }
@@ -509,29 +534,68 @@ function rango(p: Prospecto): number {
   return !t ? 4 : t.tono === 'urge' ? 0 : t.tono === 'aviso' ? 1 : t.tono === 'ok' ? 2 : 3;
 }
 
-function Tarjeta({ p, sinClic }: { p: Prospecto; sinClic?: React.MutableRefObject<boolean> }) {
+const PASTELES = ['#F6C9B4', '#C9DAF8', '#CDEBD3', '#E3D2F6', '#F8E2A8', '#F5C6D4', '#C4E6EC'];
+function Avatar({ nombre }: { nombre: string }) {
+  const limpio = nombre.replace(/^[^\p{L}\p{N}]+/u, '');
+  const n = [...nombre].reduce((a, c) => a + c.charCodeAt(0), 0);
+  return (
+    <span className="tcl__av" style={{ background: PASTELES[n % PASTELES.length] }} aria-hidden>
+      {(limpio.charAt(0) || '·').toUpperCase()}
+    </span>
+  );
+}
+
+/** El chip de cuánto lleva esperando: ámbar pasada 1 h, rojo pasado un día. Solo apura si espera por ti. */
+function chipEspera(p: Prospecto, toca: QueToca | null): 'mal' | 'aviso' | 'neutro' {
+  if (!p.ultimoAt || toca?.tono !== 'urge' || !(p.etapa === 'te_toca' || p.correoEspera)) return 'neutro';
+  const h = (Date.now() - p.ultimoAt.getTime()) / 3600_000;
+  return h >= 24 ? 'mal' : h >= 1 ? 'aviso' : 'neutro';
+}
+
+/** El botón de la tarjeta: lo que se hace al abrirla, dicho con verbo. */
+function accionDe(p: Prospecto, toca: QueToca | null): string | null {
+  if (!toca || toca.tono === 'espera' || toca.tono === 'ok') return null;
+  if (p.etapa === 'te_toca' || p.correoEspera) return 'Contestar';
+  if (toca.texto.startsWith('Cita')) return 'Ver la conversación';
+  if (toca.texto.startsWith('Escríbele') || toca.texto.startsWith('La cita ya fue')) return 'Escribirle';
+  return 'Abrir';
+}
+
+function Tarjeta({ p, sinClic, apagada }: { p: Prospecto; sinClic?: React.MutableRefObject<boolean>; apagada?: boolean }) {
   const toca = queToca(p);
   const nombreEsTelefono = !!p.telefono && p.nombre === `+${p.telefono}`;
   const quieta = !toca || toca.tono === 'espera';
+  const nombre = nombreEsTelefono ? telefono(p.telefono) : p.nombre;
+  const accion = accionDe(p, toca);
   return (
     <Link
       href={enlaceDe(p)}
-      className={`tcl__tarjeta ${toca ? `tcl__tarjeta--${toca.tono}` : ''} ${quieta ? 'tcl__tarjeta--quieta' : ''}`}
+      className={`tcl__tarjeta ${toca ? `tcl__tarjeta--${toca.tono}` : ''} ${quieta ? 'tcl__tarjeta--quieta' : ''} ${apagada ? 'tcl__tarjeta--apagada' : ''}`}
       draggable={false}
       onClick={(e) => {
         if (sinClic?.current) e.preventDefault();
       }}
     >
-      {toca && toca.tono !== 'espera' && <span className={`tcl__toca tcl__toca--${toca.tono}`}>→ {toca.texto}</span>}
       <span className="tcl__fila">
-        <b className="tcl__nombre" title={p.nombre}>{nombreEsTelefono ? telefono(p.telefono) : p.nombre}</b>
-        {(p.porRevisar || p.nuevo) && <span className="tcl__nuevo" title={p.porRevisar ? 'Primera vez que te escribe: ábrelo y dinos si es un cliente' : 'Llegó hace pocos días'}>Nuevo</span>}
-        <span className="tcl__cuando">{cuando(p.ultimoAt)}</span>
+        <Avatar nombre={nombre} />
+        <span className="tcl__quien">
+          <span className="tcl__fila">
+            <b className="tcl__nombre" title={p.nombre}>{nombre}</b>
+            {(p.porRevisar || p.nuevo) && <span className="tcl__nuevo" title={p.porRevisar ? 'Primera vez que te escribe: ábrelo y dinos si es un cliente' : 'Llegó hace pocos días'}>Nuevo</span>}
+          </span>
+          {p.ultimoMensaje ? (
+            <span className="tcl__ultimo">
+              {p.ultimoDeQuien === 'nosotros' ? 'Tú: ' : ''}{p.ultimoMensaje}
+            </span>
+          ) : toca?.tono === 'espera' ? (
+            <span className="tcl__ultimo">{toca.texto}</span>
+          ) : null}
+        </span>
       </span>
-      {toca?.tono === 'espera' && <span className="tcl__toca tcl__toca--espera">{toca.texto}</span>}
-      {p.ultimoMensaje && (
-        <span className="tcl__ultimo">
-          {p.ultimoDeQuien === 'nosotros' ? 'Tú: ' : ''}{p.ultimoMensaje}
+      {toca && toca.tono !== 'espera' && (
+        <span className={`tcl__aviso tcl__aviso--${toca.tono}`}>
+          <Info size={13} aria-hidden />
+          <span>{toca.texto}</span>
         </span>
       )}
       <span className="tcl__pie">
@@ -552,9 +616,13 @@ function Tarjeta({ p, sinClic }: { p: Prospecto; sinClic?: React.MutableRefObjec
         {p.notas > 0 && <span className="tcl__sello tcl__sello--notas" title={`${p.notas} nota${p.notas === 1 ? '' : 's'} del equipo`}><NotebookPen size={12} /> {p.notas}</span>}
         {p.miaEnPausa && <span className="tcl__sello"><PauseCircle size={12} /> Mia en pausa</span>}
         {p.aMano && <span className="tcl__sello tcl__sello--mano"><Hand size={12} /> A mano</span>}
-        {p.telefono && !nombreEsTelefono ? <span className="tcl__tel">{telefono(p.telefono)}</span>
-          : p.canal === 'correo' && p.correo !== p.nombre ? <span className="tcl__tel" title={p.correo ?? ''}>{p.correo}</span> : null}
+        {p.ultimoAt && (
+          <span className={`tcl__chip tcl__chip--${chipEspera(p, toca)} tcl__espera`} title={p.telefono && !nombreEsTelefono ? telefono(p.telefono) : (p.correo ?? '')}>
+            <Clock size={11} aria-hidden /> {cuando(p.ultimoAt)}
+          </span>
+        )}
       </span>
+      {accion && !apagada && <span className={`tcl__accion tcl__accion--${toca?.tono}`}>{accion}</span>}
     </Link>
   );
 }
@@ -564,6 +632,7 @@ function TarjetaMovible({
   p,
   regla,
   enVuelo,
+  apagada,
   alEmpezar,
   alMover,
   sinClic,
@@ -571,6 +640,7 @@ function TarjetaMovible({
   p: Prospecto;
   regla: ReglaCrm;
   enVuelo: boolean;
+  apagada?: boolean;
   alEmpezar: (e: React.PointerEvent) => void;
   alMover: (etapa: Etapa | null) => void;
   sinClic: React.MutableRefObject<boolean>;
@@ -597,7 +667,7 @@ function TarjetaMovible({
   }, [menu]);
 
   return (
-    <div ref={caja} className={`tcl__caja ${enVuelo ? 'tcl__caja--en-vuelo' : ''}`} onPointerDown={alEmpezar}>
+    <div ref={caja} className={`tcl__caja ${enVuelo ? 'tcl__caja--en-vuelo' : ''} ${apagada ? 'tcl__caja--apagada' : ''}`} onPointerDown={alEmpezar}>
       <button
         type="button"
         className="tcl__asa"
@@ -609,7 +679,7 @@ function TarjetaMovible({
       >
         <GripVertical size={16} />
       </button>
-      <Tarjeta p={p} sinClic={sinClic} />
+      <Tarjeta p={p} sinClic={sinClic} apagada={apagada} />
       {menu && (
         <div className="tcl__menu" role="menu" aria-label="Mover a">
           <p className="tcl__menu-titulo">Mover a…</p>

@@ -1,0 +1,178 @@
+/* ═══════════════════════════════════════════════════════════════
+   EL ASISTENTE DEL PANEL · estilo «flow»
+   La referencia de Alvaro (Elera · Patient Flow, 19-dic-2026): tarjetas blancas
+   con radio 12 y sombra mínima, avatar pastel con la inicial, chip de tiempo,
+   aviso ámbar con «qué pasa y qué hacer», botón en pastilla a todo el ancho.
+   El acento sigue siendo el naranja de la marca; el verde, solo lo que está bien.
+   Ver docs/asistente-operador.md §1.
+   ═══════════════════════════════════════════════════════════════ */
+.flow{
+  --flow-col:#EFEEEA; --flow-line:#E4E3DF; --flow-dark:#2F2F2D;
+  --flow-ok-bg:#DDF5D5; --flow-ok:#2F7A25; --flow-bad-bg:#FBDADA; --flow-bad:#B42318;
+  --flow-warn-bg:#FBF0D9; --flow-warn:#8A5A00; --flow-neutro-bg:#F1F0EC; --flow-neutro:#5C5C57;
+  --flow-r:12px; --flow-sh:0 1px 2px rgba(10,10,10,.04),0 4px 12px rgba(10,10,10,.04);
+}
+
+/* ── El botón de siempre ─────────────────────────────────────────────── */
+.op-fab{position:fixed;right:20px;bottom:20px;z-index:160;display:flex;align-items:center;gap:8px;
+  padding:10px 14px 10px 12px;border:none;border-radius:999px;cursor:pointer;
+  background:var(--flow-dark,#2F2F2D);color:#fff;font:700 13.5px 'Plus Jakarta Sans',sans-serif;
+  box-shadow:0 6px 24px rgba(10,10,10,.18)}
+.op-fab:hover{background:#000}
+.op-fab svg{color:var(--brand)}
+.op-fab kbd{font:600 11px 'Plus Jakarta Sans',sans-serif;color:#cfcfca;background:rgba(255,255,255,.1);
+  border-radius:6px;padding:2px 6px}
+@media(max-width:820px){.op-fab{bottom:96px;right:14px}.op-fab kbd,.op-fab span{display:none}.op-fab{padding:12px}}
+
+/* ── El panel lateral ────────────────────────────────────────────────── */
+.op-velo{position:fixed;inset:0;z-index:310;background:rgba(20,20,18,.18)}
+.op-hoja{position:fixed;top:12px;right:12px;bottom:12px;z-index:311;width:min(460px,calc(100vw - 24px));
+  display:flex;flex-direction:column;background:#F7F6F3;border:1px solid var(--flow-line);
+  border-radius:20px;box-shadow:0 14px 44px rgba(10,10,10,.14);overflow:hidden}
+@media(max-width:820px){.op-hoja{top:0;right:0;bottom:0;width:100vw;border-radius:0;border:none}}
+.op-cabeza{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--flow-line);background:#fff}
+.op-cabeza__ico{width:32px;height:32px;border-radius:9px;background:var(--flow-dark);color:var(--brand);
+  display:grid;place-items:center;flex:none}
+.op-cabeza b{display:block;font:700 14.5px 'Plus Jakarta Sans',sans-serif;color:var(--ink)}
+.op-cabeza small{display:block;font-size:11.5px;color:var(--ink-mute)}
+.op-cabeza button{margin-left:auto;border:1px solid var(--flow-line);background:#fff;border-radius:9px;
+  width:32px;height:32px;display:grid;place-items:center;cursor:pointer;color:var(--ink-soft)}
+
+.op-cuerpo{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+
+/* ── Vacío: qué se le puede decir ────────────────────────────────────── */
+.op-vacio p{font-size:13px;color:var(--ink-soft);line-height:1.5;margin-bottom:12px}
+.op-sugerencias{display:flex;flex-wrap:wrap;gap:8px}
+.op-pill{border:1px solid var(--flow-line);background:#fff;border-radius:999px;padding:7px 12px;
+  font:600 12.5px 'Plus Jakarta Sans',sans-serif;color:var(--ink);cursor:pointer}
+.op-pill:hover{border-color:var(--ink-mute)}
+
+/* ── Burbujas ────────────────────────────────────────────────────────── */
+.op-tu{align-self:flex-end;max-width:85%;background:var(--flow-dark);color:#fff;border-radius:14px 14px 4px 14px;
+  padding:9px 12px;font-size:13.5px;line-height:1.45;white-space:pre-wrap}
+.op-asis{max-width:95%;font-size:13.5px;line-height:1.55;color:var(--ink);white-space:pre-wrap}
+.op-error{font-size:13px;color:var(--flow-bad);background:var(--flow-bad-bg);border-radius:10px;padding:9px 12px}
+.op-pensando{display:flex;gap:4px;padding:6px 2px}
+.op-pensando i{width:6px;height:6px;border-radius:50%;background:var(--ink-mute);animation:op-pulso 1s infinite ease-in-out}
+.op-pensando i:nth-child(2){animation-delay:.15s}.op-pensando i:nth-child(3){animation-delay:.3s}
+@keyframes op-pulso{0%,80%,100%{opacity:.25}40%{opacity:1}}
+
+/* ── Las tarjetas ────────────────────────────────────────────────────── */
+.op-tarjetas{display:flex;flex-direction:column;gap:8px;background:var(--flow-col);border-radius:14px;padding:8px}
+.op-t{background:#fff;border-radius:var(--flow-r);box-shadow:var(--flow-sh);padding:11px 12px;display:flex;flex-direction:column;gap:8px}
+.op-t__fila{display:flex;align-items:center;gap:10px;min-width:0}
+.op-av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;flex:none;
+  font:700 12px 'Plus Jakarta Sans',sans-serif;color:#fff}
+.op-t__txt{min-width:0;flex:1}
+.op-t__txt b{display:block;font:700 13px 'Plus Jakarta Sans',sans-serif;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.op-t__txt small{display:block;font-size:12px;color:var(--ink-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.op-chip{flex:none;display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:2px 8px;font:600 11px 'Plus Jakarta Sans',sans-serif}
+.op-chip--neutro{background:var(--flow-neutro-bg);color:var(--flow-neutro)}
+.op-chip--aviso{background:var(--flow-warn-bg);color:var(--flow-warn)}
+.op-chip--mal{background:var(--flow-bad-bg);color:var(--flow-bad)}
+.op-chip--ok{background:var(--flow-ok-bg);color:var(--flow-ok)}
+.op-aviso{display:flex;gap:8px;align-items:flex-start;background:var(--flow-warn-bg);color:var(--flow-warn);
+  border-radius:9px;padding:8px 10px;font-size:12px;line-height:1.4}
+.op-aviso svg{flex:none;margin-top:1px}
+.op-ok{background:var(--flow-ok-bg);color:var(--flow-ok)}
+.op-mal{background:var(--flow-bad-bg);color:var(--flow-bad)}
+
+.op-btn{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;border-radius:999px;
+  padding:8px 12px;font:700 12.5px 'Plus Jakarta Sans',sans-serif;cursor:pointer;text-decoration:none;
+  border:1px solid var(--flow-line);background:#fff;color:var(--ink)}
+.op-btn:hover{border-color:var(--ink-mute)}
+.op-btn--pri{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
+.op-btn--pri:hover{background:var(--brand-d);border-color:var(--brand-d)}
+.op-btn[disabled]{opacity:.55;cursor:default}
+.op-btns{display:flex;gap:8px}
+
+/* Propuesta: lo que va a pasar, campo por campo */
+.op-prop__titulo{font:700 13px 'Plus Jakarta Sans',sans-serif;color:var(--ink);display:flex;align-items:center;gap:8px}
+.op-prop__titulo svg{color:var(--brand-txt)}
+.op-datos{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:12.5px}
+.op-datos dt{color:var(--ink-mute)}
+.op-datos dd{color:var(--ink);min-width:0;overflow-wrap:anywhere}
+.op-texto{font-size:13px;line-height:1.5;background:var(--bg-soft);border-radius:9px;padding:8px 10px;white-space:pre-wrap}
+.op-campos{display:grid;gap:8px}
+.op-campos label{display:grid;gap:4px;font-size:11.5px;color:var(--ink-mute)}
+.op-campos input,.op-campos textarea,.op-campos select{font:500 13px 'Plus Jakarta Sans',sans-serif;color:var(--ink);
+  border:1px solid var(--flow-line);border-radius:9px;padding:7px 9px;background:#fff;width:100%}
+.op-campos textarea{resize:vertical;min-height:64px}
+.op-campos__fila{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.op-check{display:flex !important;align-items:center;gap:8px;font-size:12.5px !important;color:var(--ink) !important}
+.op-check input{width:auto}
+.op-hecho{opacity:.7}
+
+/* ── La caja de escribir ─────────────────────────────────────────────── */
+.op-pie{border-top:1px solid var(--flow-line);background:#fff;padding:10px 12px;display:flex;gap:8px;align-items:flex-end}
+.op-pie textarea{flex:1;resize:none;border:1px solid var(--flow-line);border-radius:12px;padding:9px 11px;
+  font:500 13.5px 'Plus Jakarta Sans',sans-serif;color:var(--ink);max-height:120px;background:#F7F6F3}
+.op-pie textarea:focus{outline:none;border-color:var(--ink-mute);background:#fff}
+.op-enviar{flex:none;width:38px;height:38px;border-radius:11px;border:none;cursor:pointer;
+  background:var(--brand);color:var(--on-brand);display:grid;place-items:center}
+.op-enviar[disabled]{opacity:.45;cursor:default}
+.op-nota{font-size:11px;color:var(--ink-mute);text-align:center;padding:0 12px 10px;background:#fff}
+
+/* ── Pestañas: Conversación / Mis pendientes ─────────────────────────── */
+.op-pestanas{display:flex;gap:4px;padding:8px 12px;background:#fff;border-bottom:1px solid var(--flow-line)}
+.op-pestanas button{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;border:none;cursor:pointer;
+  padding:7px 10px;border-radius:9px;background:transparent;font:600 12.5px 'Plus Jakarta Sans',sans-serif;color:var(--ink-soft)}
+.op-pestanas button.is-on{background:var(--flow-col);color:var(--ink)}
+
+/* ── Post-its: el color dice qué tipo de pendiente es ────────────────── */
+.op-postit--amarillo{--pi:#FFF4B8;--pi-l:#EADF9C}
+.op-postit--rojo{--pi:#FFD9D4;--pi-l:#EFBDB6}
+.op-postit--azul{--pi:#D8E8FF;--pi-l:#B9D0F2}
+.op-postit--verde{--pi:#D7F2D0;--pi-l:#B7DDAE}
+.op-postit--morado{--pi:#EADCFB;--pi-l:#D3BFEE}
+.op-postit--gris{--pi:#ECEBE7;--pi-l:#D6D4CE}
+.op-postit{background:var(--pi);border:1px solid var(--pi-l);border-radius:var(--flow-r);padding:12px 12px 8px;
+  box-shadow:var(--flow-sh);display:flex;flex-direction:column;gap:6px;color:var(--flow-dark)}
+.op-postit > b,.op-postit__titulo{font:700 13.5px 'Plus Jakarta Sans',sans-serif;line-height:1.35;display:block}
+.op-postit p,.op-postit__detalle{margin:0;font-size:12.5px;line-height:1.5;white-space:pre-wrap;color:#45453F}
+.op-postit--hecho{opacity:.55}
+.op-postit--hecho > b{text-decoration:line-through}
+.op-postit__pie{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.op-postit__aviso{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:#55554F;text-decoration:none}
+a.op-postit__aviso:hover{text-decoration:underline}
+.op-postit__acciones{display:flex;gap:4px;border-top:1px dashed var(--pi-l);padding-top:6px;margin-top:2px}
+.op-postit__acciones button{display:inline-flex;align-items:center;gap:5px;border:none;background:transparent;cursor:pointer;
+  padding:5px 8px;border-radius:8px;font:600 12px 'Plus Jakarta Sans',sans-serif;color:#45453F}
+.op-postit__acciones button:first-child{margin-right:auto}
+.op-postit__acciones button:hover{background:rgba(255,255,255,.55)}
+.op-postit .op-campos input,.op-postit .op-campos textarea,.op-postit .op-campos select{background:rgba(255,255,255,.75)}
+/* La propuesta de post-it en el chat lleva su color de fondo. */
+.op-t.op-t--postit{background:var(--pi);border-color:var(--pi-l)}
+
+/* ── El tablero ──────────────────────────────────────────────────────── */
+.op-tablero__barra{display:flex;align-items:center;gap:12px}
+.op-tablero__barra .op-check{margin-left:auto}
+.op-leyenda{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11.5px;color:var(--ink-mute)}
+.op-leyenda span{display:inline-flex;align-items:center;gap:5px}
+.op-punto{width:10px;height:10px;border-radius:3px;background:var(--pi);border:1px solid var(--pi-l)}
+.op-punto--amarillo{--pi:#FFF4B8;--pi-l:#EADF9C}.op-punto--rojo{--pi:#FFD9D4;--pi-l:#EFBDB6}
+.op-punto--azul{--pi:#D8E8FF;--pi-l:#B9D0F2}.op-punto--verde{--pi:#D7F2D0;--pi-l:#B7DDAE}
+.op-punto--morado{--pi:#EADCFB;--pi-l:#D3BFEE}.op-punto--gris{--pi:#ECEBE7;--pi-l:#D6D4CE}
+.op-grupo{display:flex;flex-direction:column;gap:8px}
+.op-grupo h4{margin:6px 0 0;font:700 12px 'Plus Jakarta Sans',sans-serif;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-soft);
+  display:flex;align-items:center;gap:6px}
+.op-grupo h4 span{font-weight:600;color:var(--ink-mute)}
+.op-grupo h4.op-grupo--mal{color:var(--flow-bad)}
+.op-postits{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
+
+/* ── El selector de color del formulario ─────────────────────────────── */
+.op-colores{display:flex;flex-wrap:wrap;gap:6px}
+.op-color{background:var(--pi);border:1px solid var(--pi-l);border-radius:999px;padding:5px 10px;cursor:pointer;
+  font:600 11.5px 'Plus Jakarta Sans',sans-serif;color:var(--flow-dark)}
+.op-color.is-on{outline:2px solid var(--flow-dark);outline-offset:1px}
+
+/* ── Las tres preguntas de cada día ──────────────────────────────────── */
+.op-grandes{display:grid;gap:8px;margin-bottom:10px}
+.op-grande{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;cursor:pointer;
+  background:#fff;border:1px solid var(--flow-line);border-radius:var(--flow-r);box-shadow:var(--flow-sh);padding:12px 14px}
+.op-grande b{font:700 14px 'Plus Jakarta Sans',sans-serif;color:var(--ink)}
+.op-grande small{font-size:12px;color:var(--ink-mute)}
+.op-grande:hover{border-color:var(--brand)}
+.op-grande:first-child{background:var(--flow-dark);border-color:var(--flow-dark)}
+.op-grande:first-child b{color:#fff}
+.op-grande:first-child small{color:#cfcfca}

@@ -28,7 +28,11 @@ export type TipoAviso =
   | 'por_aprobar'
   /** Al empleado: un cambio en SU agenda (0004). Sin importes ni teléfonos. */
   | 'mi_agenda'
-  | 'recordatorio';
+  | 'recordatorio'
+  /** Un post-it del asistente, a quien lo apuntó (avisos 0007). */
+  | 'tarea'
+  /** El resumen de las 8:00 del asistente, a cada uno lo suyo (avisos 0007). */
+  | 'dia';
 
 export interface Destino {
   id: string;
@@ -558,6 +562,43 @@ export function redactar(eventos: EventoPendiente[]): Mensaje {
         tag: `${tag}:${String(e.datos.cita ?? '')}`,
       };
     }
+    case 'tarea': {
+      // Varios a la vez (dos post-its a la misma hora): uno solo, con los títulos.
+      const url = '/panel?asistente=tareas';
+      if (n > 1) {
+        return {
+          title: `${prefijo}${n} pendientes ahora`,
+          body: eventos.map((x) => `${horaDeSlot(x.datos.cuando)} ${String(x.datos.titulo ?? '')}`.trim()).join(' · '),
+          url,
+          tag,
+        };
+      }
+      const min = Number(e.datos.aviso_min);
+      const enCuanto = !Number.isFinite(min) || min <= 0 ? 'Ahora' : min % 60 === 0 ? `En ${min / 60} h` : `En ${min} min`;
+      return {
+        title: `${enCuanto}: ${String(e.datos.titulo ?? 'tu pendiente')}`,
+        body: [cuandoSlot(e.datos.cuando), String(e.datos.detalle ?? '')].filter(Boolean).join(' · '),
+        url,
+        tag: `${tag}:${String(e.datos.tarea ?? '')}`,
+      };
+    }
+    case 'dia': {
+      const citas = Number(e.datos.citas) || 0;
+      const hoy = Number(e.datos.hoy) || 0;
+      const vencidas = Number(e.datos.vencidas) || 0;
+      const partes = [
+        citas && `${citas} ${citas === 1 ? v.reserva : v.reservas}`,
+        hoy && `${hoy} ${hoy === 1 ? 'pendiente' : 'pendientes'}`,
+        vencidas && `${vencidas} ${vencidas === 1 ? 'atrasado' : 'atrasados'}`,
+      ].filter(Boolean) as string[];
+      const titulos = Array.isArray(e.datos.titulos) ? (e.datos.titulos as unknown[]).map(String).slice(0, 3) : [];
+      return {
+        title: `${prefijo}Tu día: ${partes.join(', ').replace(/, ([^,]*)$/, ' y $1')}`,
+        body: titulos.length ? titulos.join(' · ') : 'Toca para ver tus pendientes.',
+        url: '/panel?asistente=pendientes',
+        tag,
+      };
+    }
     case 'por_aprobar':
       return n === 1
         ? {
@@ -589,6 +630,9 @@ const NOMBRE_RESUMEN: Record<TipoAviso, (n: number, r: Resumen) => string> = {
   // Son del empleado y no entran en el resumen del dueño (0004); por si un día llegan.
   mi_agenda: (n) => `${n} ${n === 1 ? 'cambio' : 'cambios'} en la agenda del equipo`,
   recordatorio: (n) => `${n} ${n === 1 ? 'recordatorio' : 'recordatorios'}`,
+  // Tampoco entran (0007): son de la persona y saltan el silencio.
+  tarea: (n) => `${n} ${n === 1 ? 'pendiente' : 'pendientes'}`,
+  dia: () => 'tu resumen del día',
 };
 
 /** El resumen de la mañana: UN aviso con lo que pasó durante el silencio. */

@@ -1,0 +1,1062 @@
+'use client';
+
+/**
+ * ══════════════════════════════════════════════════════════════════════════
+ * EL ASISTENTE DEL PANEL · siempre a mano (botón flotante y Ctrl/⌘ K)
+ * ══════════════════════════════════════════════════════════════════════════
+ *
+ * «¿Qué tengo pendiente?», «¿quién me escribió hoy?», «agéndame una demo el 12
+ * a las 8 con Meet», «recuérdame pagar la luz el viernes», «¿cómo le fue a Mia
+ * esta semana?». Contesta con tarjetas que se tocan: abrir el chat, contestar,
+ * confirmar, marcar hecho.
+ *
+ * Dos pestañas:
+ *   · Conversación: el chat con el asistente.
+ *   · Mis pendientes: el tablero de post-its (avisos 0007), por atrasados, hoy,
+ *     próximos y sin fecha. Se crean, cambian y cierran aquí mismo, sin IA.
+ *
+ * No es un módulo: no tiene ruta ni entrada en el menú (regla del 23-nov). Vive
+ * en el layout del panel, encima de cualquier pantalla. Los avisos push lo abren
+ * con `/panel?asistente=pendientes` (pregunta sola) o `?asistente=tareas`.
+ *
+ * Como Mia Gerente: la conversación NO se guarda en el navegador. Vive en
+ * memoria y se va al cerrar la pestaña o cambiar de negocio. Los post-its sí
+ * viven en la base: son de la persona.
+ *
+ * El contrato: lib/panel/operador/servidor.ts (el modelo y sus límites),
+ * herramientas.ts (lo que hace cada herramienta) y tareas.ts (los post-its).
+ */
+import './operador.css';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { EVENTO_ASISTENTE, type PedidoAsistente } from './abrir';
+import type Anthropic from '@anthropic-ai/sdk';
+import {
+  Bell,
+  CalendarPlus,
+  Check,
+  CheckCircle2,
+  Copy,
+  FileText,
+  Info,
+  MessageSquare,
+  MoveRight,
+  Pencil,
+  Plus,
+  Send,
+  Sparkles,
+  StickyNote,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { useSesion } from '@/components/panel/Sesion';
+import { supabase } from '@/lib/supabase/client';
+import { puedeUsarAsistente } from '@/lib/panel/asistente';
+import { rolDeNegocio } from '@/lib/panel/roles';
+import { ETAPAS, type Etapa } from '@/lib/panel/prospectos';
+import {
+  confirmar,
+  ejecutar,
+  fechaCorta,
+  hora12,
+  type Propuesta,
+  type Tarjeta,
+  type TarjetaContacto,
+  type TarjetaPropuesta,
+} from '@/lib/panel/operador/herramientas';
+import { COLORES, SIGNIFICADO, borrarTarea, guardarTarea, leerTareas, marcarHecha, type Color, type Tarea } from '@/lib/panel/operador/tareas';
+
+/** Rondas de herramientas por pregunta. Una pregunta normal usa 1 o 2. */
+const MAX_RONDAS = 6;
+
+/** Las tres de cada día van primero y en grande; el resto, como pastillas. */
+const PRINCIPALES = [
+  { texto: '¿Qué hago hoy?', detalle: 'Tu plan del día, en orden' },
+  { texto: '¿A quién le escribo primero?', detalle: 'Quién espera y quién se enfría' },
+  { texto: '¿Qué tengo en mi agenda hoy y mañana?', detalle: 'Citas, demos y post-its' },
+];
+const SUGERENCIAS = [
+  '¿Quién pidió una demo o información esta semana?',
+  'Recuérdame pagar la luz el viernes a las 6 pm',
+  '¿Cómo le fue a Mia esta semana? ¿Qué mejoro?',
+];
+
+type Vista =
+  | { id: number; de: 'tu'; texto: string }
+  | { id: number; de: 'asis'; texto: string }
+  | { id: number; de: 'tarjetas'; tarjetas: Tarjeta[] }
+  | { id: number; de: 'error'; texto: string };
+
+const ERRORES: Record<string, string> = {
+  sin_ia: 'El asistente no tiene la IA configurada todavía (falta ANTHROPIC_API_KEY en el servidor).',
+  sin_permiso: 'Este negocio no es tuyo o tu rol no entra aquí.',
+  sin_sesion: 'Tu sesión caducó: vuelve a entrar.',
+  demasiados: 'Muchas preguntas seguidas. Espera unos minutos.',
+};
+
+type Pestana = 'chat' | 'tablero';
+
+export default function Operador() {
+  const { session, companyId, compania } = useSesion();
+  const [abierto, setAbierto] = useState(false);
+  const [pestana, setPestana] = useState<Pestana>('chat');
+  /** Lo que pide el aviso push al abrir: una pregunta que se hace sola. */
+  const [inicial, setInicial] = useState<string | null>(null);
+  const puede = Boolean(session && companyId && puedeUsarAsistente(rolDeNegocio(compania?.rol)));
+
+  useEffect(() => {
+    if (!puede) return;
+    const tecla = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setAbierto((a) => !a);
+      } else if (e.key === 'Escape') setAbierto(false);
+    };
+    window.addEventListener('keydown', tecla);
+    return () => window.removeEventListener('keydown', tecla);
+  }, [puede]);
+
+  // El aviso de la mañana abre «/panel?asistente=pendientes»; el de un post-it, «?asistente=tareas».
+  useEffect(() => {
+    if (!puede) return;
+    const url = new URL(window.location.href);
+    const pide = url.searchParams.get('asistente');
+    if (!pide) return;
+    url.searchParams.delete('asistente');
+    window.history.replaceState(null, '', url.pathname + (url.search ? url.search : '') + url.hash);
+    setAbierto(true);
+    if (pide === 'tareas') setPestana('tablero');
+    else {
+      setPestana('chat');
+      setInicial('¿Qué hago hoy?');
+    }
+  }, [puede]);
+
+  // Desde otra pantalla (el «¿Qué hago hoy?» del CRM): components/panel/operador/abrir.ts.
+  useEffect(() => {
+    if (!puede) return;
+    const pedido = (e: Event) => {
+      const d = (e as CustomEvent<PedidoAsistente>).detail ?? {};
+      setAbierto(true);
+      if (d.tablero) setPestana('tablero');
+      else {
+        setPestana('chat');
+        if (d.pregunta) setInicial(d.pregunta);
+      }
+    };
+    window.addEventListener(EVENTO_ASISTENTE, pedido);
+    return () => window.removeEventListener(EVENTO_ASISTENTE, pedido);
+  }, [puede]);
+
+  if (!puede || !companyId) return null;
+  const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+
+  return (
+    <div className="flow">
+      {!abierto && (
+        <button className="op-fab" onClick={() => setAbierto(true)} aria-label="Abrir el asistente">
+          <Sparkles size={17} />
+          <span>Asistente</span>
+          <kbd>{mac ? '⌘' : 'Ctrl'} K</kbd>
+        </button>
+      )}
+      {/* Montado siempre mientras haya negocio: cerrar la hoja no borra la conversación; cambiar de negocio sí (key). */}
+      <Hoja
+        key={companyId}
+        companyId={companyId}
+        negocio={compania?.nombre ?? ''}
+        abierto={abierto}
+        pestana={pestana}
+        alCambiarPestana={setPestana}
+        inicial={inicial}
+        alUsarInicial={() => setInicial(null)}
+        alCerrar={() => setAbierto(false)}
+      />
+    </div>
+  );
+}
+
+function Hoja({
+  companyId,
+  negocio,
+  abierto,
+  pestana,
+  alCambiarPestana,
+  inicial,
+  alUsarInicial,
+  alCerrar,
+}: {
+  companyId: string;
+  negocio: string;
+  abierto: boolean;
+  pestana: Pestana;
+  alCambiarPestana: (p: Pestana) => void;
+  inicial: string | null;
+  alUsarInicial: () => void;
+  alCerrar: () => void;
+}) {
+  const [vista, setVista] = useState<Vista[]>([]);
+  const [texto, setTexto] = useState('');
+  const [pensando, setPensando] = useState(false);
+  const historial = useRef<Anthropic.MessageParam[]>([]);
+  /** Lo confirmado desde la última pregunta: se le cuenta al modelo con la siguiente. */
+  const hechos = useRef<string[]>([]);
+  const fin = useRef<HTMLDivElement>(null);
+  const caja = useRef<HTMLTextAreaElement>(null);
+  const sec = useRef(0);
+  const nid = () => ++sec.current;
+
+  useEffect(() => {
+    if (abierto && pestana === 'chat') setTimeout(() => caja.current?.focus(), 50);
+  }, [abierto, pestana]);
+  useEffect(() => {
+    fin.current?.scrollIntoView({ block: 'end' });
+  }, [vista, pensando]);
+
+  const preguntar = useCallback(
+    async (pregunta: string) => {
+      const q = pregunta.trim().slice(0, 1500);
+      if (!q || pensando) return;
+      setTexto('');
+      setVista((v) => [...v, { id: nid(), de: 'tu', texto: q }]);
+      setPensando(true);
+
+      const previo = hechos.current.length ? `(Desde tu última respuesta, la persona confirmó en las tarjetas: ${hechos.current.join(' · ')})\n\n` : '';
+      hechos.current = [];
+      const hist: Anthropic.MessageParam[] = [...historial.current, { role: 'user', content: `${previo}${q}` }];
+
+      try {
+        const { data } = await supabase().auth.getSession();
+        const jwt = data.session?.access_token ?? '';
+        for (let ronda = 0; ronda < MAX_RONDAS; ronda++) {
+          const res = await fetch('/api/asistente/turno', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', authorization: `Bearer ${jwt}` },
+            body: JSON.stringify({ company_id: companyId, mensajes: hist }),
+          });
+          const r = (await res.json().catch(() => ({ status: `http_${res.status}` }))) as { status: string; contenido?: Anthropic.ContentBlock[]; parada?: string };
+          if (r.status !== 'ok' || !r.contenido) {
+            setVista((v) => [...v, { id: nid(), de: 'error', texto: ERRORES[r.status] ?? 'No pude contestar ahora. Inténtalo en un momento.' }]);
+            // La pregunta no quedó contestada: no entra al historial.
+            return;
+          }
+          // El contenido vuelve tal cual (con sus bloques de pensamiento): el modelo lo exige así.
+          hist.push({ role: 'assistant', content: r.contenido });
+          const dicho = r.contenido
+            .filter((b): b is Anthropic.TextBlock => b.type === 'text')
+            .map((b) => b.text.replace(/\*\*(.+?)\*\*/g, '$1').replace(/^#{1,6}\s+/gm, '').trim())
+            .filter(Boolean)
+            .join('\n\n');
+          if (dicho) setVista((v) => [...v, { id: nid(), de: 'asis', texto: dicho }]);
+
+          const usos = r.contenido.filter((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use');
+          if (r.parada !== 'tool_use' || !usos.length) break;
+          const salidas = await Promise.all(usos.map((u) => ejecutar(companyId, u.name, (u.input ?? {}) as Record<string, unknown>)));
+          const tarjetas = salidas.flatMap((s) => s.tarjetas);
+          if (tarjetas.length) setVista((v) => [...v, { id: nid(), de: 'tarjetas', tarjetas }]);
+          hist.push({
+            role: 'user',
+            content: usos.map((u, i) => ({ type: 'tool_result' as const, tool_use_id: u.id, content: salidas[i].paraModelo, ...(salidas[i].error ? { is_error: true } : {}) })),
+          });
+        }
+        historial.current = hist;
+      } catch {
+        setVista((v) => [...v, { id: nid(), de: 'error', texto: 'Sin conexión con el asistente. Revisa tu internet e inténtalo otra vez.' }]);
+      } finally {
+        setPensando(false);
+      }
+    },
+    [companyId, pensando],
+  );
+
+  // La pregunta que trae el aviso push, una sola vez.
+  useEffect(() => {
+    if (abierto && inicial && !pensando) {
+      alUsarInicial();
+      void preguntar(inicial);
+    }
+  }, [abierto, inicial, pensando, preguntar, alUsarInicial]);
+
+  const cambiarTarjeta = (idVista: number, clave: string, cambio: Partial<TarjetaPropuesta> | { t: Tarea }) =>
+    setVista((v) =>
+      v.map((x) =>
+        x.id === idVista && x.de === 'tarjetas'
+          ? {
+              ...x,
+              tarjetas: x.tarjetas.map((t) =>
+                t.tipo === 'propuesta' && t.id === clave ? { ...t, ...(cambio as Partial<TarjetaPropuesta>) } : t.tipo === 'postit' && t.t.id === clave && 't' in cambio ? { ...t, t: cambio.t } : t,
+              ),
+            }
+          : x,
+      ),
+    );
+
+  const alConfirmar = async (idVista: number, t: TarjetaPropuesta) => {
+    if (t.p.clase === 'mensaje') {
+      // No se envía desde aquí: se copia y se abre su chat, donde la persona lo pega y lo manda.
+      await navigator.clipboard?.writeText(t.p.texto).catch(() => undefined);
+      cambiarTarjeta(idVista, t.id, { estado: 'hecho', resultado: 'Copiado. Pégalo en su chat y envíalo.' });
+      window.location.href = `/panel/mensajes?lead=${encodeURIComponent(t.p.leadId)}`;
+      return;
+    }
+    cambiarTarjeta(idVista, t.id, { estado: 'enviando' });
+    const r = await confirmar(companyId, t);
+    cambiarTarjeta(idVista, t.id, r);
+    if (r.estado === 'hecho') hechos.current.push(r.resultado ?? t.p.clase);
+  };
+
+  if (!abierto) return null;
+
+  return (
+    <>
+      <div className="op-velo" onClick={alCerrar} />
+      <aside className="op-hoja" role="dialog" aria-label="Asistente del panel">
+        <header className="op-cabeza">
+          <span className="op-cabeza__ico">
+            <Sparkles size={17} />
+          </span>
+          <div>
+            <b>Asistente</b>
+            <small>Solo {negocio || 'tu negocio'}: contactos, agenda y pendientes</small>
+          </div>
+          <button onClick={alCerrar} aria-label="Cerrar">
+            <X size={16} />
+          </button>
+        </header>
+        <nav className="op-pestanas">
+          <button className={pestana === 'chat' ? 'is-on' : ''} onClick={() => alCambiarPestana('chat')}>
+            <MessageSquare size={14} /> Conversación
+          </button>
+          <button className={pestana === 'tablero' ? 'is-on' : ''} onClick={() => alCambiarPestana('tablero')}>
+            <StickyNote size={14} /> Mis pendientes
+          </button>
+        </nav>
+
+        {pestana === 'tablero' ? (
+          <Tablero companyId={companyId} />
+        ) : (
+          <>
+            <div className="op-cuerpo">
+              {!vista.length && (
+                <div className="op-vacio">
+                  <p>Toca una para empezar, o escríbeme como le hablarías a tu asistente. Nada se hace sin que toques Confirmar.</p>
+                  <div className="op-grandes">
+                    {PRINCIPALES.map((s) => (
+                      <button key={s.texto} className="op-grande" onClick={() => void preguntar(s.texto)}>
+                        <b>{s.texto}</b>
+                        <small>{s.detalle}</small>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="op-sugerencias">
+                    {SUGERENCIAS.map((s) => (
+                      <button key={s} className="op-pill" onClick={() => void preguntar(s)}>
+                        {s}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {vista.map((x) =>
+                x.de === 'tu' ? (
+                  <div key={x.id} className="op-tu">{x.texto}</div>
+                ) : x.de === 'asis' ? (
+                  <div key={x.id} className="op-asis">{x.texto}</div>
+                ) : x.de === 'error' ? (
+                  <div key={x.id} className="op-error">{x.texto}</div>
+                ) : (
+                  <div key={x.id} className="op-tarjetas">
+                    {x.tarjetas.map((t) =>
+                      t.tipo === 'contacto' ? (
+                        <Contacto key={`${t.id}-${t.chip?.texto ?? ''}`} t={t} />
+                      ) : t.tipo === 'postit' ? (
+                        <Postit key={t.t.id} companyId={companyId} t={t.t} alCambiar={(nueva) => cambiarTarjeta(x.id, t.t.id, { t: nueva })} />
+                      ) : (
+                        <PropuestaTarjeta
+                          key={t.id}
+                          t={t}
+                          alConfirmar={() => void alConfirmar(x.id, t)}
+                          alDescartar={() => cambiarTarjeta(x.id, t.id, { estado: 'descartada' })}
+                          alEditar={(p) => cambiarTarjeta(x.id, t.id, { p })}
+                        />
+                      ),
+                    )}
+                  </div>
+                ),
+              )}
+              {pensando && (
+                <div className="op-pensando" aria-label="Pensando">
+                  <i />
+                  <i />
+                  <i />
+                </div>
+              )}
+              <div ref={fin} />
+            </div>
+
+            <form
+              className="op-pie"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void preguntar(texto);
+              }}
+            >
+              <textarea
+                ref={caja}
+                rows={1}
+                value={texto}
+                maxLength={1500}
+                placeholder="Escribe: «recuérdame llamar a Nancy mañana a las 10»"
+                onChange={(e) => setTexto(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    void preguntar(texto);
+                  }
+                }}
+              />
+              <button className="op-enviar" type="submit" disabled={pensando || !texto.trim()} aria-label="Enviar">
+                <Send size={16} />
+              </button>
+            </form>
+            <div className="op-nota">Nada cambia sin que toques Confirmar.</div>
+          </>
+        )}
+      </aside>
+    </>
+  );
+}
+
+/* ── El tablero de post-its ───────────────────────────────────────────── */
+
+const hoyLima = () => new Date(Date.now() - 5 * 3600_000).toISOString().slice(0, 10);
+
+const tareaVacia = (): TarjetaPropuesta => ({
+  tipo: 'propuesta',
+  id: `nueva-${Date.now()}`,
+  estado: 'pendiente',
+  p: { clase: 'tarea', titulo: '', detalle: '', color: 'amarillo', fecha: hoyLima(), hora: '18:00', avisoMin: 60, invitados: [], meet: false, enCalendario: false },
+});
+
+function Tablero({ companyId }: { companyId: string }) {
+  const [tareas, setTareas] = useState<Tarea[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [nueva, setNueva] = useState<TarjetaPropuesta | null>(null);
+  const [verHechas, setVerHechas] = useState(false);
+
+  const cargar = useCallback(async () => {
+    const r = await leerTareas(companyId, verHechas);
+    if (typeof r === 'string') setError(r);
+    else {
+      setError(null);
+      setTareas(r);
+    }
+  }, [companyId, verHechas]);
+  useEffect(() => {
+    void cargar();
+  }, [cargar]);
+
+  const hoy = hoyLima();
+  const vivas = (tareas ?? []).filter((t) => !t.hecha);
+  const grupos: { titulo: string; lista: Tarea[]; tono?: string }[] = [
+    { titulo: 'Atrasados', lista: vivas.filter((t) => t.fecha && t.fecha < hoy), tono: 'mal' },
+    { titulo: 'Hoy', lista: vivas.filter((t) => t.fecha === hoy) },
+    { titulo: 'Próximos', lista: vivas.filter((t) => t.fecha && t.fecha > hoy) },
+    { titulo: 'Sin fecha', lista: vivas.filter((t) => !t.fecha) },
+    ...(verHechas ? [{ titulo: 'Hechos esta semana', lista: (tareas ?? []).filter((t) => t.hecha) }] : []),
+  ];
+
+  return (
+    <div className="op-cuerpo">
+      <div className="op-tablero__barra">
+        <button className="op-btn op-btn--pri" style={{ width: 'auto' }} onClick={() => setNueva(tareaVacia())} disabled={!!nueva}>
+          <Plus size={14} /> Nuevo post-it
+        </button>
+        <label className="op-check">
+          <input type="checkbox" checked={verHechas} onChange={(e) => setVerHechas(e.target.checked)} />
+          Ver hechos
+        </label>
+      </div>
+      <div className="op-leyenda">
+        {COLORES.map((c) => (
+          <span key={c}>
+            <i className={`op-punto op-punto--${c}`} />
+            {SIGNIFICADO[c]}
+          </span>
+        ))}
+      </div>
+
+      {nueva && (
+        <div className="op-tarjetas">
+          <PropuestaTarjeta
+            t={nueva}
+            editandoDeEntrada
+            alEditar={(p) => setNueva({ ...nueva, p })}
+            alDescartar={() => setNueva(null)}
+            alConfirmar={async () => {
+              setNueva({ ...nueva, estado: 'enviando' });
+              const r = await confirmar(companyId, nueva);
+              if (r.estado === 'hecho') {
+                setNueva(null);
+                void cargar();
+              } else setNueva({ ...nueva, ...r, estado: 'pendiente' });
+            }}
+          />
+        </div>
+      )}
+
+      {error && <div className="op-error">{error}</div>}
+      {tareas === null && !error && (
+        <div className="op-pensando">
+          <i />
+          <i />
+          <i />
+        </div>
+      )}
+      {tareas && !vivas.length && !nueva && !verHechas && (
+        <div className="op-vacio">
+          <p>No tienes pendientes. Crea uno aquí o díselo al asistente: «recuérdame pagar la luz el viernes a las 6».</p>
+        </div>
+      )}
+      {grupos
+        .filter((g) => g.lista.length)
+        .map((g) => (
+          <section key={g.titulo} className="op-grupo">
+            <h4 className={g.tono === 'mal' ? 'op-grupo--mal' : ''}>
+              {g.titulo} <span>{g.lista.length}</span>
+            </h4>
+            <div className="op-postits">
+              {g.lista.map((t) => (
+                <Postit
+                  key={t.id}
+                  t={t}
+                  conEdicion
+                  companyId={companyId}
+                  alCambiar={(nuevaT) => setTareas((l) => (l ?? []).map((x) => (x.id === nuevaT.id ? nuevaT : x)))}
+                  alBorrar={() => setTareas((l) => (l ?? []).filter((x) => x.id !== t.id))}
+                />
+              ))}
+            </div>
+          </section>
+        ))}
+    </div>
+  );
+}
+
+function cuandoTarea(t: Tarea): { texto: string; tono: 'mal' | 'aviso' | 'neutro' } | null {
+  if (!t.fecha) return null;
+  const hoy = hoyLima();
+  const texto = `${fechaCorta(t.fecha)}${t.hora ? ` ${hora12(t.hora)}` : ''}`;
+  return { texto: t.fecha < hoy ? `Atrasado · ${texto}` : texto, tono: t.fecha < hoy ? 'mal' : t.fecha === hoy ? 'aviso' : 'neutro' };
+}
+
+function Postit({ companyId, t, alCambiar, alBorrar, conEdicion }: { companyId: string; t: Tarea; alCambiar: (t: Tarea) => void; alBorrar?: () => void; conEdicion?: boolean }) {
+  const [editando, setEditando] = useState(false);
+  const [borrador, setBorrador] = useState<Propuesta>({
+    clase: 'tarea',
+    titulo: t.titulo,
+    detalle: t.detalle,
+    color: t.color,
+    fecha: t.fecha,
+    hora: t.hora,
+    avisoMin: t.avisoMin,
+    invitados: t.invitados,
+    meet: false,
+    enCalendario: false,
+  });
+  const [ocupado, setOcupado] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const c = cuandoTarea(t);
+
+  const hecha = async () => {
+    setOcupado(true);
+    const err = await marcarHecha(t.id, !t.hecha);
+    setOcupado(false);
+    if (err) setError(err);
+    else alCambiar({ ...t, hecha: !t.hecha });
+  };
+  const guardar = async () => {
+    if (borrador.clase !== 'tarea') return;
+    setOcupado(true);
+    const r = await guardarTarea(companyId, {
+      id: t.id,
+      titulo: borrador.titulo,
+      detalle: borrador.detalle,
+      color: borrador.color,
+      fecha: borrador.fecha,
+      hora: borrador.hora,
+      avisoMin: borrador.avisoMin,
+      leadId: t.leadId,
+      invitados: borrador.invitados,
+    }).catch((e: unknown) => (e instanceof Error ? e.message : 'No se pudo guardar.'));
+    setOcupado(false);
+    if (typeof r === 'string') setError(r);
+    else {
+      setEditando(false);
+      alCambiar(r);
+    }
+  };
+
+  if (editando) {
+    return (
+      <div className={`op-postit op-postit--${borrador.clase === 'tarea' ? borrador.color : t.color}`}>
+        <Edicion p={borrador} cambiar={setBorrador} />
+        {error && <div className="op-aviso op-mal">{error}</div>}
+        <div className="op-btns">
+          <button className="op-btn op-btn--pri" onClick={() => void guardar()} disabled={ocupado}>
+            <Check size={14} /> Guardar
+          </button>
+          <button className="op-btn" onClick={() => setEditando(false)}>
+            Cancelar
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`op-postit op-postit--${t.color} ${t.hecha ? 'op-postit--hecho' : ''}`}>
+      <b>{t.titulo}</b>
+      {t.detalle && <p>{t.detalle}</p>}
+      <div className="op-postit__pie">
+        {c && <span className={`op-chip op-chip--${c.tono}`}>{c.texto}</span>}
+        {t.fecha && t.avisoMin !== null && !t.hecha && (
+          <span className="op-postit__aviso" title={`Aviso ${t.avisoMin} min antes`}>
+            <Bell size={12} />
+            {t.avisoMin === 0 ? 'a la hora' : t.avisoMin % 60 === 0 ? `${t.avisoMin / 60} h antes` : `${t.avisoMin} min antes`}
+          </span>
+        )}
+        {t.googleEvento && (
+          <a className="op-postit__aviso" href={t.googleEvento} target="_blank" rel="noopener noreferrer">
+            <CalendarPlus size={12} /> Google
+          </a>
+        )}
+      </div>
+      {error && <div className="op-aviso op-mal">{error}</div>}
+      <div className="op-postit__acciones">
+        <button onClick={() => void hecha()} disabled={ocupado} title={t.hecha ? 'Reabrir' : 'Marcar hecho'}>
+          <CheckCircle2 size={15} /> {t.hecha ? 'Reabrir' : 'Hecho'}
+        </button>
+        {conEdicion && !t.hecha && (
+          <button onClick={() => setEditando(true)} title="Editar">
+            <Pencil size={14} />
+          </button>
+        )}
+        {conEdicion && alBorrar && (
+          <button
+            onClick={async () => {
+              if (!window.confirm(`¿Borrar «${t.titulo}»?`)) return;
+              const err = await borrarTarea(t.id);
+              if (err) setError(err);
+              else alBorrar();
+            }}
+            title="Borrar"
+          >
+            <Trash2 size={14} />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ── Las tarjetas del chat ────────────────────────────────────────────── */
+
+const PASTELES = ['#E8835A', '#5B8DEF', '#3FA37A', '#B576E0', '#D9A13B', '#E06C8C', '#4BA3B5'];
+function Avatar({ nombre }: { nombre: string }) {
+  const n = [...nombre].reduce((a, c) => a + c.charCodeAt(0), 0);
+  const ini = nombre.trim().charAt(0).toUpperCase() || '·';
+  return (
+    <span className="op-av" style={{ background: PASTELES[n % PASTELES.length] }}>
+      {ini}
+    </span>
+  );
+}
+
+function Contacto({ t }: { t: TarjetaContacto }) {
+  return (
+    <div className="op-t">
+      <div className="op-t__fila">
+        <Avatar nombre={t.nombre} />
+        <div className="op-t__txt">
+          <b>{t.nombre}</b>
+          <small>{t.sub}</small>
+        </div>
+        {t.chip && <span className={`op-chip op-chip--${t.chip.tono}`}>{t.chip.texto}</span>}
+      </div>
+      {t.aviso && (
+        <div className="op-aviso">
+          <Info size={13} />
+          {t.aviso}
+        </div>
+      )}
+      {t.accion && (
+        <a className="op-btn" href={t.accion.href}>
+          <MessageSquare size={14} />
+          {t.accion.texto}
+        </a>
+      )}
+    </div>
+  );
+}
+
+const ICONO = { demo: CalendarPlus, tarea: StickyNote, tarea_hecha: CheckCircle2, nota: FileText, etapa: MoveRight, mensaje: MessageSquare };
+const TITULO = {
+  demo: 'Agendar',
+  tarea: 'Post-it',
+  tarea_hecha: 'Cerrar pendiente',
+  nota: 'Nota interna',
+  etapa: 'Mover en el CRM',
+  mensaje: 'Mensaje listo para enviar',
+};
+const tituloEtapa = (e: Etapa) => ETAPAS.find((x) => x.id === e)?.titulo ?? e;
+const textoAviso = (m: number | null) => (m === null ? 'Sin aviso' : m === 0 ? 'A la hora' : m % 60 === 0 ? `${m / 60} h antes` : `${m} min antes`);
+
+function PropuestaTarjeta({
+  t,
+  alConfirmar,
+  alDescartar,
+  alEditar,
+  editandoDeEntrada,
+}: {
+  t: TarjetaPropuesta;
+  alConfirmar: () => void;
+  alDescartar: () => void;
+  alEditar: (p: Propuesta) => void;
+  editandoDeEntrada?: boolean;
+}) {
+  const [editando, setEditando] = useState(Boolean(editandoDeEntrada));
+  const [borrador, setBorrador] = useState<Propuesta>(t.p);
+  const Ico = ICONO[t.p.clase];
+  const p = t.p;
+  const viva = t.estado === 'pendiente';
+  const esPostit = p.clase === 'tarea';
+
+  return (
+    <div className={`op-t ${t.estado === 'descartada' ? 'op-hecho' : ''} ${esPostit ? `op-t--postit op-postit--${(editando && borrador.clase === 'tarea' ? borrador : p as Extract<Propuesta, { clase: 'tarea' }>).color}` : ''}`}>
+      <div className="op-prop__titulo">
+        <Ico size={15} />
+        {TITULO[p.clase]}
+        {p.clase === 'demo' ? ` · ${p.servicio}` : ''}
+      </div>
+
+      {editando ? <Edicion p={borrador} cambiar={setBorrador} /> : <Resumen p={p} />}
+
+      {t.resultado && (
+        <div className={`op-aviso ${t.estado === 'hecho' ? 'op-ok' : t.estado === 'error' ? 'op-mal' : ''}`}>
+          {t.estado === 'hecho' ? <Check size={13} /> : <Info size={13} />}
+          {t.resultado}
+        </div>
+      )}
+      {t.enlaces?.map((e) => (
+        <a key={e.href} className="op-btn" href={e.href} target="_blank" rel="noopener noreferrer">
+          {e.texto}
+        </a>
+      ))}
+
+      {viva && !editando && (
+        <div className="op-btns">
+          <button className="op-btn op-btn--pri" onClick={alConfirmar}>
+            {p.clase === 'mensaje' ? <Copy size={14} /> : <Check size={14} />}
+            {p.clase === 'mensaje' ? 'Copiar y abrir chat' : 'Confirmar'}
+          </button>
+          {p.clase !== 'tarea_hecha' && (
+            <button
+              className="op-btn"
+              style={{ width: 'auto' }}
+              onClick={() => {
+                setBorrador(p);
+                setEditando(true);
+              }}
+              aria-label="Editar"
+            >
+              <Pencil size={14} />
+            </button>
+          )}
+          <button className="op-btn" style={{ width: 'auto' }} onClick={alDescartar} aria-label="Descartar">
+            <X size={14} />
+          </button>
+        </div>
+      )}
+      {viva && editando && (
+        <div className="op-btns">
+          <button
+            className="op-btn op-btn--pri"
+            disabled={borrador.clase === 'tarea' && !borrador.titulo.trim()}
+            onClick={() => {
+              alEditar(borrador);
+              setEditando(false);
+            }}
+          >
+            <Check size={14} /> Listo
+          </button>
+          <button className="op-btn" onClick={() => (editandoDeEntrada ? alDescartar() : setEditando(false))}>
+            Cancelar
+          </button>
+        </div>
+      )}
+      {t.estado === 'enviando' && (
+        <button className="op-btn" disabled>
+          Guardando…
+        </button>
+      )}
+      {t.estado === 'descartada' && <small style={{ color: 'var(--ink-mute)', fontSize: 12 }}>Descartada.</small>}
+    </div>
+  );
+}
+
+function Resumen({ p }: { p: Propuesta }) {
+  if (p.clase === 'demo') {
+    return (
+      <dl className="op-datos">
+        <dt>Con</dt>
+        <dd>
+          {p.nombre}
+          {p.telefono ? ` · ${p.telefono}` : ''}
+        </dd>
+        <dt>Cuándo</dt>
+        <dd>
+          {fechaCorta(p.fecha)} · {hora12(p.hora)} · {p.duracion} min
+        </dd>
+        <dt>Meet</dt>
+        <dd>{p.meet ? 'Sí, con enlace' : 'No'}</dd>
+        {p.invitados.length > 0 && (
+          <>
+            <dt>Invitados</dt>
+            <dd>{p.invitados.join(', ')}</dd>
+          </>
+        )}
+        {p.nota && (
+          <>
+            <dt>Para qué</dt>
+            <dd>{p.nota}</dd>
+          </>
+        )}
+        <dt>Aviso</dt>
+        <dd>1 hora antes, en Google Calendar</dd>
+      </dl>
+    );
+  }
+  if (p.clase === 'tarea') {
+    return (
+      <>
+        <b className="op-postit__titulo">{p.titulo || 'Sin título'}</b>
+        {p.detalle && <p className="op-postit__detalle">{p.detalle}</p>}
+        <dl className="op-datos">
+          <dt>Cuándo</dt>
+          <dd>{p.fecha ? `${fechaCorta(p.fecha)} · ${hora12(p.hora ?? '09:00')}` : 'Sin fecha'}</dd>
+          {p.fecha && (
+            <>
+              <dt>Aviso</dt>
+              <dd>{textoAviso(p.avisoMin)}, al celular</dd>
+            </>
+          )}
+          {p.nombre && (
+            <>
+              <dt>Contacto</dt>
+              <dd>{p.nombre}</dd>
+            </>
+          )}
+          {p.enCalendario && (
+            <>
+              <dt>Calendario</dt>
+              <dd>
+                Google Calendar{p.meet ? ' con Meet' : ''}
+                {p.invitados.length ? ` · ${p.invitados.join(', ')}` : ''}
+              </dd>
+            </>
+          )}
+          <dt>Tipo</dt>
+          <dd>{SIGNIFICADO[p.color]}</dd>
+        </dl>
+      </>
+    );
+  }
+  if (p.clase === 'tarea_hecha') {
+    return <div className="op-texto">«{p.titulo}» queda como hecho.</div>;
+  }
+  if (p.clase === 'etapa') {
+    return (
+      <dl className="op-datos">
+        <dt>Contacto</dt>
+        <dd>{p.nombre}</dd>
+        <dt>A</dt>
+        <dd>{tituloEtapa(p.etapa)}</dd>
+      </dl>
+    );
+  }
+  return (
+    <>
+      <small style={{ color: 'var(--ink-mute)', fontSize: 12 }}>{p.clase === 'nota' ? `En la ficha de ${p.nombre}` : `Para ${p.nombre}`}</small>
+      <div className="op-texto">{p.texto}</div>
+    </>
+  );
+}
+
+const AVISOS: { min: number | null; texto: string }[] = [
+  { min: 0, texto: 'A la hora' },
+  { min: 15, texto: '15 min antes' },
+  { min: 30, texto: '30 min antes' },
+  { min: 60, texto: '1 h antes' },
+  { min: 120, texto: '2 h antes' },
+  { min: 1440, texto: '1 día antes' },
+  { min: null, texto: 'Sin aviso' },
+];
+
+function Edicion({ p, cambiar }: { p: Propuesta; cambiar: (p: Propuesta) => void }) {
+  if (p.clase === 'demo') {
+    return (
+      <div className="op-campos">
+        <div className="op-campos__fila">
+          <label>
+            Fecha
+            <input type="date" value={p.fecha} onChange={(e) => cambiar({ ...p, fecha: e.target.value })} />
+          </label>
+          <label>
+            Hora
+            <input type="time" step={300} value={p.hora} onChange={(e) => cambiar({ ...p, hora: e.target.value })} />
+          </label>
+        </div>
+        <label>
+          Duración (min)
+          <input
+            type="number"
+            min={15}
+            max={240}
+            step={15}
+            value={p.duracion}
+            onChange={(e) => cambiar({ ...p, duracion: Math.min(240, Math.max(15, Number(e.target.value) || 30)) })}
+          />
+        </label>
+        <Invitados valor={p.invitados} cambiar={(invitados) => cambiar({ ...p, invitados })} />
+        <label>
+          Para qué
+          <input value={p.nota} maxLength={300} onChange={(e) => cambiar({ ...p, nota: e.target.value })} />
+        </label>
+        <label className="op-check">
+          <input type="checkbox" checked={p.meet} onChange={(e) => cambiar({ ...p, meet: e.target.checked })} />
+          Con enlace de Google Meet
+        </label>
+      </div>
+    );
+  }
+  if (p.clase === 'tarea') {
+    return (
+      <div className="op-campos">
+        <label>
+          Qué hay que hacer (empieza con un verbo)
+          <input value={p.titulo} maxLength={120} placeholder="Pagar el recibo de luz" onChange={(e) => cambiar({ ...p, titulo: e.target.value })} />
+        </label>
+        <label>
+          Detalle: para qué, qué necesito, siguiente paso
+          <textarea
+            value={p.detalle}
+            maxLength={1500}
+            placeholder={'Para qué: que no corten el 28\nNecesito: el número de suministro\nSiguiente paso: abrir la app del banco'}
+            onChange={(e) => cambiar({ ...p, detalle: e.target.value })}
+          />
+        </label>
+        <div className="op-campos__fila">
+          <label>
+            Fecha
+            <input type="date" value={p.fecha ?? ''} onChange={(e) => cambiar({ ...p, fecha: e.target.value || null, hora: e.target.value ? p.hora ?? '09:00' : null })} />
+          </label>
+          <label>
+            Hora
+            <input type="time" step={300} value={p.hora ?? ''} disabled={!p.fecha} onChange={(e) => cambiar({ ...p, hora: e.target.value || '09:00' })} />
+          </label>
+        </div>
+        {p.fecha && (
+          <label>
+            Aviso al celular
+            <select value={p.avisoMin === null ? 'no' : String(p.avisoMin)} onChange={(e) => cambiar({ ...p, avisoMin: e.target.value === 'no' ? null : Number(e.target.value) })}>
+              {AVISOS.map((a) => (
+                <option key={a.texto} value={a.min === null ? 'no' : String(a.min)}>
+                  {a.texto}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <div className="op-colores" role="radiogroup" aria-label="Color">
+          {COLORES.map((c) => (
+            <button
+              key={c}
+              type="button"
+              role="radio"
+              aria-checked={p.color === c}
+              className={`op-color op-postit--${c} ${p.color === c ? 'is-on' : ''}`}
+              onClick={() => cambiar({ ...p, color: c as Color })}
+            >
+              {SIGNIFICADO[c]}
+            </button>
+          ))}
+        </div>
+        {p.fecha && (
+          <>
+            <label className="op-check">
+              <input type="checkbox" checked={p.enCalendario} onChange={(e) => cambiar({ ...p, enCalendario: e.target.checked })} />
+              También en Google Calendar
+            </label>
+            {p.enCalendario && (
+              <>
+                <Invitados valor={p.invitados} cambiar={(invitados) => cambiar({ ...p, invitados })} />
+                <label className="op-check">
+                  <input type="checkbox" checked={p.meet} onChange={(e) => cambiar({ ...p, meet: e.target.checked })} />
+                  Con enlace de Google Meet
+                </label>
+              </>
+            )}
+          </>
+        )}
+      </div>
+    );
+  }
+  if (p.clase === 'tarea_hecha') return null;
+  if (p.clase === 'etapa') {
+    return (
+      <div className="op-campos">
+        <label>
+          Columna
+          <select value={p.etapa} onChange={(e) => cambiar({ ...p, etapa: e.target.value as Etapa })}>
+            {ETAPAS.filter((e) => e.id !== 'no_interesa' && e.id !== 'bot').map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.titulo}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+    );
+  }
+  return (
+    <div className="op-campos">
+      <label>
+        {p.clase === 'nota' ? 'Nota' : 'Mensaje'}
+        <textarea value={p.texto} maxLength={1000} onChange={(e) => cambiar({ ...p, texto: e.target.value })} />
+      </label>
+    </div>
+  );
+}
+
+function Invitados({ valor, cambiar }: { valor: string[]; cambiar: (v: string[]) => void }) {
+  const [texto, setTexto] = useState(valor.join(', '));
+  return (
+    <label>
+      Invitados (correos, separados por coma)
+      <input
+        value={texto}
+        placeholder="ana@gmail.com, luis@gmail.com"
+        onChange={(e) => {
+          setTexto(e.target.value);
+          cambiar(
+            e.target.value
+              .split(/[,\s;]+/)
+              .map((x) => x.trim().toLowerCase())
+              .filter((x) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x))
+              .slice(0, 20),
+          );
+        }}
+      />
+    </label>
+  );
+}

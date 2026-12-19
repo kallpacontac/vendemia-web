@@ -19,6 +19,7 @@ import Instalable from '@/components/panel/Instalable';
 import BannerApp from '@/components/panel/BannerApp';
 import TecladoVisible from '@/components/panel/TecladoVisible';
 import { ProveedorSinConexion } from '@/components/panel/SinConexion';
+import Operador from '@/components/panel/operador/Operador';
 
 /**
  * ══════════════════════════════════════════════════════════════════════════
@@ -171,6 +172,8 @@ function Guardia({ children }: { children: React.ReactNode }) {
       {/* Instalar la app y activar los avisos, abajo y sin ir a Ajustes. A todos
           los del negocio: al equipo le llega lo de su agenda (avisos 0004). */}
       {!soloGlobal && <BannerApp />}
+      {/* El asistente, en todas las pantallas (botón flotante y Ctrl/⌘ K). Solo dueño y administrador. */}
+      {!soloGlobal && <Operador />}
     </>
   );
 }

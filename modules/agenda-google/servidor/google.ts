@@ -210,6 +210,65 @@ export const ocupadoCacheado = (slug: string, desde: string, hasta: string) =>
   })();
 
 /**
+ * Un evento que se agenda DESDE EL PANEL (el asistente: «agéndame una demo el 12
+ * a las 8 con Meet e invita a ana@…»). Quien llama ya comprobó con gcal_panel
+ * que la persona es dueña o administradora de ese negocio.
+ *
+ * A diferencia de crearEvento: invita por correo (sendUpdates=all) y el Meet lo
+ * decide cada evento, no el ajuste del negocio. `clave` hace el id del evento:
+ * el mismo evento confirmado dos veces no se duplica (Google responde 409).
+ */
+export async function crearEventoDelPanel(
+  companyId: string,
+  ev: { clave: string; titulo: string; descripcion: string; inicio: string; fin: string; invitados: string[]; meet: boolean; avisoMin: number | null },
+): Promise<{ status: 'ok'; meet?: string; enlace?: string } | { status: 'sin_google' | 'error'; motivo?: string }> {
+  if (!configGoogle().listo) return { status: 'sin_google' };
+  let token: string | undefined;
+  try {
+    const t = await rpc<{ status: string; token?: string }>(servidor(), 'gcal_srv_token', { p_company: companyId });
+    token = t.status === 'ok' ? t.token : undefined;
+  } catch {
+    token = undefined;
+  }
+  if (!token) return { status: 'sin_google' };
+  const id = `vp${createHash('sha1').update(`${companyId}:${ev.clave}`).digest('hex')}`;
+  const cuerpo: Record<string, unknown> = {
+    id,
+    summary: ev.titulo,
+    description: ev.descripcion,
+    start: { dateTime: aGoogle(ev.inicio), timeZone: 'America/Lima' },
+    end: { dateTime: aGoogle(ev.fin), timeZone: 'America/Lima' },
+    attendees: ev.invitados.map((email) => ({ email })),
+    // El aviso de Google: 1 h antes en las demos (19-dic). En los post-its ninguno: ya avisa el panel.
+    reminders: { useDefault: false, overrides: ev.avisoMin === null ? [] : [{ method: 'popup', minutes: ev.avisoMin }] },
+    source: { title: 'Vendemia', url: `${configGoogle().sitio}/panel/agenda` },
+  };
+  if (ev.meet) cuerpo.conferenceData = { createRequest: { requestId: id, conferenceSolutionKey: { type: 'hangoutsMeet' } } };
+  try {
+    const r = await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events?conferenceDataVersion=1&sendUpdates=all`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${await acceso(token)}`, 'content-type': 'application/json' },
+      body: JSON.stringify(cuerpo),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (r.status === 409) return { status: 'ok' };
+    const j = (await r.json().catch(() => ({}))) as { hangoutLink?: string; htmlLink?: string };
+    if (!r.ok) throw new Error(`gcal:evento_panel:${r.status}`);
+    await rpc(servidor(), 'gcal_srv_error', { p_company: companyId, p_error: null }).catch(() => undefined);
+    return {
+      status: 'ok',
+      meet: j.hangoutLink && /^https:\/\/meet\.google\.com\//.test(j.hangoutLink) ? j.hangoutLink : undefined,
+      enlace: j.htmlLink && /^https:\/\/www\.google\.com\/calendar\//.test(j.htmlLink) ? j.htmlLink : undefined,
+    };
+  } catch (e) {
+    log('gcal_evento_panel_error', { mensaje: e instanceof Error ? e.message.slice(0, 120) : 'x' });
+    await apuntarError(companyId, e);
+    const m = e instanceof Error ? e.message : '';
+    return { status: 'error', motivo: /invalid_grant/.test(m) ? 'Google retiró el permiso: vuelve a conectar tu Google Calendar en Configuración.' : undefined };
+  }
+}
+
+/**
  * La cita recién reservada, en el calendario del negocio. El id del evento sale
  * del código: un reintento de la misma reserva no la duplica (Google responde 409).
  * Devuelve el enlace de Meet si lo hay.

@@ -146,3 +146,92 @@
 .tcl__sello--paso-vencido { background: #FEECEB; color: #B42318; }
 .tcl__sello--resp { background: #F4EBFF; color: #5B21B6; }
 .tcl__sello--notas { background: #FEF7C3; color: #713B12; }
+
+/* ═══ Estilo flow (19-dic-2026 · referencia Elera «Patient Flow», docs/asistente-operador.md §1) ═══
+   Franja de cifras en una tarjeta blanca, columnas grises con radio 12, tarjetas blancas con avatar,
+   caja de «qué pasa y qué hacer», chip de espera y botón en pastilla. Filtrar atenúa. */
+.tcl {
+  --fl-col: #ECEBE7; --fl-linea: #E4E3DF; --fl-oscuro: #2F2F2D; --fl-gris: #6B6B66;
+  --fl-ok-bg: #DDF5D5; --fl-ok: #2F7A25; --fl-mal-bg: #FBDADA; --fl-mal: #B42318;
+  --fl-aviso-bg: #FBF0D9; --fl-aviso: #8A5A00; --fl-neutro-bg: #F1F0EC;
+  --fl-sh: 0 1px 2px rgba(10,10,10,.04), 0 4px 12px rgba(10,10,10,.04);
+}
+
+/* Franja de cifras + «¿Qué hago hoy?» */
+.tcl__arriba { display: flex; gap: 10px; align-items: stretch; min-width: 0; }
+.tcl__kpis { flex: 1; min-width: 0; display: flex; background: #fff; border: 1px solid var(--fl-linea); border-radius: 14px; box-shadow: var(--fl-sh); overflow-x: auto; scrollbar-width: none; }
+.tcl__kpis::-webkit-scrollbar { display: none; }
+.tcl__kpi { flex: 1 0 auto; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 12px 14px; border: 0; border-right: 1px solid var(--fl-linea);
+  background: transparent; color: var(--tcl-tinta); font: inherit; text-align: left; cursor: pointer; transition: background .15s; }
+.tcl__kpi:last-child { border-right: 0; }
+.tcl__kpi:hover { background: #FAFAF8; }
+.tcl__kpi:focus-visible { outline: 2px solid var(--tcl-acento); outline-offset: -2px; }
+.tcl__kpi--activo { background: var(--fl-col); }
+.tcl__kpi--activo:hover { background: var(--fl-col); }
+.tcl__kpi-icono { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--fl-oscuro); color: var(--brand, #F97316); }
+.tcl__kpi-texto { display: grid; min-width: 0; margin-right: auto; }
+.tcl__kpi-texto small { font-size: 11.5px; color: var(--fl-gris); white-space: nowrap; }
+.tcl__kpi-texto b { font-size: 20px; font-weight: 700; line-height: 1.15; }
+.tcl__chip { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.tcl__chip--ok { background: var(--fl-ok-bg); color: var(--fl-ok); }
+.tcl__chip--mal { background: var(--fl-mal-bg); color: var(--fl-mal); }
+.tcl__chip--aviso { background: var(--fl-aviso-bg); color: var(--fl-aviso); }
+.tcl__chip--neutro { background: var(--fl-neutro-bg); color: var(--fl-gris); }
+.tcl__chip--nuevo { background: #E0EAFF; color: #1D4ED8; }
+.tcl__asistente { flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 16px; border: 0; border-radius: 14px; cursor: pointer;
+  background: var(--fl-oscuro); color: #fff; font: inherit; text-align: left; box-shadow: var(--fl-sh); }
+.tcl__asistente:hover { background: #000; }
+.tcl__asistente svg { color: var(--brand, #F97316); flex: none; }
+.tcl__asistente span { display: grid; }
+.tcl__asistente b { font-size: 14px; white-space: nowrap; }
+.tcl__asistente small { font-size: 11.5px; color: #cfcfca; white-space: nowrap; }
+@media (max-width: 760px) {
+  .tcl__arriba { flex-direction: column; }
+  .tcl__kpi { flex: 0 0 auto; padding: 10px 12px; }
+  .tcl__asistente { justify-content: center; }
+}
+
+/* Columnas grises, cabecera con su contador en pastilla */
+.tcl__col { background: var(--fl-col); border-radius: 12px; }
+.tcl__col--te_toca { background: var(--fl-col); }
+.tcl__col--te_toca .tcl__cabeza { color: var(--tcl-tinta); }
+.tcl__col--te_toca .tcl__cabeza b { background: var(--fl-mal-bg); color: var(--fl-mal); }
+.tcl__col--cliente { background: #E4F3E0; }
+.tcl__cabeza { font-size: 13.5px; }
+.tcl__cabeza b { background: #fff; color: var(--fl-gris); font-size: 11.5px; }
+.tcl__ayuda { font-size: 11.5px; color: var(--fl-gris); }
+.tcl__col--apagada .tcl__cabeza, .tcl__col--apagada .tcl__ayuda { opacity: .55; }
+
+/* Tarjeta blanca con avatar */
+.tcl__tarjeta { gap: 8px; padding: 12px; border: 1px solid transparent; background: #fff; box-shadow: var(--fl-sh); transition: opacity .15s, background .15s; }
+.tcl__tarjeta:hover { border-color: var(--fl-linea); }
+.tcl__tarjeta--urge, .tcl__tarjeta--aviso, .tcl__tarjeta--ok { box-shadow: var(--fl-sh); }
+.tcl__caja:has(.tcl__tarjeta--urge), .tcl__caja:has(.tcl__tarjeta--aviso), .tcl__caja:has(.tcl__tarjeta--ok) { box-shadow: none; }
+.tcl__tarjeta--quieta { background: #fff; box-shadow: var(--fl-sh); }
+.tcl__av { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; font-size: 13px; font-weight: 700; color: var(--fl-oscuro); }
+.tcl__quien { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.tcl__nombre { font-size: 13.5px; font-weight: 700; -webkit-line-clamp: 1; }
+.tcl__ultimo { font-size: 12.5px; color: var(--fl-gris); -webkit-line-clamp: 2; }
+.tcl__tarjeta--quieta .tcl__ultimo { color: var(--fl-gris); }
+/* «Qué pasa y qué hacer», en una caja suave con (i) */
+.tcl__aviso { display: flex; gap: 6px; align-items: flex-start; padding: 7px 9px; border-radius: 8px; font-size: 12.5px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.tcl__aviso svg { flex: none; margin-top: 2px; }
+.tcl__aviso--urge { background: var(--fl-mal-bg); color: var(--fl-mal); }
+.tcl__aviso--aviso { background: var(--fl-aviso-bg); color: var(--fl-aviso); }
+.tcl__aviso--ok { background: var(--fl-ok-bg); color: var(--fl-ok); }
+.tcl__espera { margin-left: auto; }
+/* El botón de la acción, en pastilla a todo el ancho */
+.tcl__accion { display: block; padding: 7px 12px; border-radius: 999px; text-align: center; font-size: 13px; font-weight: 700; background: var(--fl-oscuro); color: #fff; }
+.tcl__tarjeta:hover .tcl__accion { background: #000; }
+.tcl__accion--aviso { background: #fff; color: var(--fl-oscuro); border: 1px solid var(--fl-linea); }
+.tcl__tarjeta:hover .tcl__accion--aviso { background: var(--fl-neutro-bg); }
+
+/* Filtrar = atenuar, no esconder */
+/* Con asa, quien lleva el fondo y la sombra es la caja (crm-arrastre.css); por eso «.tcl .tcl__caja». */
+.tcl .tcl__caja { border-color: transparent; background: #fff; box-shadow: var(--fl-sh); transition: opacity .15s, background .15s; }
+.tcl .tcl__caja:hover { border-color: var(--fl-linea); }
+.tcl__tarjeta--apagada, .tcl .tcl__caja--apagada { opacity: .5; background: #F4F3F0; box-shadow: none; }
+.tcl .tcl__caja--apagada .tcl__tarjeta { opacity: 1; background: transparent; }
+.tcl .tcl__caja--apagada:hover { opacity: .85; }
+.tcl__tarjeta--apagada .tcl__aviso { background: transparent; color: var(--fl-gris); padding: 0; }
+.tcl__tarjeta--apagada:hover { opacity: .85; }
