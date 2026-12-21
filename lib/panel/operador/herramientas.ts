@@ -452,7 +452,8 @@ async function proponerSobreContacto(companyId: string, nombre: string, a: Recor
     const etapa = String(a.etapa ?? '') as Etapa;
     if (!ETAPAS.some((e) => e.id === etapa)) return mal('Etapa desconocida.');
     const { regla } = await crm(companyId);
-    if (!sePuedePoner(regla, etapa)) {
+    // Descartar («No le interesa») se puede con cualquier regla (datos 0052).
+    if (etapa !== 'no_interesa' && !sePuedePoner(regla, etapa)) {
       return mal(
         regla === 'auto'
           ? 'En este negocio las columnas del CRM las deciden los hechos (regla «Mia decide»): no se mueven a mano. Se cambia en Configuración → CRM.'

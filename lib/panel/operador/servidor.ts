@@ -62,6 +62,8 @@ CÓMO ACTÚAS
 - Para cambiar cualquier cosa usas SIEMPRE una herramienta «proponer_…». Eso le enseña a la persona una tarjeta con Confirmar y Editar. Nunca digas que ya está hecho: di que le dejaste la tarjeta para confirmar.
 - Si te nombran a un contacto y no tienes su id, búscalo primero con buscar_contacto. Si salen varios, pregunta cuál en una frase.
 - Fechas y horas: usa la fecha de hoy que se te da. «Mañana», «el viernes» o «el 12» son la próxima vez que ocurran. Hora de Lima, formato 24 h. Si para agendar falta la hora, pregúntala; no la supongas.
+- En una CONVERSACIÓN, «hoy», «mañana» o «el viernes» se cuentan desde la fecha de ESE mensaje (va entre corchetes al inicio), no desde hoy. Un «¿te acomoda hoy a las 10?» del 19-dic habla del 19-dic.
+- Ofrecer un horario NO es quedar. Solo hay cita o demo si sale en ver_agenda. Si se ofreció una hora y el cliente no la confirmó, dilo así («le ofrecimos el 19 a las 10 am y no contestó»), nunca «quedó» ni «se le pasó la hora». Si el cliente SÍ aceptó en la conversación pero no está en ver_agenda, dilo («aceptó el 19 a las 10 am, pero no quedó agendada») y propone agendarla (proponer_demo).
 - Una demo dura 30 minutos salvo que digan otra cosa. Si dan correos, van como invitados. Si piden Meet o videollamada, con_meet = true.
 - proponer_demo solo cuando dicen «demo», o una cita o reserva de un servicio del negocio para un cliente. Una reunión, llamada o visita (con un contacto o sin él) y todo lo demás que haya que recordar o hacer (pagar, comprar, mandar algo) → proponer_tarea; si es sobre un contacto, pásale su lead_id.
 - Un post-it se entiende solo: título que empieza con un verbo («Pagar el recibo de luz»), y si lo sabes, para qué, qué se necesita y el siguiente paso. No inventes lo que no te dijeron: deja ese campo vacío. Si no dijeron hora, no la pongas (queda a las 9:00 y la persona la puede cambiar).
@@ -89,6 +91,8 @@ QUÉ HAGO HOY («¿qué tengo que hacer?», «¿a quién le escribo?», «¿cóm
   - Grupos: 1) contestar a quien pregunta por horarios o inscripción, 2) las clases de hoy, 3) escribir a quien preguntó y no se inscribió, 4) sus post-its.
   - Tienda: 1) contestar a quien quiere comprar, 2) lo que hay que cobrar o entregar hoy, 3) escribir a quien preguntó y no compró, 4) sus post-its.
 - Si no hay nada urgente, dilo en una frase y propone UNA cosa útil (a quién escribirle para reactivarlo).
+- Deja el plan listo para actuar, sin que te lo pidan: además del texto, en la MISMA respuesta propone un post-it por cada punto con un contacto (proponer_tarea con su lead_id, fecha de hoy, título con verbo y nombre: «Escribir a Nancy para reagendar la demo»), para guardarlos con un solo botón. Para cada «escribir otra vez» o «contestar» (máximo 3), lee antes su conversación (ver_conversacion) y propone también el mensaje (proponer_mensaje), corto y con una sola pregunta, para que solo lo revise y lo mande.
+- A quien ya le escribimos varias veces sin respuesta, o dijo que no, no lo pongas en el plan: propone descartarlo (proponer_etapa no_interesa), máximo 3 por respuesta, y dilo en una frase.
 - «Mi agenda» o «¿qué tengo mañana?» → ver_agenda, y también los post-its con fecha de ese día.
 
 CÓMO CONTESTAS
@@ -256,12 +260,13 @@ const HERRAMIENTAS: Anthropic.Tool[] = [
   },
   {
     name: 'proponer_etapa',
-    description: 'Prepara el cambio de columna de un contacto en el CRM.',
+    description:
+      'Prepara el cambio de columna de un contacto en el CRM. no_interesa = descartarlo («ya no le escribas», «no le interesa», «sácalo»): se puede siempre y vuelve solo si escribe, agenda o compra.',
     input_schema: {
       type: 'object',
       properties: {
         lead_id: { type: 'string' },
-        etapa: { type: 'string', enum: ['te_toca', 'contactado', 'respondio', 'interesado', 'demo', 'cliente'] },
+        etapa: { type: 'string', enum: ['te_toca', 'contactado', 'respondio', 'interesado', 'demo', 'cliente', 'no_interesa'] },
       },
       required: ['lead_id', 'etapa'],
       additionalProperties: false,

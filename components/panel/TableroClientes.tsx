@@ -51,7 +51,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { CalendarCheck, ChevronDown, Clock, GripVertical, Hand, Inbox, Info, ListTodo, Mail, MessageCircle, NotebookPen, PauseCircle, Search, Sparkles, Tag, UserRound, X } from 'lucide-react';
+import { CalendarCheck, ChevronDown, Clock, GripVertical, Hand, Inbox, Info, ListTodo, Mail, MessageCircle, NotebookPen, PauseCircle, Search, Sparkles, Tag, UserRound, X, Ban, MoreVertical } from 'lucide-react';
 import { preguntarAlAsistente } from '@/components/panel/operador/abrir';
 import { useCargar } from '@/components/panel/useCargar';
 import { useAvisar } from '@/components/panel/Avisos';
@@ -197,7 +197,12 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
       avisar(error, 'error');
       return;
     }
-    avisar(etapa ? `${p.nombre} → ${TITULO.get(etapa)}` : `${p.nombre}: vuelve a decidirlo Mia`, 'ok');
+    avisar(
+      etapa === 'no_interesa'
+        ? `${p.nombre}: descartado. Vuelve solo si te escribe, agenda o compra.`
+        : etapa ? `${p.nombre} → ${TITULO.get(etapa)}` : `${p.nombre}: vuelve a decidirlo Mia`,
+      'ok',
+    );
     recargar();
   }
 
@@ -419,7 +424,7 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
                     <p className="tcl__vacia">{admite ? 'Suéltalo aquí.' : 'Nadie por ahora.'}</p>
                   ) : (
                     enCol.map((p) =>
-                      regla === 'auto' || !esMovible(p) ? (
+                      !esMovible(p) ? (
                         <Tarjeta key={p.id} p={p} apagada={!entra(p)} alEtiqueta={setBusqueda} />
                       ) : (
                         <TarjetaMovible
@@ -666,7 +671,9 @@ function Tarjeta({
         {p.responsable && <span className="tcl__sello tcl__sello--resp" title="Lo atiende"><UserRound size={12} /> {p.responsable}</span>}
         {p.notas > 0 && <span className="tcl__sello tcl__sello--notas" title={`${p.notas} nota${p.notas === 1 ? '' : 's'} del equipo`}><NotebookPen size={12} /> {p.notas}</span>}
         {p.miaEnPausa && <span className="tcl__sello"><PauseCircle size={12} /> Mia en pausa</span>}
-        {p.aMano && <span className="tcl__sello tcl__sello--mano"><Hand size={12} /> A mano</span>}
+        {p.aMano && (p.etapa === 'no_interesa'
+          ? <span className="tcl__sello tcl__sello--mano"><Ban size={12} /> Descartado</span>
+          : <span className="tcl__sello tcl__sello--mano"><Hand size={12} /> A mano</span>)}
         {p.ultimoAt && (
           <span className={`tcl__chip tcl__chip--${chipEspera(p, toca)} tcl__espera`} title={p.telefono && !nombreEsTelefono ? telefono(p.telefono) : (p.correo ?? '')}>
             <Clock size={11} aria-hidden /> {cuando(p.ultimoAt)}
@@ -720,22 +727,23 @@ function TarjetaMovible({
   }, [menu]);
 
   return (
-    <div ref={caja} className={`tcl__caja ${enVuelo ? 'tcl__caja--en-vuelo' : ''} ${apagada ? 'tcl__caja--apagada' : ''}`} onPointerDown={alEmpezar}>
+    <div ref={caja} className={`tcl__caja ${regla === 'auto' ? 'tcl__caja--fija' : ''} ${enVuelo ? 'tcl__caja--en-vuelo' : ''} ${apagada ? 'tcl__caja--apagada' : ''}`} onPointerDown={alEmpezar}>
       <button
         type="button"
         className="tcl__asa"
-        aria-label={`Mover a ${p.nombre} de columna`}
+        aria-label={`Mover o descartar a ${p.nombre}`}
         aria-expanded={menu}
         onClick={() => {
           if (!sinClic.current) setMenu((v) => !v);
         }}
       >
-        <GripVertical size={16} />
+        {/* Con «Cierra la venta» no se arrastra: el asa solo abre el menú (Descartar). */}
+        {regla === 'auto' ? <MoreVertical size={16} /> : <GripVertical size={16} />}
       </button>
       <Tarjeta p={p} sinClic={sinClic} apagada={apagada} alEtiqueta={alEtiqueta} />
       {menu && (
         <div className="tcl__menu" role="menu" aria-label="Mover a">
-          <p className="tcl__menu-titulo">Mover a…</p>
+          {destinos.length > 0 && <p className="tcl__menu-titulo">Mover a…</p>}
           {destinos.map((e) => (
             <button
               key={e.id}
@@ -759,10 +767,23 @@ function TarjetaMovible({
                 alMover(null);
               }}
             >
-              Que lo decida Mia ({ETAPAS.find((e) => e.id === p.etapaAuto)?.titulo})
+              {p.etapa === 'no_interesa' ? 'Devolver' : 'Que lo decida Mia'} ({ETAPAS.find((e) => e.id === p.etapaAuto)?.titulo})
             </button>
           )}
-          {destinos.length === 0 && !p.aMano && <p className="tcl__menu-titulo">No hay otra columna a la que moverlo.</p>}
+          {/* Descartar se puede siempre, con cualquier modo de Mia (datos 0052). */}
+          {p.etapa !== 'no_interesa' && (
+            <button
+              type="button"
+              role="menuitem"
+              className="tcl__menu-descartar"
+              onClick={() => {
+                setMenu(false);
+                alMover('no_interesa');
+              }}
+            >
+              <Ban size={14} /> Descartar · no le interesa
+            </button>
+          )}
         </div>
       )}
     </div>

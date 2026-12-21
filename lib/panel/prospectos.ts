@@ -73,7 +73,7 @@ export const ETAPAS: { id: Etapa; titulo: string; ayuda: string; principal: bool
   { id: 'cliente', titulo: 'Cliente', ayuda: 'Ya compró o contrató', principal: true },
   { id: 'contactado', titulo: 'Sin respuesta', ayuda: 'Le escribimos y aún no contesta', principal: false },
   { id: 'bot', titulo: 'Atiende un bot', ayuda: 'Contesta un bot del negocio, no una persona', principal: false },
-  { id: 'no_interesa', titulo: 'No le interesa', ayuda: 'Dijo que no, o lleva mucho sin contestar. Mia no le insiste', principal: false },
+  { id: 'no_interesa', titulo: 'No le interesa', ayuda: 'Dijo que no, lleva mucho sin contestar o lo descartaste', principal: false },
 ];
 
 /** Tras cuánto silencio, con el último mensaje nuestro, toca escribirle otra vez. */
@@ -97,6 +97,16 @@ export const ETAPAS_DE_LA_PERSONA: Etapa[] = ['demo', 'cliente'];
  *  «No le interesa» no: es un hecho del lead (status 'lost'), y la 0035 no la conoce. */
 export const sePuedePoner = (regla: ReglaCrm, etapa: Etapa): boolean =>
   etapa !== 'no_interesa' && (regla === 'manual' || (regla === 'hibrido' && ETAPAS_DE_LA_PERSONA.includes(etapa)));
+
+/**
+ * DESCARTAR (datos 0052, Alvaro 21-dic): la persona lo pone en «No le interesa» con cualquier regla.
+ * Vale hasta que pase algo que lo contradiga: compra, agenda, pide que le contesten, o el cliente
+ * escribe después de descartarlo. Entonces vuelve solo a lo que digan los hechos.
+ */
+export function descarteVale(etapaAuto: Etapa, puestaAt: number | undefined, ultimoDelClienteAt: number | null): boolean {
+  if (etapaAuto === 'cliente' || etapaAuto === 'demo' || etapaAuto === 'te_toca') return false;
+  return !(puestaAt && ultimoDelClienteAt && ultimoDelClienteAt > puestaAt);
+}
 
 export interface Prospecto {
   id: string;
@@ -225,15 +235,17 @@ export interface TableroCrm {
 }
 
 /** Lo puesto a mano y la regla del negocio. Sin la 0035 (o sin respuesta): 'auto', nada a mano. */
-async function getAMano(companyId: string): Promise<{ regla: ReglaCrm; etapas: Map<string, Etapa> }> {
+async function getAMano(companyId: string): Promise<{ regla: ReglaCrm; etapas: Map<string, Etapa>; desde: Map<string, number> }> {
   const { data, error } = await supabase().rpc('crm_etapas_a_mano', { p_company: companyId });
-  if (error || !data) return { regla: 'auto', etapas: new Map() };
-  const d = data as { regla?: string; etapas?: { lead_id: string; etapa: string }[] };
+  if (error || !data) return { regla: 'auto', etapas: new Map(), desde: new Map() };
+  const d = data as { regla?: string; etapas?: { lead_id: string; etapa: string; puesta_at?: string | null }[] };
   const regla: ReglaCrm = d.regla === 'manual' || d.regla === 'hibrido' ? d.regla : 'auto';
   const validas = new Set<string>(ETAPAS.map((e) => e.id));
+  const filas = (d.etapas ?? []).filter((e) => validas.has(e.etapa));
   return {
     regla,
-    etapas: new Map((d.etapas ?? []).filter((e) => validas.has(e.etapa)).map((e) => [e.lead_id, e.etapa as Etapa])),
+    etapas: new Map(filas.map((e) => [e.lead_id, e.etapa as Etapa])),
+    desde: new Map(filas.filter((e) => e.puesta_at).map((e) => [e.lead_id, Date.parse(e.puesta_at as string)])),
   };
 }
 
@@ -321,8 +333,10 @@ export async function getProspectos(companyId: string): Promise<TableroCrm> {
       // Si su correo espera respuesta, le toca a una persona (salvo que ya sea cliente o tenga cita).
       const etapaAuto: Etapa = hc && esperaCorreo(hc) && etapaWa !== 'cliente' && etapaWa !== 'demo' ? 'te_toca' : etapaWa;
       const puesta = aMano.etapas.get(l.id);
-      const vale = puesta !== undefined && sePuedePoner(aMano.regla, puesta);
-      const etapa = vale ? puesta : etapaAuto;
+      const vale = puesta === 'no_interesa'
+        ? descarteVale(etapaAuto, aMano.desde.get(l.id), ultimo?.role === 'user' && ultimo.created_ts ? Date.parse(ultimo.created_ts) : null)
+        : puesta !== undefined && sePuedePoner(aMano.regla, puesta);
+      const etapa: Etapa = vale && puesta ? puesta : etapaAuto;
       const { nombre, etiqueta } = separarEtiqueta(nombreDe(l.name, l.notas_salon, l.phone));
       let ultimoDeQuien: Prospecto['ultimoDeQuien'] = ultimo ? (ultimo.role === 'user' ? 'cliente' : 'nosotros') : '';
       let ultimoAt = ultimo?.created_ts ? new Date(ultimo.created_ts) : null;

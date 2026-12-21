@@ -1475,7 +1475,7 @@ function Edicion({ p, cambiar }: { p: Propuesta; cambiar: (p: Propuesta) => void
         <label>
           Columna
           <select value={p.etapa} onChange={(e) => cambiar({ ...p, etapa: e.target.value as Etapa })}>
-            {ETAPAS.filter((e) => e.id !== 'no_interesa' && e.id !== 'bot').map((e) => (
+            {ETAPAS.filter((e) => e.id !== 'bot').map((e) => (
               <option key={e.id} value={e.id}>
                 {e.titulo}
               </option>

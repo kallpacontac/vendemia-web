@@ -53,3 +53,9 @@
   box-shadow: 0 14px 32px rgba(20, 33, 26, .22); font-size: 13px; color: var(--tcl-suave);
 }
 .tcl__fantasma b { font-size: 14.5px; color: var(--tcl-tinta); overflow-wrap: anywhere; }
+
+/* Descartar (datos 0052): en cualquier modo. Con «Cierra la venta» la tarjeta no se arrastra. */
+.tcl__menu .tcl__menu-descartar { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px;
+  border-top: 1px solid var(--tcl-linea); border-radius: 0 0 8px 8px; color: #B42318; }
+.tcl__menu .tcl__menu-mia + .tcl__menu-descartar { margin-top: 0; border-top: 0; }
+.tcl__caja--fija, .tcl__caja--fija .tcl__asa { cursor: pointer; }
