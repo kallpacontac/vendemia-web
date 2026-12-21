@@ -1,0 +1,140 @@
+/* ═══════════════════════════════════════════════════════════════
+   EL TABLERO DE POST-ITS (TableroPostits.tsx · avisos 0008)
+   Papelitos pegados con cinta, apenas torcidos; se levantan al
+   arrastrarlos. En el celular, una columna casi entera a la vez.
+   ═══════════════════════════════════════════════════════════════ */
+.tb{display:flex;flex-direction:column;gap:10px;min-width:0}
+.tb-barra{display:flex;align-items:center;gap:10px}
+.tb-barra small{flex:1;font-size:12px;line-height:1.4;color:var(--ink-mute)}
+.tb-barra .op-pill{display:inline-flex;align-items:center;gap:5px;flex:none}
+.op-pill.is-on{background:var(--flow-dark);border-color:var(--flow-dark);color:#fff}
+.tb-aviso{display:flex;align-items:center;justify-content:space-between;gap:8px;border-radius:10px;border:none}
+
+.tb-fila{display:flex;align-items:stretch;gap:12px;overflow-x:auto;padding:8px 2px 16px;margin:0 -2px;
+  scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+.tb-fila.is-arrastrando{scroll-snap-type:none}
+.tb-col{flex:0 0 268px;scroll-snap-align:start;display:flex;flex-direction:column;gap:9px;min-height:150px;
+  background:var(--flow-col,#EFEEEA);border:1px solid transparent;border-radius:16px;padding:10px 10px 12px;
+  transition:background .15s,border-color .15s}
+.tb-col.is-encima{background:#fff;border-color:var(--brand);border-style:dashed}
+.tb-col--hecho{background:#E8F3E4}
+.tb-col--propia{background:#F1EEF8}
+.tb-col--nueva{background:transparent;border:1.5px dashed var(--flow-line,#E4E3DF);align-self:flex-start}
+@media(max-width:640px){.tb-col{flex-basis:min(82vw,300px)}}
+
+.tb-col__cab{display:flex;align-items:center;gap:6px;min-height:28px;padding:0 2px}
+.tb-col__cab b{flex:1;font:800 13.5px 'Plus Jakarta Sans',sans-serif;letter-spacing:-.01em}
+.tb-col__cab > span{min-width:22px;height:20px;padding:0 6px;border-radius:999px;background:rgba(255,255,255,.75);
+  font:700 11px/20px 'Plus Jakarta Sans',sans-serif;text-align:center;color:var(--ink-soft)}
+.tb-col__cab input{flex:1;min-width:0;border:1px solid var(--flow-line);border-radius:8px;padding:5px 8px;
+  font:700 13px 'Plus Jakarta Sans',sans-serif;background:#fff}
+.tb-col__cab button{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;border:1px solid var(--flow-line);
+  background:#fff;cursor:pointer;color:var(--ink-soft)}
+.tb-col__cab button:disabled{opacity:.35;cursor:default}
+.tb-borrar.is-on{width:auto !important;padding:0 8px;background:var(--flow-bad) !important;border-color:var(--flow-bad) !important;
+  color:#fff !important;font:700 11.5px 'Plus Jakarta Sans',sans-serif}
+
+.tb-lista{flex:1;display:flex;flex-direction:column;gap:10px;min-height:44px;padding-top:4px}
+.tb-vacia{margin:0;padding:14px 8px;text-align:center;font-size:12px;line-height:1.45;color:var(--ink-mute)}
+p.tb-vacia.tb-col{justify-content:center}
+
+/* ── El post-it ─────────────────────────────────────────────────── */
+.tb-card{position:relative;display:flex;flex-direction:column;gap:5px;padding:12px 12px 9px;
+  background:var(--pi);border:1px solid var(--pi-l);border-radius:3px 3px 14px 3px;
+  box-shadow:0 1px 0 rgba(0,0,0,.03),0 8px 14px -10px rgba(70,55,10,.45);
+  transform:rotate(var(--giro,0deg));transition:transform .18s ease,box-shadow .18s ease;
+  cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+/* La cinta. */
+.tb-card::before{content:'';position:absolute;top:-7px;left:50%;width:46px;height:14px;margin-left:-23px;
+  background:rgba(255,255,255,.6);border:1px solid rgba(0,0,0,.05);transform:rotate(-2.5deg);pointer-events:none}
+.tb-card:hover{transform:rotate(0deg) translateY(-1px);box-shadow:0 1px 0 rgba(0,0,0,.03),0 12px 18px -10px rgba(70,55,10,.5)}
+.tb-card:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.tb-card.is-fantasma{display:none}
+.tb-card--hecho{opacity:.62}
+.tb-card--hecho b{text-decoration:line-through}
+.tb-card__fila{display:flex;align-items:flex-start;gap:7px;padding-right:18px}
+.tb-card b{font:700 13.5px 'Plus Jakarta Sans',sans-serif;line-height:1.35;color:#2A2A26;overflow-wrap:anywhere}
+.tb-card__detalle{margin:0;font-size:12px;line-height:1.45;color:#55554F;overflow-wrap:anywhere}
+.tb-card__pie{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:11.5px;color:#55554F}
+.tb-card__pie > span:not(.op-chip){display:inline-flex;align-items:center;gap:3px}
+.tb-foto{display:block;width:calc(100% + 24px);height:112px;margin:-12px -12px 4px;object-fit:cover;
+  border-radius:3px 3px 0 0;pointer-events:none;background:rgba(255,255,255,.4)}
+.tb-check{flex:none;display:grid;place-items:center;width:22px;height:22px;margin-top:-1px;padding:0;border:none;
+  background:transparent;color:#55554F;cursor:pointer;border-radius:50%}
+.tb-check:hover{color:var(--flow-ok);background:rgba(255,255,255,.6)}
+.tb-card--hecho .tb-check{color:var(--flow-ok)}
+/* El asa: con el dedo arrastra de una (sin esperar). */
+.tb-asa{position:absolute;top:7px;right:3px;display:grid;place-items:center;width:24px;height:30px;
+  color:rgba(0,0,0,.3);touch-action:none;cursor:grab}
+.tb-foto + .tb-asa{top:118px}
+
+/* Dónde va a caer. */
+.tb-hueco{border:2px dashed var(--brand);border-radius:10px;background:rgba(255,255,255,.6);flex:none}
+/* El que va en la mano. */
+.tb-vuelo{position:fixed;z-index:1000;pointer-events:none}
+.tb-vuelo .tb-card{transform:rotate(3deg) scale(1.04);box-shadow:0 22px 34px -12px rgba(0,0,0,.38);cursor:grabbing}
+
+/* ── Añadir rápido ──────────────────────────────────────────────── */
+.tb-nuevo{display:flex;align-items:center;justify-content:center;gap:5px;width:100%;padding:8px;border-radius:10px;
+  border:1.5px dashed rgba(0,0,0,.14);background:rgba(255,255,255,.45);cursor:pointer;
+  font:600 12.5px 'Plus Jakarta Sans',sans-serif;color:var(--ink-soft)}
+.tb-nuevo:hover{background:#fff;border-color:var(--brand);color:var(--ink)}
+.tb-nuevo-caja{display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:3px 3px 14px 3px;
+  background:var(--pi);border:1px solid var(--pi-l);box-shadow:0 8px 14px -10px rgba(70,55,10,.45)}
+.tb-nuevo-caja textarea{width:100%;resize:none;border:none;background:transparent;outline:none;
+  font:700 13.5px/1.35 'Plus Jakarta Sans',sans-serif;color:#2A2A26}
+.tb-nuevo-caja textarea::placeholder{font-weight:500;color:rgba(0,0,0,.4)}
+.tb-nuevo-caja__btns{display:flex;gap:6px}
+.tb-nuevo-caja__btns .op-btn{padding:7px 10px}
+.tb-colores{display:flex;gap:8px}
+.tb-colores .op-punto{width:20px;height:20px;border-radius:6px;cursor:pointer;padding:0}
+.tb-colores .op-punto.is-on{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--flow-dark)}
+
+.tb-sugeridas{display:flex;flex-wrap:wrap;gap:6px}
+.tb-otro{display:flex;gap:6px}
+.tb-otro input{flex:1;min-width:0;border:1px solid var(--flow-line);border-radius:999px;padding:7px 12px;font-size:13px}
+.tb-otro .op-btn{width:auto;padding:7px 12px}
+
+/* ── La ficha ───────────────────────────────────────────────────── */
+.tb-velo{position:fixed;inset:0;z-index:400;display:grid;place-items:center;padding:16px;background:rgba(20,20,18,.42);
+  animation:tb-entra .15s ease-out}
+.tb-ficha{position:relative;width:min(440px,100%);max-height:calc(100dvh - 32px);overflow-y:auto;display:flex;flex-direction:column;
+  gap:12px;padding:16px;border-radius:18px;background:#fff;box-shadow:0 24px 48px -16px rgba(0,0,0,.35)}
+.tb-ficha > .op-postit{margin-top:22px}
+.tb-ficha__cerrar{position:absolute;top:10px;right:10px;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;
+  border:none;background:var(--flow-col);cursor:pointer;color:var(--ink-soft)}
+@media(max-width:640px){
+  .tb-velo{place-items:end stretch;padding:0}
+  .tb-ficha{width:100%;max-height:88dvh;border-radius:20px 20px 0 0;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+}
+@keyframes tb-entra{from{opacity:0}to{opacity:1}}
+
+.tb-adjuntos{display:flex;flex-direction:column;gap:8px}
+.tb-adjuntos__lista{display:flex;flex-wrap:wrap;gap:8px}
+.tb-adjunto{position:relative;display:flex;align-items:center;max-width:100%}
+.tb-adjunto a{display:inline-flex;align-items:center;gap:6px;max-width:220px;padding:7px 26px 7px 10px;border-radius:10px;
+  background:var(--flow-col);color:var(--ink);text-decoration:none;font-size:12.5px}
+.tb-adjunto a span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tb-adjunto--foto a{padding:0;width:86px;height:86px;border-radius:10px;overflow:hidden}
+.tb-adjunto--foto img{width:100%;height:100%;object-fit:cover}
+.tb-adjunto button{position:absolute;top:4px;right:4px;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;
+  border:none;background:rgba(20,20,18,.65);color:#fff;cursor:pointer;padding:0}
+
+.tb-mover{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--flow-line);padding-top:10px}
+.tb-mover small{font:700 11px 'Plus Jakarta Sans',sans-serif;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-mute)}
+.tb-mover > div{display:flex;flex-wrap:wrap;gap:6px}
+.tb-mover .op-pill:disabled{cursor:default}
+
+/* En /panel/asistente, «Mi día» en tablero usa todo el ancho. */
+.op-hoja.op-hoja--pagina.op-hoja--ancha{max-width:1240px}
+
+/* La vista de «Mi día»: lista o tablero. */
+.op-vistas{display:inline-flex;gap:2px;padding:3px;border-radius:999px;background:var(--flow-col);align-self:flex-start}
+.op-vistas button{display:inline-flex;align-items:center;gap:5px;border:none;background:transparent;border-radius:999px;
+  padding:6px 12px;cursor:pointer;font:600 12.5px 'Plus Jakarta Sans',sans-serif;color:var(--ink-soft)}
+.op-vistas button.is-on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+
+@media(prefers-reduced-motion:reduce){
+  .tb-card,.tb-card:hover,.tb-vuelo .tb-card{transition:none;transform:none}
+  .tb-velo{animation:none}
+}

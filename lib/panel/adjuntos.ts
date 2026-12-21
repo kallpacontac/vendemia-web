@@ -63,7 +63,7 @@ export function problemaDeArchivo(file: File): string | null {
 export async function subirAdjunto(
   file: File,
   companyId: string,
-  destino: 'chat' | 'notas' = 'chat',
+  destino: 'chat' | 'notas' | 'tareas' = 'chat',
 ): Promise<Adjunto> {
   const problema = problemaDeArchivo(file);
   if (problema) throw new Error(problema);

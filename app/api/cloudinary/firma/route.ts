@@ -119,11 +119,19 @@ export async function POST(req: Request) {
    * catálogo: son ficheros de conversaciones, no fotos de producto, y
    * mezclados en la misma carpeta no hay forma de limpiar unos sin tocar los
    * otros. `brand/` guarda logos y fotos de perfil ya normalizados. `notas/`,
-   * lo que Mia manda con el saludo y el cierre (Ajustes). Solo estos cuatro
-   * valores son posibles: el destino no llega nunca a la ruta tal cual.
+   * lo que Mia manda con el saludo y el cierre (Ajustes). `tareas/`, las fotos
+   * y documentos de los post-its (avisos 0008). Solo estos cinco valores son posibles: el destino no llega nunca a la ruta tal cual.
    */
   const clase =
-    destino === 'chat' ? 'chat' : destino === 'brand' ? 'brand' : destino === 'notas' ? 'notas' : 'catalog';
+    destino === 'chat'
+      ? 'chat'
+      : destino === 'brand'
+        ? 'brand'
+        : destino === 'notas'
+          ? 'notas'
+          : destino === 'tareas'
+            ? 'tareas'
+            : 'catalog';
   const folder = `${clase}/${companyId}`;
 
   /**
