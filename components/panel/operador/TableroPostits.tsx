@@ -24,12 +24,14 @@
  * el orden a mano, las columnas propias y los adjuntos esperan (FALTA_TABLERO).
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, Bell, Check, CheckCircle2, Circle, FileText, GripVertical, Paperclip, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bell, CalendarDays, Check, CheckCircle2, Circle, FileText, GripVertical, MapPin, Paperclip, Pencil, Phone, Plus, Repeat, Trash2, Users, Video, X } from 'lucide-react';
 import { problemaDeArchivo, subirAdjunto } from '@/lib/panel/adjuntos';
 import { fechaCorta, hora12 } from '@/lib/panel/operador/herramientas';
+import { rangoHoras } from '@/lib/panel/dia/evento';
 import {
   COLORES,
   FALTA_TABLERO,
+  NOMBRE_TIPO,
   SIGNIFICADO,
   cambiarTarea,
   guardarColumnas,
@@ -77,7 +79,8 @@ function chipDe(t: Tarea, col: Columna, hoy: string): { texto: string; tono: 'ma
   if (t.hecha || !t.fecha) return null;
   if (t.fecha < hoy) return { texto: `Atrasado · ${fechaCorta(t.fecha)}`, tono: 'mal' };
   // La hora solo cuenta si hay aviso: un post-it rápido no tiene hora de verdad (queda a las 9:00).
-  const hora = t.avisoMin !== null && t.hora ? hora12(t.hora) : '';
+  // Una reunión o un evento con duración: el rango («4:00–5:30 pm»).
+  const hora = t.avisoMin !== null && t.hora ? (t.tipo !== 'tarea' && t.duracionMin ? rangoHoras(t.hora, t.duracionMin) : hora12(t.hora)) : '';
   if (col.tipo === 'hoy' || col.tipo === 'manana') return hora ? { texto: hora, tono: col.tipo === 'hoy' ? 'aviso' : 'neutro' } : null;
   return { texto: `${fechaCorta(t.fecha)}${hora ? ` ${hora}` : ''}`, tono: t.fecha === hoy ? 'aviso' : 'neutro' };
 }
@@ -122,6 +125,7 @@ export default function TableroPostits({
   alAgregar,
   alRecargar,
   ficha,
+  versionColumnas = 0,
 }: {
   companyId: string;
   usuario: string;
@@ -132,6 +136,8 @@ export default function TableroPostits({
   alRecargar: () => void;
   /** La ficha entera del post-it (editar, Hecho, Prepárame, borrar): la pone quien conoce el resto de Mia. */
   ficha: (t: Tarea, cerrar: () => void) => ReactNode;
+  /** Sube cuando alguien de fuera (el dictado) agrega columnas: se vuelven a leer. */
+  versionColumnas?: number;
 }) {
   const manana = otroDia(hoy, 1);
   const listo = tableroListo();
@@ -151,7 +157,7 @@ export default function TableroPostits({
     return () => {
       vivo = false;
     };
-  }, [companyId]);
+  }, [companyId, versionColumnas]);
 
   // Sin la 0008 no hay dónde guardar las propias: no se enseñan.
   const visibles = useMemo(() => (cols ?? []).filter((c) => listo || c.tipo !== 'propia'), [cols, listo]);
@@ -647,9 +653,25 @@ function Tarjeta({
         <b>{t.titulo}</b>
       </div>
       {lineas.length > 0 && <p className="tb-card__detalle">{lineas[0].length > 90 ? `${lineas[0].slice(0, 89)}…` : lineas[0]}</p>}
-      {(chip || t.avisoMin !== null || t.adjuntos.length > 0) && (
+      {(chip || t.avisoMin !== null || t.adjuntos.length > 0 || t.tipo !== 'tarea' || t.deRutina) && (
         <div className="tb-card__pie">
+          {t.tipo !== 'tarea' && (
+            <span className="tb-tipo" title={NOMBRE_TIPO[t.tipo]}>
+              {t.tipo === 'reunion' ? <Users size={11} /> : t.tipo === 'llamada' ? <Phone size={11} /> : <CalendarDays size={11} />}
+              {NOMBRE_TIPO[t.tipo]}
+            </span>
+          )}
           {chip && <span className={`op-chip op-chip--${chip.tono}`}>{chip.texto}</span>}
+          {t.enlace && (
+            <span title="Con Meet">
+              <Video size={11} />
+            </span>
+          )}
+          {t.deRutina && (
+            <span title="De tu rutina: se repite">
+              <Repeat size={11} />
+            </span>
+          )}
           {t.fecha && t.avisoMin !== null && !t.hecha && (
             <span title={`Aviso ${t.avisoMin} min antes`}>
               <Bell size={11} />
@@ -658,6 +680,11 @@ function Tarjeta({
           {t.adjuntos.length > 0 && (
             <span title={`${t.adjuntos.length} adjunto${t.adjuntos.length > 1 ? 's' : ''}`}>
               <Paperclip size={11} /> {t.adjuntos.length}
+            </span>
+          )}
+          {t.lugar && (
+            <span className="tb-lugar" title={t.lugar}>
+              <MapPin size={11} /> {t.lugar}
             </span>
           )}
         </div>

@@ -1,5 +1,5 @@
 /**
- * POST /api/asistente/evento · { company_id, clave, titulo, descripcion, inicio, fin, invitados, meet }
+ * POST /api/asistente/evento · { company_id, clave, titulo, descripcion, inicio, fin, invitados, meet, aviso_google?, lugar? }
  *   → { status: 'ok', meet?, enlace? } | { status: 'sin_google' | 'sin_permiso' | 'error', motivo? }
  *
  * El evento de Google Calendar de una demo/cita que la persona CONFIRMÓ en la
@@ -29,6 +29,8 @@ const Cuerpo = z.object({
   meet: z.boolean(),
   /** Minutos del aviso de Google; null = ninguno (el post-it ya avisa por el panel). */
   aviso_google: z.number().int().min(0).max(10080).nullable().default(60),
+  /** Dónde, si no es por Meet («Mi día», 0009). */
+  lugar: z.string().max(200).optional(),
 });
 
 export async function POST(req: Request) {
@@ -63,6 +65,7 @@ export async function POST(req: Request) {
       invitados: [...new Set(c.invitados.map((e) => e.trim().toLowerCase()))],
       meet: c.meet,
       avisoMin: c.aviso_google,
+      lugar: c.lugar?.trim() || undefined,
     });
     return responder(r);
   } catch (e) {

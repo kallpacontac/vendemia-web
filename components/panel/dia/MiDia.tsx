@@ -11,22 +11,26 @@
  *   1. Capturar: se dicta o se escribe todo junto («el jueves a las 4 reunión con
  *      el distribuidor, llevar la lista de precios»). La IA lo parte en post-its
  *      con título, descripción, día, hora y color (/api/dia/ordenar), y se
- *      guardan con un toque. Como Todoist Ramble, sin formularios.
+ *      guardan con un toque. Como Todoist Ramble, sin formularios. Reuniones,
+ *      llamadas y eventos llevan duración, lugar, invitados y Meet (Captura.tsx);
+ *      lo que se repite va a «Mi rutina» (Rutina.tsx, avisos 0009).
  *   2. Planear: el tablero por días (TableroPostits), arrastrando.
  *   3. Hacer: el primero de Hoy es «Ahora».
  *   4. Cerrar el día: lo que hiciste y lo que quedó pasa a mañana (Sunsama).
  *
  * Cada persona ve solo sus post-its (RLS de avisos 0007).
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Mic, Moon, Square, X } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { CalendarPlus, Moon, Repeat, Video, X } from 'lucide-react';
 import { useSesion } from '@/components/panel/Sesion';
-import { supabase } from '@/lib/supabase/client';
 import TableroPostits from '@/components/panel/operador/TableroPostits';
 import { Postit, sePrepara } from '@/components/panel/operador/Operador';
 import { preguntarAlAsistente } from '@/components/panel/operador/abrir';
-import { useDictado } from '@/lib/panel/operador/useDictado';
-import { COLORES, SIGNIFICADO, cambiarTarea, guardarTarea, leerTareas, type Color, type Tarea } from '@/lib/panel/operador/tareas';
+import { DURACION_TIPO, cambiarTarea, eventosListos, guardarTarea, leerTareas, type Tarea, type TipoTarea } from '@/lib/panel/operador/tareas';
+import { estadoGoogle, llevarAGoogle, motivoGoogle, rangoHoras, type EstadoGoogle } from '@/lib/panel/dia/evento';
+import Captura, { Duracion, TiposDeTarea } from './Captura';
+import Rutina from './Rutina';
 import { serif, sans } from './fuentes';
 import './dia.css';
 
@@ -42,6 +46,9 @@ export default function MiDia() {
   const [tareas, setTareas] = useState<Tarea[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cierre, setCierre] = useState(false);
+  const [rutina, setRutina] = useState(false);
+  const [google, setGoogle] = useState<EstadoGoogle | null>(null);
+  const [versionColumnas, setVersionColumnas] = useState(0);
 
   // Con las hechas de los últimos 7 días: «Hecho» y el avance de hoy salen de ahí.
   const cargar = useCallback(async () => {
@@ -56,6 +63,9 @@ export default function MiDia() {
   useEffect(() => {
     void cargar();
   }, [cargar]);
+  useEffect(() => {
+    if (companyId) void estadoGoogle(companyId).then(setGoogle);
+  }, [companyId]);
   // Al volver a la pestaña: Mia o el celular pudieron crear algo mientras tanto.
   useEffect(() => {
     const alVolver = () => document.visibilityState === 'visible' && void cargar();
@@ -103,13 +113,23 @@ export default function MiDia() {
           )}
           {tareas && (
             <div className="dia-acciones">
+              <button className="dia-btn" onClick={() => setRutina(true)}>
+                <Repeat size={14} strokeWidth={1.6} /> Mi rutina
+              </button>
               <button className="dia-btn" onClick={() => setCierre(true)}>
                 <Moon size={14} strokeWidth={1.6} /> Cerrar el día
               </button>
             </div>
           )}
         </div>
-        <Captura companyId={companyId} alGuardar={agregar} />
+        <Captura
+          companyId={companyId}
+          usuario={usuario}
+          google={google}
+          alGuardar={agregar}
+          alRutina={() => void cargar()}
+          alColumnas={() => setVersionColumnas((v) => v + 1)}
+        />
       </header>
 
       {error && <div className="dia-error">{error}</div>}
@@ -125,248 +145,137 @@ export default function MiDia() {
           alCambiar={cambiar}
           alAgregar={(t) => agregar([t])}
           alRecargar={() => void cargar()}
+          versionColumnas={versionColumnas}
           ficha={(t, cerrar) => (
-            <Postit
-              key={t.id}
-              t={t}
-              conEdicion
-              companyId={companyId}
-              alCambiar={cambiar}
-              alBorrar={() => {
-                quitar(t.id);
-                cerrar();
-              }}
-              alPreparar={
-                sePrepara(t)
-                  ? () => {
-                      cerrar();
-                      preguntarAlAsistente(`Prepárame para «${t.titulo}»`);
-                    }
-                  : undefined
-              }
-            />
+            <>
+              <FichaEvento key={`e${t.id}`} companyId={companyId} t={t} google={google} alCambiar={cambiar} />
+              <Postit
+                key={t.id}
+                t={t}
+                conEdicion
+                companyId={companyId}
+                alCambiar={cambiar}
+                alBorrar={() => {
+                  quitar(t.id);
+                  cerrar();
+                }}
+                alPreparar={
+                  sePrepara(t)
+                    ? () => {
+                        cerrar();
+                        preguntarAlAsistente(`Prepárame para «${t.titulo}»`);
+                      }
+                    : undefined
+                }
+              />
+            </>
           )}
         />
       )}
 
+      {rutina && <Rutina companyId={companyId} usuario={usuario} google={google} alCambiar={() => void cargar()} alCerrar={() => setRutina(false)} />}
       {cierre && tareas && <CierreDelDia tareas={lista} hoy={hoy} manana={manana} alCambiar={cambiar} alCerrar={() => setCierre(false)} />}
     </div>
   );
 }
 
-/* ── Capturar: dictar o escribir, la IA lo ordena, se guarda con un toque ── */
+/* ── La ficha de una reunión, llamada o evento ─────────────────────────── */
 
-interface Borrador {
-  id: number;
-  titulo: string;
-  detalle: string;
-  fecha: string | null;
-  hora: string | null;
-  avisoMin: number | null;
-  color: Color;
-}
+export function FichaEvento({ companyId, t, google, alCambiar }: { companyId: string; t: Tarea; google: EstadoGoogle | null; alCambiar: (t: Tarea) => void }) {
+  const [lugar, setLugar] = useState(t.lugar ?? '');
+  const [meet, setMeet] = useState(t.tipo === 'reunion');
+  const [ocupado, setOcupado] = useState(false);
+  const [aviso, setAviso] = useState<string | null>(null);
+  useEffect(() => setLugar(t.lugar ?? ''), [t.lugar]);
+  if (!eventosListos() || t.hecha) return null;
+  const conHora = !!(t.fecha && t.hora && t.avisoMin !== null);
 
-let siguienteId = 1;
-const conId = (b: Omit<Borrador, 'id'>): Borrador => ({ ...b, id: siguienteId++ });
-/** Sin IA (o si falla): lo escrito, tal cual, en un post-it sin día. */
-const comoEsta = (texto: string): Borrador => conId({ titulo: texto.slice(0, 120), detalle: texto.length > 120 ? texto : '', fecha: null, hora: null, avisoMin: null, color: 'amarillo' });
-
-export function Captura({ companyId, alGuardar }: { companyId: string; alGuardar: (t: Tarea[]) => void }) {
-  const [texto, setTexto] = useState('');
-  const [borradores, setBorradores] = useState<Borrador[]>([]);
-  const [ocupado, setOcupado] = useState<'ordenando' | 'guardando' | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const caja = useRef<HTMLTextAreaElement>(null);
-
-  const ordenarTexto = async (crudo: string) => {
-    const limpio = crudo.trim();
-    if (!limpio || ocupado) return;
-    setOcupado('ordenando');
-    setError(null);
-    try {
-      const jwt = (await supabase().auth.getSession()).data.session?.access_token;
-      const r = await fetch('/api/dia/ordenar', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${jwt ?? ''}` },
-        body: JSON.stringify({ company_id: companyId, texto: limpio.slice(0, 3000) }),
-      });
-      const j = (await r.json().catch(() => ({}))) as { status?: string; borradores?: Omit<Borrador, 'id'>[] };
-      if (j.status === 'ok' && j.borradores?.length) setBorradores((b) => [...b, ...j.borradores!.map(conId)]);
-      else if (j.status === 'demasiados') {
-        setError('Muchas seguidas: espera unos minutos. Mientras, lo dejé tal cual.');
-        setBorradores((b) => [...b, comoEsta(limpio)]);
-      } else setBorradores((b) => [...b, comoEsta(limpio)]);
-      setTexto('');
-    } catch {
-      setBorradores((b) => [...b, comoEsta(limpio)]);
-      setTexto('');
-    }
-    setOcupado(null);
+  const guardar = async (c: { tipo?: TipoTarea; duracionMin?: number | null; lugar?: string | null }) => {
+    setOcupado(true);
+    setAviso(null);
+    const r = await guardarTarea(companyId, {
+      id: t.id,
+      titulo: t.titulo,
+      detalle: t.detalle,
+      color: t.color,
+      fecha: t.fecha,
+      hora: t.hora,
+      avisoMin: t.avisoMin,
+      leadId: t.leadId,
+      invitados: t.invitados,
+      ...c,
+    });
+    setOcupado(false);
+    if (typeof r === 'string') setAviso(r);
+    else alCambiar(r);
+  };
+  const aGoogle = async () => {
+    setOcupado(true);
+    setAviso(null);
+    const r = await llevarAGoogle(companyId, t, meet && t.tipo !== 'evento');
+    setOcupado(false);
+    if (r.status === 'ok' && r.tarea) alCambiar(r.tarea);
+    else setAviso(motivoGoogle(r));
   };
 
-  const dictado = useDictado(
-    (dicho) => {
-      setTexto(dicho);
-      void ordenarTexto(dicho);
-    },
-    () => caja.current?.focus(),
-  );
-
-  const cambiar = (id: number, c: Partial<Borrador>) => setBorradores((l) => l.map((b) => (b.id === id ? { ...b, ...c } : b)));
-  const guardarTodos = async () => {
-    setOcupado('guardando');
-    const hechas: Tarea[] = [];
-    const quedan: Borrador[] = [];
-    let fallo: string | null = null;
-    for (const b of borradores) {
-      const r = await guardarTarea(companyId, {
-        titulo: b.titulo,
-        detalle: b.detalle,
-        color: b.color,
-        fecha: b.fecha,
-        hora: b.hora,
-        avisoMin: b.fecha && b.hora ? b.avisoMin ?? 60 : null,
-      });
-      if (typeof r === 'string') {
-        fallo = r;
-        quedan.push(b);
-      } else hechas.push(r);
-    }
-    alGuardar(hechas);
-    setBorradores(quedan);
-    setError(fallo);
-    setOcupado(null);
-  };
-
-  const hoy = hoyLima();
   return (
-    <section className="dia-captura" aria-label="Anotar pendientes">
-      <div className="dia-captura__fila">
-        <textarea
-          ref={caja}
-          rows={2}
-          value={dictado.escuchando ? dictado.parcial : texto}
-          readOnly={dictado.escuchando || ocupado === 'ordenando'}
-          onChange={(e) => setTexto(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-              void ordenarTexto(texto);
-            }
-          }}
-          placeholder={
-            dictado.escuchando
-              ? 'Te escucho. Toca ■ cuando termines.'
-              : 'Dicta o escribe todo junto: «el jueves a las 4 reunión con el distribuidor, llevar la lista de precios, y mañana pagar la luz»'
-          }
-          aria-label="Lo que tienes pendiente"
-        />
-        {dictado.escuchando ? (
-          <>
-            <button className="dia-mic" onClick={dictado.cancelar} aria-label="Cancelar el dictado" title="Cancelar">
-              <X size={18} strokeWidth={1.6} />
-            </button>
-            <button className="dia-mic is-on" onClick={dictado.terminar} aria-label="Terminar de dictar" title="Terminar">
-              <Square size={15} fill="currentColor" />
-            </button>
-          </>
-        ) : texto.trim() ? (
-          <button className="dia-ordenar" onClick={() => void ordenarTexto(texto)} disabled={ocupado === 'ordenando'}>
-            {ocupado === 'ordenando' ? 'Ordenando…' : 'Ordenar'}
-          </button>
-        ) : (
-          <button className="dia-mic" onClick={dictado.empezar} aria-label="Dictar" title="Dictar" disabled={ocupado === 'ordenando'}>
-            <Mic size={19} strokeWidth={1.6} />
-          </button>
-        )}
-      </div>
-      {ocupado === 'ordenando' && <p className="dia-captura__nota">Separando lo que dijiste en post-its…</p>}
-      {dictado.aviso && (
-        <button className="dia-captura__nota dia-captura__nota--aviso" onClick={dictado.quitarAviso}>
-          {dictado.aviso}
-        </button>
-      )}
-      {error && <p className="dia-captura__nota dia-captura__nota--mal">{error}</p>}
-
-      {borradores.length > 0 && (
-        <div className="dia-borradores">
-          <div className="dia-borradores__cab">
-            <span>
-              {borradores.length === 1 ? 'Revisa y guarda' : `Salieron ${borradores.length}. Revisa y guarda`}
-            </span>
-            <button className="dia-btn dia-btn--tinta" onClick={() => void guardarTodos()} disabled={ocupado === 'guardando'}>
-              <Check size={14} strokeWidth={1.8} /> {ocupado === 'guardando' ? 'Guardando…' : borradores.length === 1 ? 'Guardar' : `Guardar los ${borradores.length}`}
-            </button>
-            <button className="dia-btn" onClick={() => setBorradores([])} disabled={ocupado === 'guardando'}>
-              Descartar
-            </button>
-          </div>
-          <div className="dia-borradores__lista">
-            {borradores.map((b) => (
-              <article key={b.id} className={`dia-borrador op-postit--${b.color}`}>
-                <button className="dia-borrador__quitar" onClick={() => setBorradores((l) => l.filter((x) => x.id !== b.id))} aria-label="Quitar este">
-                  <X size={13} />
-                </button>
-                <textarea
-                  className="dia-borrador__titulo"
-                  value={b.titulo}
-                  rows={b.titulo.length > 30 ? 2 : 1}
-                  maxLength={120}
-                  onChange={(e) => cambiar(b.id, { titulo: e.target.value.replace(/\n/g, ' ') })}
-                  aria-label="Título"
-                />
-                <textarea
-                  className="dia-borrador__detalle"
-                  value={b.detalle}
-                  rows={Math.min(4, Math.max(1, Math.ceil(b.detalle.length / 42)))}
-                  maxLength={1500}
-                  placeholder="Descripción (opcional)"
-                  onChange={(e) => cambiar(b.id, { detalle: e.target.value })}
-                  aria-label="Descripción"
-                />
-                <div className="dia-borrador__dia">
-                  {[
-                    { f: hoy, t: 'Hoy' },
-                    { f: otroDia(hoy, 1), t: 'Mañana' },
-                  ].map((o) => (
-                    <button key={o.t} className={b.fecha === o.f ? 'is-on' : ''} onClick={() => cambiar(b.id, { fecha: o.f })}>
-                      {o.t}
-                    </button>
-                  ))}
-                  <input
-                    type="date"
-                    min={hoy}
-                    value={b.fecha ?? ''}
-                    onChange={(e) => cambiar(b.id, { fecha: e.target.value || null, ...(e.target.value ? {} : { hora: null }) })}
-                    aria-label="Día"
-                    className={b.fecha && b.fecha > otroDia(hoy, 1) ? 'is-on' : ''}
-                  />
-                  <button className={!b.fecha ? 'is-on' : ''} onClick={() => cambiar(b.id, { fecha: null, hora: null })}>
-                    Sin día
-                  </button>
-                </div>
-                <div className="dia-borrador__pie">
-                  {b.fecha && (
-                    <input type="time" step={300} value={b.hora ?? ''} onChange={(e) => cambiar(b.id, { hora: e.target.value || null })} aria-label="Hora" />
+    <section className="dia-ficha-evento" aria-label="Reunión o evento">
+      <TiposDeTarea tipo={t.tipo} cambiar={(tipo) => void guardar({ tipo, duracionMin: t.duracionMin ?? DURACION_TIPO[tipo] })} />
+      {t.tipo !== 'tarea' && (
+        <>
+          <p className="dia-ficha-evento__cuando">
+            {t.fecha ? conMayuscula(enLima(t.fecha, { weekday: 'long', day: 'numeric', month: 'long' })) : 'Sin día'}
+            {conHora && t.hora ? ` · ${rangoHoras(t.hora, t.duracionMin)}` : ''}
+          </p>
+          {conHora && (
+            <div className="dia-borrador__pie">
+              <Duracion min={t.duracionMin} cambiar={(m) => void guardar({ duracionMin: m })} />
+            </div>
+          )}
+          <input
+            className="dia-linea"
+            value={lugar}
+            maxLength={200}
+            placeholder="Lugar (opcional)"
+            onChange={(e) => setLugar(e.target.value)}
+            onBlur={() => lugar.trim() !== (t.lugar ?? '') && void guardar({ lugar: lugar.trim() || null })}
+            aria-label="Lugar"
+          />
+          <div className="dia-ficha-evento__enlaces">
+            {t.enlace && (
+              <a className="dia-btn dia-btn--tinta" href={t.enlace} target="_blank" rel="noopener noreferrer">
+                <Video size={14} strokeWidth={1.6} /> Entrar al Meet
+              </a>
+            )}
+            {t.googleEvento ? (
+              <a className="dia-btn" href={t.googleEvento} target="_blank" rel="noopener noreferrer">
+                <CalendarPlus size={14} strokeWidth={1.6} /> Ver en Google Calendar
+              </a>
+            ) : (
+              conHora &&
+              google === 'conectado' && (
+                <>
+                  {t.tipo !== 'evento' && (
+                    <label className="dia-marcas">
+                      <input type="checkbox" checked={meet} onChange={(e) => setMeet(e.target.checked)} /> Con Meet
+                    </label>
                   )}
-                  <div className="dia-colores" role="radiogroup" aria-label="Color">
-                    {COLORES.map((c) => (
-                      <button
-                        key={c}
-                        role="radio"
-                        aria-checked={c === b.color}
-                        title={SIGNIFICADO[c]}
-                        className={`op-punto op-punto--${c} ${c === b.color ? 'is-on' : ''}`}
-                        onClick={() => cambiar(b.id, { color: c })}
-                      />
-                    ))}
-                  </div>
-                </div>
-              </article>
-            ))}
+                  <button className="dia-btn" onClick={() => void aGoogle()} disabled={ocupado}>
+                    <CalendarPlus size={14} strokeWidth={1.6} /> {ocupado ? 'Creando…' : 'Llevar a Google Calendar'}
+                  </button>
+                </>
+              )
+            )}
           </div>
-        </div>
+          {!t.googleEvento && conHora && google === 'sin_conectar' && (
+            <p className="dia-pista">
+              Para el Meet y el calendario, <Link href="/panel/configuracion">conecta Google Calendar</Link>.
+            </p>
+          )}
+          {!conHora && <p className="dia-pista">Ponle hora (Editar, abajo) para llevarlo al calendario.</p>}
+        </>
       )}
+      {aviso && <p className="dia-captura__nota dia-captura__nota--mal">{aviso}</p>}
     </section>
   );
 }

@@ -220,7 +220,7 @@ export const ocupadoCacheado = (slug: string, desde: string, hasta: string) =>
  */
 export async function crearEventoDelPanel(
   companyId: string,
-  ev: { clave: string; titulo: string; descripcion: string; inicio: string; fin: string; invitados: string[]; meet: boolean; avisoMin: number | null },
+  ev: { clave: string; titulo: string; descripcion: string; inicio: string; fin: string; invitados: string[]; meet: boolean; avisoMin: number | null; lugar?: string },
 ): Promise<{ status: 'ok'; meet?: string; enlace?: string } | { status: 'sin_google' | 'error'; motivo?: string }> {
   if (!configGoogle().listo) return { status: 'sin_google' };
   let token: string | undefined;
@@ -242,6 +242,7 @@ export async function crearEventoDelPanel(
     // El aviso de Google: 1 h antes en las demos (19-dic). En los post-its ninguno: ya avisa el panel.
     reminders: { useDefault: false, overrides: ev.avisoMin === null ? [] : [{ method: 'popup', minutes: ev.avisoMin }] },
     source: { title: 'Vendemia', url: `${configGoogle().sitio}/panel/agenda` },
+    ...(ev.lugar ? { location: ev.lugar } : {}),
   };
   if (ev.meet) cuerpo.conferenceData = { createRequest: { requestId: id, conferenceSolutionKey: { type: 'hangoutsMeet' } } };
   try {

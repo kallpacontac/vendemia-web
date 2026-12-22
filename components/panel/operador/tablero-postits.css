@@ -83,6 +83,10 @@ p.tb-vacia.tb-col{justify-content:flex-start;font-size:15px}
 .tb-card__detalle{margin:0 0 0 27px;font:400 13px/1.45 var(--sans,inherit);color:var(--tinta-2);overflow-wrap:anywhere}
 .tb-card__pie{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-left:27px;font:400 12px/1 var(--sans,inherit);color:var(--tinta-2)}
 .tb-card__pie > span:not(.op-chip){display:inline-flex;align-items:center;gap:3px}
+/* Reunión, llamada, evento: en versalitas de texto, sin píldora. */
+.tb-card .tb-tipo{gap:4px;font:500 10.5px/1 var(--sans,inherit);letter-spacing:.08em;text-transform:uppercase;color:var(--tinta)}
+.tb-card .tb-lugar{display:block;flex-basis:100%;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.tb-card .tb-lugar svg{vertical-align:-1px;margin-right:2px}
 /* Fecha y hora como texto, no como píldora. */
 .tb-card .op-chip{padding:0;background:none;border-radius:0;font:500 12px/1 var(--sans,inherit);font-variant-numeric:tabular-nums}
 .tb-card .op-chip--mal{color:#A33A22}

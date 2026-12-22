@@ -1,5 +1,5 @@
 /**
- * POST /api/dia/ordenar · { company_id, texto } → { status: 'ok', borradores } | { status: 'sin_ia' | … }
+ * POST /api/dia/ordenar · { company_id, texto } → { status: 'ok', borradores, rutina, columnas } | { status: 'sin_ia' | … }
  *
  * Lo dictado o escrito en «Mi día», partido en post-its con título, descripción,
  * día, hora, aviso y color (lib/panel/dia/capturar.ts). No guarda nada.
