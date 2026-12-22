@@ -147,6 +147,16 @@ export function redactar(eventos: EventoPendiente[]): Mensaje {
   const prefijo = e.negocio ? `${e.negocio} · ` : '';
   const tag = `${e.company_id}:${e.tipo}`;
 
+  // La daily de Mia (datos 0054): el texto ya viene escrito en la base, igual que el de WhatsApp.
+  if (e.datos.clase === 'daily') {
+    return {
+      title: String(e.datos.titulo ?? 'Mia: ¿vemos el día?'),
+      body: String(e.datos.cuerpo ?? ''),
+      url: typeof e.datos.url === 'string' && e.datos.url.startsWith('/panel/') ? e.datos.url : '/panel/dia/daily',
+      tag: `${e.company_id}:daily`,
+    };
+  }
+
   // Recordatorio: un comprobante de la página lleva 15 min sin revisar (tu-pagina 0032). Va solo y
   // también por correo (/api/avisos/despachar), porque el cliente está esperando.
   if (e.datos.clase === 'comprobante_esperando') {
@@ -658,7 +668,7 @@ export function planificar(eventos: EventoPendiente[], resumenes: Resumen[]): En
   for (const e of eventos) {
     for (const d of e.destinos) {
       // Una mesa llamando no se mezcla con las reservas o la agenda del mismo tipo de aviso.
-      const aparte: Record<string, string> = { web_mesa: 'mesa', comprobante_esperando: 'espera', lector: 'lector', por_cobrar: 'por_cobrar', cobro: 'cobro', corregido: 'corregido' };
+      const aparte: Record<string, string> = { web_mesa: 'mesa', comprobante_esperando: 'espera', lector: 'lector', por_cobrar: 'por_cobrar', cobro: 'cobro', corregido: 'corregido', daily: 'daily' };
       const clave = `${d.id}|${e.company_id}|${aparte[String(e.datos.clase)] ?? e.tipo}`;
       const g = grupos.get(clave) ?? { destino: d, eventos: [] };
       g.eventos.push(e);

@@ -1,0 +1,141 @@
+/* ═══════════════════════════════════════════════════════════════
+   LA DAILY (Daily.tsx) · la misma agenda de papel que «Mi día»
+   ─────────────────────────────────────────────────────────────
+   Una columna angosta (se abre desde el aviso, casi siempre en el
+   celular). Instrument Serif para lo que se dice, Instrument Sans
+   400/500 para lo que se lee. Nada en 700. Tinta para el botón
+   principal; el naranja de la marca solo en el micrófono encendido.
+   Sin degradados. Cada bloque separado por una línea, no por cajas.
+   ═══════════════════════════════════════════════════════════════ */
+.main--daily .wrap{max-width:none}
+.dly{
+  --papel:#F2EEE5; --papel-claro:#FAF8F3; --papel-hondo:#E8E3D7;
+  --tinta:#1D1C19; --tinta-2:#55524A; --tinta-3:#8C877C; --linea:#DAD4C6;
+  --acento:var(--brand,#FF4900); --ok:#3B6E36; --mal:#A33A22;
+  --serif:var(--dia-serif),'Iowan Old Style','Times New Roman',serif;
+  --sans:var(--dia-sans),'Segoe UI',system-ui,sans-serif;
+  --curva:cubic-bezier(.2,.7,.2,1);
+  max-width:720px;margin:0 auto;width:100%;
+  font-family:var(--sans);font-weight:400;color:var(--tinta);
+  background:var(--papel);border-radius:22px;padding:clamp(20px,3vw,40px);
+  display:flex;flex-direction:column;gap:22px;-webkit-font-smoothing:antialiased
+}
+.dly button,.dly input,.dly textarea{font-family:var(--sans)}
+.dly b{font-weight:500}
+
+/* ── Cabecera ───────────────────────────────────────────────── */
+.dly-cab__fila{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+.dly-momentos{display:inline-flex;padding:3px;border-radius:999px;background:var(--papel-hondo)}
+.dly-momentos button{padding:7px 14px;border:none;border-radius:999px;background:transparent;font:500 13px/1 var(--sans);color:var(--tinta-2);cursor:pointer}
+.dly-momentos .is-on{background:var(--papel-claro);color:var(--tinta);box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.dly-icono{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;border:1px solid var(--linea);background:transparent;color:var(--tinta-2);cursor:pointer}
+.dly-icono:hover{border-color:var(--tinta);color:var(--tinta)}
+.dly-cab h1{margin:0;font:400 clamp(38px,6vw,58px)/.98 var(--serif);letter-spacing:-.02em}
+.dly-sub{margin:12px 0 0;max-width:46ch;font-size:15px;line-height:1.55;color:var(--tinta-2)}
+
+.dly-eyebrow{margin:0 0 12px;font:500 11px/1 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--tinta-3)}
+.dly-texto{margin:0 0 10px;font-size:15px;line-height:1.55;color:var(--tinta-2)}
+.dly-nota{margin:8px 0 0;padding:0;border:none;background:none;text-align:left;font-size:12.5px;line-height:1.5;color:var(--tinta-3)}
+.dly-nota--boton{cursor:pointer;color:var(--tinta-2)}
+.dly-error{padding:10px 14px;border-left:2px solid var(--mal);background:var(--papel-claro);font-size:13.5px;color:var(--mal)}
+.dly-cargando{padding:28px 0;border-top:1px solid var(--linea);font:italic 400 20px var(--serif);color:var(--tinta-3)}
+.dly-enlace{flex:none;padding:0;border:none;background:none;font:500 13px/1.3 var(--sans);color:var(--tinta);text-decoration:underline;text-decoration-color:var(--linea);text-underline-offset:3px;cursor:pointer}
+.dly-enlace:hover{text-decoration-color:var(--tinta)}
+
+/* ── Bloques ────────────────────────────────────────────────── */
+.dly-bloque{padding-top:18px;border-top:1px solid var(--linea)}
+.dly-bloque--ayer .dly-texto{font:400 italic 21px/1.3 var(--serif);color:var(--tinta)}
+.dly-h2{margin:0 0 12px;font:400 26px/1.15 var(--serif);letter-spacing:-.01em}
+.dly-h2 em{display:block;margin-top:4px;font-size:.66em;color:var(--tinta-2)}
+.dly-grupo{margin-top:16px}
+.dly-grupo__titulo{margin:0 0 6px;font:400 italic 18px/1.2 var(--serif);color:var(--tinta)}
+
+.dly-lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.dly-lista li{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px dashed var(--linea);font-size:14.5px;line-height:1.4}
+.dly-lista li:last-child{border-bottom:none}
+.dly-lista li > span{flex:1;min-width:0}
+.dly-lista small{display:block;margin-top:2px;font-size:13px;color:var(--tinta-3)}
+.dly-hora{flex:none !important;width:84px;font-variant-numeric:tabular-nums;color:var(--tinta-2)}
+.dly-lista--simple li{justify-content:flex-start}
+.dly-lista--hechas li{color:var(--tinta-3);text-decoration:line-through;text-decoration-color:var(--linea)}
+
+.dly-checks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.dly-checks label{display:flex;align-items:flex-start;gap:12px;padding:9px 0;font-size:15px;line-height:1.4;cursor:pointer}
+.dly-checks input{flex:none;width:18px;height:18px;margin-top:1px;accent-color:var(--tinta)}
+.dly-checks span{flex:1;min-width:0}
+.dly-checks small{flex:none;font-size:12.5px;color:var(--tinta-3)}
+.dly-atrasado{color:var(--mal) !important}
+
+/* ── Dictar ─────────────────────────────────────────────────── */
+.dly-dictar{display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px;padding:12px 12px 12px 16px;border-radius:16px;background:var(--papel-claro);border:1px solid var(--linea)}
+.dly-dictar textarea{flex:1;min-width:0;min-height:52px;resize:none;border:none;outline:none;background:transparent;font:400 16px/1.5 var(--sans);color:var(--tinta)}
+.dly-dictar textarea::placeholder{color:var(--tinta-3)}
+.dly-dictar__btns{display:flex;gap:6px}
+.dly-dictar .dly-nota{flex-basis:100%;margin:0}
+.dly-mic{flex:none;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;border:1px solid var(--linea);background:#fff;color:var(--tinta);cursor:pointer}
+.dly-mic:hover{border-color:var(--tinta)}
+.dly-mic.is-on{background:var(--acento);border-color:var(--acento);color:#fff;animation:dly-pulso 1.4s ease-in-out infinite}
+@keyframes dly-pulso{0%,100%{box-shadow:0 0 0 0 rgba(255,73,0,.25)}50%{box-shadow:0 0 0 9px rgba(255,73,0,0)}}
+.dly-bloque > .dly-btn{margin-top:10px}
+
+.dly-borradores{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.dly-borrador{position:relative;display:flex;flex-direction:column;gap:2px;padding:10px 36px 10px 12px;background:var(--pi);border-radius:3px 3px 12px 3px;
+  box-shadow:0 6px 12px -10px rgba(70,55,10,.45);animation:dly-cae .28s var(--curva) both}
+.dly-borrador span{font:500 14.5px/1.35 var(--sans)}
+.dly-borrador small{font-size:12px;color:var(--tinta-2)}
+.dly-borrador button{position:absolute;top:8px;right:8px;display:grid;place-items:center;width:22px;height:22px;border:none;border-radius:50%;background:transparent;color:var(--tinta-2);cursor:pointer}
+.dly-borrador button:hover{background:rgba(255,255,255,.6)}
+.dly-pi--amarillo{--pi:#F7ECB5}.dly-pi--rojo{--pi:#F3D3C8}.dly-pi--azul{--pi:#D7E3F1}.dly-pi--verde{--pi:#D9EAD0}.dly-pi--morado{--pi:#E5DBF1}.dly-pi--gris{--pi:#E5E1D6}
+@keyframes dly-cae{from{opacity:0;transform:translateY(-5px) rotate(-.8deg)}to{opacity:1;transform:none}}
+
+/* ── Botones ────────────────────────────────────────────────── */
+.dly-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 15px;border-radius:999px;border:1px solid var(--linea);
+  background:transparent;color:var(--tinta);font:500 13.5px/1 var(--sans);text-decoration:none;cursor:pointer;transition:border-color .15s,background .15s}
+.dly-btn:hover{border-color:var(--tinta)}
+.dly-btn:disabled{opacity:.5;cursor:default}
+.dly-btn--tinta{background:var(--tinta);border-color:var(--tinta);color:var(--papel-claro)}
+.dly-btn--tinta:hover{background:#000}
+.dly-btn--grande{padding:14px 22px;font-size:15px}
+.dly-botones{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.dly-pie{position:sticky;bottom:12px;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px;margin:0 -12px;border-radius:18px;
+  background:rgba(242,238,229,.94);backdrop-filter:blur(6px)}
+
+/* ── Activar y ya hecha ─────────────────────────────────────── */
+.dly-activar{padding:18px 20px;border-radius:18px;background:var(--papel-claro);border:1px solid var(--linea)}
+.dly-activar p{margin:0;font-size:15px;line-height:1.55;color:var(--tinta-2)}
+.dly-hecha{padding-top:18px;border-top:1px solid var(--linea)}
+.dly-hecha h2{margin:0 0 8px;font:400 32px/1.08 var(--serif);letter-spacing:-.015em}
+
+/* ── Cómo te aviso ──────────────────────────────────────────── */
+.dly-velo{position:fixed;inset:0;z-index:400;display:grid;place-items:center;padding:16px;background:rgba(29,28,25,.38);animation:dly-entra .16s ease-out}
+.dly-ajustes{position:relative;width:min(520px,100%);max-height:calc(100dvh - 32px);overflow-y:auto;padding:26px 24px 22px;border-radius:20px;
+  background:var(--papel-claro);box-shadow:0 30px 60px -20px rgba(0,0,0,.35)}
+.dly-ajustes h2{margin:0 0 18px;font:400 32px/1.05 var(--serif);letter-spacing:-.015em}
+.dly-ajustes__x{position:absolute;top:12px;right:12px;display:grid;place-items:center;width:32px;height:32px;border:none;border-radius:50%;background:var(--papel-hondo);color:var(--tinta-2);cursor:pointer}
+.dly-campo{display:flex;flex-direction:column;gap:8px;padding:14px 0;border-top:1px solid var(--linea)}
+.dly-campo > span{font:400 italic 18px/1.2 var(--serif)}
+.dly-campo small{font-size:12.5px;line-height:1.5;color:var(--tinta-3)}
+.dly-opciones,.dly-dias{display:flex;flex-wrap:wrap;gap:6px}
+.dly-opciones button,.dly-dias button,.dly-otro{display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:0 12px;border-radius:999px;border:1px solid var(--linea);
+  background:#fff;font:500 13px/1 var(--sans);color:var(--tinta-2);cursor:pointer}
+.dly-dias button{width:36px;padding:0;justify-content:center}
+.dly-opciones .is-on,.dly-dias .is-on{background:var(--tinta);border-color:var(--tinta);color:var(--papel-claro)}
+.dly-otro{cursor:default}
+.dly-otro.is-on{border-color:var(--tinta);color:var(--tinta)}
+.dly-otro input{height:24px;border:none;background:transparent;font:500 13px var(--sans);color:inherit;outline:none}
+.dly-otro input[type=number]{width:38px}
+.dly-check{display:flex;align-items:center;gap:10px;font-size:14.5px;cursor:pointer}
+.dly-check input{width:17px;height:17px;accent-color:var(--tinta)}
+.dly-input{height:40px;padding:0 12px;border-radius:12px;border:1px solid var(--linea);background:#fff;font:400 15px var(--sans);color:var(--tinta);outline:none}
+.dly-input:focus{border-color:var(--tinta)}
+@keyframes dly-entra{from{opacity:0}to{opacity:1}}
+
+@media(max-width:640px){
+  .dly{border-radius:16px;padding:18px 14px;gap:18px}
+  .dly-cab h1{font-size:38px}
+  .dly-hora{width:72px}
+  .dly-velo{place-items:end stretch;padding:0}
+  .dly-ajustes{width:100%;border-radius:20px 20px 0 0;padding-bottom:calc(22px + env(safe-area-inset-bottom))}
+  .dly-pie{bottom:calc(8px + env(safe-area-inset-bottom))}
+}
+@media(prefers-reduced-motion:reduce){.dly-mic.is-on,.dly-borrador,.dly-velo{animation:none}}

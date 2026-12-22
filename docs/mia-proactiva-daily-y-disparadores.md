@@ -114,9 +114,15 @@ Basta con un solo momento: el cierre lleva también el plan de mañana. La jorna
 3. **IA donde aporta**: bloqueos dictados → post-its; «quedó» generado en el servidor para que R1/R2 salten solos; R4 con mensaje redactado.
 4. **Equipo**: parte de cada uno al dueño, asignar post-its.
 
-## 6. Por decidir
+## 6. Decidido (21-dic, Alvaro) y construido (fase 1)
 
-- Horas por defecto de la jornada, y si son dos momentos o uno.
-- Push o también WhatsApp al número del dueño para la daily (WhatsApp depende del bot).
-- Qué reglas saltan solas con push y cuáles esperan a la daily.
-- «Mi día» lo está construyendo otra sesión: la daily va dentro de ese módulo (pantallas) y esto pone la base (tablas, reglas, reloj).
+- **Momentos, configurable.** Por defecto los dos: 9:00 y 18:30, de lunes a sábado. También «Solo al cierre», «Solo al inicio» o «Apagada». Horas con botones comunes y «Otro».
+- **Aviso por celular y por WhatsApp**, si la persona pone su número. Sale por el **número de avisos de Vendemia** (la cola `wa_avisos` del bot, tipo `recordatorio`, rol `dueno`), sin tocar el bot. Qué número es exactamente lo confirma Alvaro después.
+- **Textos de compañero de equipo, no genéricos**, y que varían cada día: «¿Tienes unos minutos? Hay que revisar cómo quedaron las tareas», «Juntémonos un toque para ordenar el día», «¿Cerramos el día, Alvaro?». Se escriben en la base (`mia_daily_texto`), así el push y el WhatsApp dicen lo mismo.
+- **Deadline configurable para no preguntar a cada rato.** Un solo recordatorio (a los 30 min por defecto; por el celular, no por los dos canales). Si en 2 h no entra, se deja pasar ese día. Tras 3 saltadas seguidas, ese momento se pausa; abrir la daily lo retoma. Con daily de inicio, el resumen de las 8:00 no sale (sería lo mismo dos veces).
+- **Cómo actúa Mia, configurable: «Automático» (por defecto) o «Pedirme permiso siempre».** En automático, lo de rutina lo hace sola y avisa (post-its, pasar a mañana, agendar lo que quedó acordado en un chat). Lo crítico pregunta siempre: mensajes a clientes, descartar contactos, mover o cancelar citas. Se guarda en `mia_jornada.modo_aprobacion`; lo usan las reglas de la fase 2.
+- **Dónde vive:** `/panel/dia/daily` (`components/panel/daily/Daily.tsx`), aparte de las pantallas de «Mi día», que hace otra sesión. La base: `modules/datos/sql/0054_mia_daily.sql`.
+
+### Por qué un acuerdo puede no estar en la agenda (R1)
+
+La agenda se llena sola solo cuando el bot reserva con su herramienta o alguien crea la cita en el panel. Si el acuerdo se cerró escribiendo a mano en el chat («dale, el martes a las 6»), con el bot en pausa o en modo híbrido, no hay cita. La daily ya lo muestra («Quedaron en algo y no está en la agenda»). En la fase 2, en modo automático, Mia la agenda sola y avisa con «Deshacer».

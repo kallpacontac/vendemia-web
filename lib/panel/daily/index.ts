@@ -1,0 +1,194 @@
+/**
+ * LA DAILY DE MIA · lo que lee y guarda la pantalla (datos 0054)
+ *
+ * Dos momentos por jornada: el inicio (armar el día) y el cierre (lo que salió,
+ * lo que quedó, lo que trabó). El aviso lo manda la base (mia_daily_tic, cada
+ * 5 min); aquí solo se abre, se termina y se configura la jornada de cada uno.
+ * Ver docs/mia-proactiva-daily-y-disparadores.md.
+ */
+import { supabase } from '@/lib/supabase/client';
+
+export type Momento = 'inicio' | 'cierre';
+export type Momentos = 'dos' | 'inicio' | 'cierre';
+
+export interface Jornada {
+  activa: boolean;
+  momentos: Momentos;
+  /** HH:MM, hora de Lima. */
+  horaInicio: string;
+  horaCierre: string;
+  /** 1 = lunes … 7 = domingo. */
+  dias: number[];
+  push: boolean;
+  /** Con código de país, solo cifras. null = sin WhatsApp. */
+  whatsapp: string | null;
+  /** Un recordatorio a los X min. null = no recordar. */
+  recordarMin: number | null;
+  /** El deadline: pasado esto, se deja pasar. */
+  esperaMin: number;
+  /** auto = solo lo crítico pide permiso. */
+  modoAprobacion: 'auto' | 'pedir';
+  pausadas: Momento[];
+}
+
+/** Lo que sugiere Mia la primera vez: los dos momentos, de lunes a sábado. */
+export const JORNADA_INICIAL: Jornada = {
+  activa: true,
+  momentos: 'dos',
+  horaInicio: '09:00',
+  horaCierre: '18:30',
+  dias: [1, 2, 3, 4, 5, 6],
+  push: true,
+  whatsapp: null,
+  recordarMin: 30,
+  esperaMin: 120,
+  modoAprobacion: 'auto',
+  pausadas: [],
+};
+
+export interface Parte {
+  /** Inicio: lo que eligió para hoy. */
+  plan?: string[];
+  /** Cierre: lo hecho y lo que pasó a mañana. */
+  hecho?: string[];
+  quedo?: string[];
+  /** Cierre: lo que trabó, en sus palabras. */
+  trabas?: string;
+  /** Inicio: si lo que trabó ayer se resolvió. */
+  resuelto?: boolean | null;
+  cifras?: Cifras;
+}
+
+export interface Cita {
+  hora: string;
+  cliente: string;
+  leadId: string;
+  servicio: string;
+  estado: string;
+}
+export interface PorContestar {
+  leadId: string;
+  nombre: string;
+  quedo: string;
+}
+export interface SinAgendar {
+  leadId: string;
+  nombre: string;
+  que: string;
+  fecha: string;
+  hora: string;
+}
+export interface Cifras {
+  enviados?: number;
+  nuevos?: number;
+  atendidas?: number;
+}
+
+export interface Abierta {
+  hoy: string;
+  estado: 'avisada' | 'recordada' | 'abierta' | 'hecha' | 'saltada';
+  parte: Parte;
+  jornada: Jornada | null;
+  nombre: string | null;
+  ayer: { fecha: string; parte: Parte } | null;
+  plan: Parte | null;
+  citas: Cita[];
+  contestar: PorContestar[];
+  sinAgendar: SinAgendar[];
+  cifras: Cifras;
+}
+
+export const FALTA_SQL = 'Falta un paso en la base para la daily: correr modules/datos/sql/0054_mia_daily.sql.';
+const faltaSql = (e: { code?: string; message?: string }) =>
+  e.code === '42883' || e.code === 'PGRST202' || e.code === '42P01' || e.code === 'PGRST205' || /mia_daily|mia_jornada/.test(e.message ?? '');
+
+const hhmm = (v: unknown, def: string) => (typeof v === 'string' && /^\d{2}:\d{2}/.test(v) ? v.slice(0, 5) : def);
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const lista = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]) : []);
+const txt = (v: unknown) => (typeof v === 'string' ? v : '');
+
+function deJornada(j: Record<string, unknown> | null): Jornada | null {
+  if (!j) return null;
+  return {
+    activa: j.activa !== false,
+    momentos: j.momentos === 'inicio' || j.momentos === 'cierre' ? j.momentos : 'dos',
+    horaInicio: hhmm(j.hora_inicio, JORNADA_INICIAL.horaInicio),
+    horaCierre: hhmm(j.hora_cierre, JORNADA_INICIAL.horaCierre),
+    dias: Array.isArray(j.dias) ? (j.dias as unknown[]).map(Number).filter((d) => d >= 1 && d <= 7) : JORNADA_INICIAL.dias,
+    push: j.push !== false,
+    whatsapp: typeof j.whatsapp === 'string' && j.whatsapp ? j.whatsapp : null,
+    recordarMin: num(j.recordar_min),
+    esperaMin: num(j.espera_min) ?? JORNADA_INICIAL.esperaMin,
+    modoAprobacion: j.modo_aprobacion === 'pedir' ? 'pedir' : 'auto',
+    pausadas: Array.isArray(j.pausadas) ? (j.pausadas as Momento[]).filter((m) => m === 'inicio' || m === 'cierre') : [],
+  };
+}
+
+/** Abre (o retoma) la de hoy y trae lo que la pantalla necesita. Devuelve el error en palabras. */
+export async function abrirDaily(companyId: string, momento: Momento): Promise<Abierta | string> {
+  const { data, error } = await supabase().rpc('mia_daily_abrir', { p_company: companyId, p_momento: momento });
+  if (error) return faltaSql(error) ? FALTA_SQL : error.message;
+  const d = (data ?? {}) as Record<string, unknown>;
+  const s = (d.sesion ?? {}) as Record<string, unknown>;
+  const ayer = d.ayer as { fecha?: string; parte?: Parte } | null;
+  return {
+    hoy: txt(d.hoy),
+    estado: (txt(s.estado) || 'abierta') as Abierta['estado'],
+    parte: (s.parte ?? {}) as Parte,
+    jornada: deJornada((d.jornada ?? null) as Record<string, unknown> | null),
+    nombre: txt(d.nombre) || null,
+    ayer: ayer?.fecha ? { fecha: ayer.fecha, parte: ayer.parte ?? {} } : null,
+    plan: (d.plan ?? null) as Parte | null,
+    citas: lista(d.citas).map((c) => ({ hora: txt(c.hora), cliente: txt(c.cliente), leadId: txt(c.lead_id), servicio: txt(c.servicio), estado: txt(c.estado) })),
+    contestar: lista(d.contestar).map((c) => ({ leadId: txt(c.lead_id), nombre: txt(c.nombre), quedo: txt(c.quedo) })),
+    sinAgendar: lista(d.sin_agendar).map((c) => ({ leadId: txt(c.lead_id), nombre: txt(c.nombre), que: txt(c.que), fecha: txt(c.fecha), hora: txt(c.hora) })),
+    cifras: (d.cifras ?? {}) as Cifras,
+  };
+}
+
+export async function terminarDaily(companyId: string, momento: Momento, parte: Parte): Promise<string | null> {
+  const { error } = await supabase().rpc('mia_daily_terminar', { p_company: companyId, p_momento: momento, p_parte: parte });
+  return error ? (faltaSql(error) ? FALTA_SQL : error.message) : null;
+}
+
+export async function guardarJornada(companyId: string, usuario: string, j: Jornada): Promise<string | null> {
+  const { error } = await supabase()
+    .from('mia_jornada')
+    .upsert(
+      {
+        company_id: companyId,
+        auth_user_id: usuario,
+        activa: j.activa,
+        momentos: j.momentos,
+        hora_inicio: j.horaInicio,
+        hora_cierre: j.horaCierre,
+        dias: [...new Set(j.dias)].sort(),
+        push: j.push,
+        whatsapp: j.whatsapp,
+        recordar_min: j.recordarMin,
+        espera_min: j.esperaMin,
+        modo_aprobacion: j.modoAprobacion,
+        pausadas: j.pausadas,
+      },
+      { onConflict: 'company_id,auth_user_id' },
+    );
+  if (!error) return null;
+  if (faltaSql(error)) return FALTA_SQL;
+  if (/hora_inicio < hora_cierre|mia_jornada_check\b/.test(error.message)) return 'El cierre tiene que ser después del inicio.';
+  if (/recordar_min < espera_min|mia_jornada_check1/.test(error.message)) return 'El recordatorio tiene que llegar antes de que la deje pasar.';
+  if (/whatsapp/.test(error.message)) return 'Revisa el número de WhatsApp: con código de país, por ejemplo 51 987 654 321.';
+  return error.message;
+}
+
+/** Un celular escrito como sea → cifras con código de país (Perú por defecto), o null. */
+export function telefonoWhatsapp(v: string): string | null {
+  const d = v.replace(/\D/g, '');
+  if (/^9\d{8}$/.test(d)) return `51${d}`;
+  return /^\d{8,15}$/.test(d) ? d : null;
+}
+
+/** Antes de las 2 de la tarde es el inicio; después, el cierre. */
+export function momentoAhora(): Momento {
+  const h = new Date(Date.now() - 5 * 3600_000).getUTCHours();
+  return h < 14 ? 'inicio' : 'cierre';
+}
