@@ -28,7 +28,7 @@ import TableroPostits from '@/components/panel/operador/TableroPostits';
 import { Postit, sePrepara } from '@/components/panel/operador/Operador';
 import { preguntarAlAsistente } from '@/components/panel/operador/abrir';
 import { DURACION_TIPO, cambiarTarea, eventosListos, guardarTarea, leerTareas, type Tarea, type TipoTarea } from '@/lib/panel/operador/tareas';
-import { estadoGoogle, llevarAGoogle, motivoGoogle, rangoHoras, type EstadoGoogle } from '@/lib/panel/dia/evento';
+import { cambiarInvitados, correoValido, estadoGoogle, llevarAGoogle, motivoGoogle, rangoHoras, type EstadoGoogle } from '@/lib/panel/dia/evento';
 import Captura, { Duracion, TiposDeTarea } from './Captura';
 import Rutina from './Rutina';
 import { serif, sans } from './fuentes';
@@ -241,6 +241,7 @@ export function FichaEvento({ companyId, t, google, alCambiar }: { companyId: st
             onBlur={() => lugar.trim() !== (t.lugar ?? '') && void guardar({ lugar: lugar.trim() || null })}
             aria-label="Lugar"
           />
+          {t.tipo !== 'llamada' && <Participantes companyId={companyId} t={t} google={google} alCambiar={alCambiar} />}
           <div className="dia-ficha-evento__enlaces">
             {t.enlace && (
               <a className="dia-btn dia-btn--tinta" href={t.enlace} target="_blank" rel="noopener noreferrer">
@@ -277,6 +278,88 @@ export function FichaEvento({ companyId, t, google, alCambiar }: { companyId: st
       )}
       {aviso && <p className="dia-captura__nota dia-captura__nota--mal">{aviso}</p>}
     </section>
+  );
+}
+
+/** Quién va: correos. Si el evento ya está en Google, los nuevos reciben la invitación con el Meet. */
+function Participantes({ companyId, t, google, alCambiar }: { companyId: string; t: Tarea; google: EstadoGoogle | null; alCambiar: (t: Tarea) => void }) {
+  const [nuevo, setNuevo] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+  const [nota, setNota] = useState<{ texto: string; mal?: boolean } | null>(null);
+
+  const cambiar = async (lista: string[], que: string) => {
+    setOcupado(true);
+    setNota(null);
+    const r = await cambiarInvitados(companyId, t, lista);
+    setOcupado(false);
+    alCambiar(r.tarea);
+    if (r.aviso) setNota({ texto: r.aviso, mal: true });
+    else if (r.enGoogle) setNota({ texto: que });
+  };
+  const agregar = () => {
+    const correos = nuevo
+      .split(/[,;\s]+/)
+      .map((x) => x.trim().toLowerCase())
+      .filter(Boolean);
+    if (!correos.length) return;
+    const malos = correos.filter((x) => !correoValido(x));
+    if (malos.length) {
+      setNota({ texto: `«${malos[0]}» no parece un correo.`, mal: true });
+      return;
+    }
+    const nuevos = correos.filter((x) => !t.invitados.includes(x));
+    setNuevo('');
+    if (nuevos.length) void cambiar([...t.invitados, ...nuevos], nuevos.length === 1 ? `Invitación enviada a ${nuevos[0]}.` : `Invitación enviada a ${nuevos.length} personas.`);
+  };
+
+  return (
+    <div className="dia-participantes">
+      <p className="dia-participantes__titulo">Participantes</p>
+      {t.invitados.length > 0 && (
+        <ul>
+          {t.invitados.map((e) => (
+            <li key={e}>
+              {e}
+              <button
+                onClick={() => void cambiar(t.invitados.filter((x) => x !== e), `${e} ya no está invitado.`)}
+                disabled={ocupado}
+                aria-label={`Quitar a ${e}`}
+                title="Quitar"
+              >
+                <X size={12} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="dia-participantes__nuevo">
+        <input
+          className="dia-linea"
+          type="email"
+          inputMode="email"
+          value={nuevo}
+          placeholder="correo@ejemplo.com"
+          onChange={(e) => setNuevo(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              agregar();
+            }
+          }}
+          aria-label="Correo del participante"
+          disabled={ocupado}
+        />
+        <button className="dia-btn" onClick={agregar} disabled={ocupado || !nuevo.trim()}>
+          {ocupado ? 'Guardando…' : 'Agregar'}
+        </button>
+      </div>
+      {nota ? (
+        <p className={`dia-pista ${nota.mal ? 'dia-pista--mal' : ''}`}>{nota.texto}</p>
+      ) : (
+        !t.googleEvento &&
+        t.invitados.length > 0 && <p className="dia-pista">{google === 'conectado' ? 'Reciben la invitación cuando lo lleves a Google Calendar.' : 'Para mandarles la invitación, conecta Google Calendar.'}</p>
+      )}
+    </div>
   );
 }
 

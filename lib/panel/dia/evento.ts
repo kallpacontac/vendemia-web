@@ -6,7 +6,7 @@
  * panel, así que Google no avisa otra vez.
  */
 import { supabase } from '@/lib/supabase/client';
-import { DURACION_TIPO, cambiarTarea, type Tarea } from '@/lib/panel/operador/tareas';
+import { DURACION_TIPO, cambiarTarea, guardarTarea, type Tarea } from '@/lib/panel/operador/tareas';
 
 export type EstadoGoogle = 'conectado' | 'sin_conectar' | 'no_disponible';
 
@@ -72,6 +72,40 @@ export async function llevarAGoogle(companyId: string, t: Tarea, meet: boolean):
   if (!r.enlace && !r.meet) return { status: 'ok', tarea: t };
   const g = await cambiarTarea(t, { googleEvento: r.enlace ?? t.googleEvento, ...(r.meet ? { enlace: r.meet } : {}) });
   return { status: 'ok', tarea: typeof g === 'string' ? { ...t, googleEvento: r.enlace ?? t.googleEvento, enlace: r.meet ?? t.enlace } : g };
+}
+
+export const correoValido = (x: string) => /^[^\s@]{1,64}@[^\s@]{1,120}\.[a-z]{2,24}$/i.test(x.trim());
+
+/**
+ * Cambia los participantes: se guardan en el post-it y, si el evento ya está en
+ * Google Calendar, se actualiza allí (los nuevos reciben la invitación con el Meet).
+ */
+export async function cambiarInvitados(companyId: string, t: Tarea, invitados: string[]): Promise<{ tarea: Tarea; aviso?: string; enGoogle?: boolean }> {
+  const lista = [...new Set(invitados.map((e) => e.trim().toLowerCase()).filter(correoValido))].slice(0, 20);
+  const g = await guardarTarea(companyId, {
+    id: t.id,
+    titulo: t.titulo,
+    detalle: t.detalle,
+    color: t.color,
+    fecha: t.fecha,
+    hora: t.hora,
+    avisoMin: t.avisoMin,
+    leadId: t.leadId,
+    invitados: lista,
+  });
+  if (typeof g === 'string') return { tarea: t, aviso: g };
+  if (!t.googleEvento) return { tarea: g };
+  const jwt = (await supabase().auth.getSession()).data.session?.access_token ?? '';
+  const r = (await fetch('/api/asistente/evento/invitados', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${jwt}` },
+    body: JSON.stringify({ company_id: companyId, clave: `tarea:${t.id}`, invitados: lista }),
+  })
+    .then((x) => x.json())
+    .catch(() => ({ status: 'error' }))) as ResultadoGoogle;
+  if (r.status === 'ok') return { tarea: g, enGoogle: true };
+  if (r.status === 'no_existe') return { tarea: g, aviso: 'El evento ya no está en tu Google Calendar (¿lo borraste allí?). Los participantes quedaron guardados aquí.' };
+  return { tarea: g, aviso: `${motivoGoogle(r)} Los participantes quedaron guardados aquí.` };
 }
 
 export const motivoGoogle = (r: ResultadoGoogle): string =>

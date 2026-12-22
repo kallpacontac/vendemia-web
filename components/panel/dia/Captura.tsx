@@ -407,7 +407,7 @@ export default function Captura({
   const placeholder = dictado.escuchando
     ? 'Te escucho. Toca ■ cuando termines.'
     : modo === 'rutina'
-      ? 'Cuéntame tu semana normal: «de lunes a sábado abro a las 9, a las 11 reviso los pedidos, los lunes a las 6 reunión con el equipo, los viernes pago a los chicos»'
+      ? '«De lunes a sábado abro a las 9 y a las 11 reviso los pedidos; los viernes pago a los chicos»'
       : 'Dicta o escribe todo junto: «el jueves de 4 a 5 reunión con el distribuidor en su local, llevar la lista de precios; mañana pagar la luz; todos los lunes a las 9 revisar el stock»';
 
   return (
@@ -418,7 +418,7 @@ export default function Captura({
       <div className="dia-captura__fila">
         <textarea
           ref={caja}
-          rows={2}
+          rows={modo === 'rutina' ? 3 : 2}
           value={dictado.escuchando ? dictado.parcial : texto}
           readOnly={dictado.escuchando || ocupado === 'ordenando'}
           onChange={(e) => setTexto(e.target.value)}

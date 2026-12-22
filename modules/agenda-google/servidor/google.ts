@@ -270,6 +270,57 @@ export async function crearEventoDelPanel(
 }
 
 /**
+ * Los participantes de un evento que ya creó crearEventoDelPanel (misma clave →
+ * mismo id). La lista que llega es la de verdad: los nuevos reciben la invitación
+ * (con el Meet, si lo tiene) y los que se quitaron dejan de estar. A los que
+ * siguen se les respeta lo que respondieron; el organizador no se toca.
+ */
+export async function invitadosDelEventoDelPanel(
+  companyId: string,
+  clave: string,
+  invitados: string[],
+): Promise<{ status: 'ok' | 'no_existe' } | { status: 'sin_google' | 'error'; motivo?: string }> {
+  if (!configGoogle().listo) return { status: 'sin_google' };
+  let token: string | undefined;
+  try {
+    const t = await rpc<{ status: string; token?: string }>(servidor(), 'gcal_srv_token', { p_company: companyId });
+    token = t.status === 'ok' ? t.token : undefined;
+  } catch {
+    token = undefined;
+  }
+  if (!token) return { status: 'sin_google' };
+  const id = `vp${createHash('sha1').update(`${companyId}:${clave}`).digest('hex')}`;
+  const url = `https://www.googleapis.com/calendar/v3/calendars/primary/events/${id}`;
+  try {
+    const auth = { authorization: `Bearer ${await acceso(token)}` };
+    const g = await fetch(url, { headers: auth, signal: AbortSignal.timeout(8000) });
+    if (g.status === 404 || g.status === 410) return { status: 'no_existe' };
+    if (!g.ok) throw new Error(`gcal:invitados_leer:${g.status}`);
+    type Asistente = { email?: string; organizer?: boolean; self?: boolean; responseStatus?: string };
+    const ev = (await g.json()) as { attendees?: Asistente[]; status?: string };
+    if (ev.status === 'cancelled') return { status: 'no_existe' };
+    const quiero = new Set(invitados.map((e) => e.trim().toLowerCase()));
+    const antes = ev.attendees ?? [];
+    const quedan = antes.filter((a) => a.organizer || a.self || quiero.has((a.email ?? '').toLowerCase()));
+    const ya = new Set(quedan.map((a) => (a.email ?? '').toLowerCase()));
+    const attendees = [...quedan, ...[...quiero].filter((e) => !ya.has(e)).map((email) => ({ email }))];
+    const r = await fetch(`${url}?sendUpdates=all`, {
+      method: 'PATCH',
+      headers: { ...auth, 'content-type': 'application/json' },
+      body: JSON.stringify({ attendees }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!r.ok) throw new Error(`gcal:invitados:${r.status}`);
+    return { status: 'ok' };
+  } catch (e) {
+    log('gcal_invitados_error', { mensaje: e instanceof Error ? e.message.slice(0, 120) : 'x' });
+    await apuntarError(companyId, e);
+    const m = e instanceof Error ? e.message : '';
+    return { status: 'error', motivo: /invalid_grant/.test(m) ? 'Google retiró el permiso: vuelve a conectar tu Google Calendar en Configuración.' : undefined };
+  }
+}
+
+/**
  * La cita recién reservada, en el calendario del negocio. El id del evento sale
  * del código: un reintento de la misma reserva no la duplica (Google responde 409).
  * Devuelve el enlace de Meet si lo hay.
