@@ -26,7 +26,7 @@ import { ArrowRight, Check, Mic, Pause, Play, Settings2, Square, X } from 'lucid
 import { useSesion } from '@/components/panel/Sesion';
 import { supabase } from '@/lib/supabase/client';
 import { useDictado } from '@/lib/panel/operador/useDictado';
-import { cambiarTarea, guardarTarea, leerTareas, type Color, type Tarea } from '@/lib/panel/operador/tareas';
+import { cambiarTarea, guardarTarea, leerTareas, type Color, type Tarea, type TipoTarea } from '@/lib/panel/operador/tareas';
 import {
   JORNADA_INICIAL,
   abrirDaily,
@@ -67,8 +67,15 @@ interface Borrador {
   hora: string | null;
   avisoMin: number | null;
   color: Color;
+  /** Lo que también saca /api/dia/ordenar (avisos 0009): reunión, llamada o evento, con su duración, lugar e invitados. */
+  tipo?: TipoTarea;
+  duracionMin?: number | null;
+  lugar?: string;
+  invitados?: string[];
 }
 let siguiente = 1;
+/** Lo de la reunión, tal como lo ordenó la IA, para guardarlo con el post-it. */
+const delEvento = (b: Borrador) => ({ tipo: b.tipo, duracionMin: b.hora ? b.duracionMin ?? null : null, lugar: b.lugar || null, invitados: b.invitados ?? [] });
 
 /** Lo dictado → post-its (la misma IA de «Mi día»). Sin IA o si falla: tal cual. */
 async function ordenarDictado(companyId: string, texto: string): Promise<Borrador[]> {
@@ -535,7 +542,7 @@ function Inicio({ companyId, d, tareas, alTerminar }: { companyId: string; d: Ab
     }
     for (const b of borradores) {
       const fecha = b.fecha ?? hoy;
-      const r = await guardarTarea(companyId, { titulo: b.titulo, detalle: b.detalle, color: b.color, fecha, hora: b.hora, avisoMin: b.hora ? b.avisoMin ?? 60 : null });
+      const r = await guardarTarea(companyId, { titulo: b.titulo, detalle: b.detalle, color: b.color, fecha, hora: b.hora, avisoMin: b.hora ? b.avisoMin ?? 60 : null, ...delEvento(b) });
       if (typeof r === 'string') fallo = r;
     }
     const lo = plan();
@@ -754,7 +761,7 @@ function Cierre({ companyId, d, tareas, alTerminar }: { companyId: string; d: Ab
       if (typeof r === 'string') fallo = r;
     }
     for (const b of borradores) {
-      const r = await guardarTarea(companyId, { titulo: b.titulo, detalle: b.detalle, color: b.color, fecha: b.fecha ?? manana, hora: b.hora, avisoMin: b.hora ? b.avisoMin ?? 60 : null });
+      const r = await guardarTarea(companyId, { titulo: b.titulo, detalle: b.detalle, color: b.color, fecha: b.fecha ?? manana, hora: b.hora, avisoMin: b.hora ? b.avisoMin ?? 60 : null, ...delEvento(b) });
       if (typeof r === 'string') fallo = r;
     }
     const e = await terminarDaily(companyId, 'cierre', {

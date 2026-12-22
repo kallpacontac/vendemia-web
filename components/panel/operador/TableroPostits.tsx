@@ -551,7 +551,7 @@ export default function TableroPostits({
               <X size={16} />
             </button>
             {ficha(enFicha, () => setAbierta(null))}
-            <Adjuntos t={enFicha} companyId={companyId} listo={listo} alCambiar={alCambiar} />
+            {!enFicha.crm && <Adjuntos t={enFicha} companyId={companyId} listo={listo} alCambiar={alCambiar} />}
             <div className="tb-mover">
               <small>Mover a</small>
               <div>
@@ -653,8 +653,13 @@ function Tarjeta({
         <b>{t.titulo}</b>
       </div>
       {lineas.length > 0 && <p className="tb-card__detalle">{lineas[0].length > 90 ? `${lineas[0].slice(0, 89)}…` : lineas[0]}</p>}
-      {(chip || t.avisoMin !== null || t.adjuntos.length > 0 || t.tipo !== 'tarea' || t.deRutina) && (
+      {(chip || t.avisoMin !== null || t.adjuntos.length > 0 || t.tipo !== 'tarea' || t.deRutina || t.crm) && (
         <div className="tb-card__pie">
+          {t.crm && (
+            <span className="tb-tipo" title="Próximo paso de un contacto en el CRM">
+              CRM
+            </span>
+          )}
           {t.tipo !== 'tarea' && (
             <span className="tb-tipo" title={NOMBRE_TIPO[t.tipo]}>
               {t.tipo === 'reunion' ? <Users size={11} /> : t.tipo === 'llamada' ? <Phone size={11} /> : <CalendarDays size={11} />}

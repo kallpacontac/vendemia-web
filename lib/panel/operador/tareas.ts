@@ -13,6 +13,7 @@
 import { supabase } from '@/lib/supabase/client';
 import { demoActivo } from '@/lib/panel/demo';
 import { olvidarCacheMia } from './cache';
+import { finDelDia, marcarContacto } from '@/lib/panel/bandeja';
 
 export const COLORES = ['amarillo', 'rojo', 'azul', 'verde', 'morado', 'gris'] as const;
 export type Color = (typeof COLORES)[number];
@@ -58,6 +59,26 @@ export interface Tarea {
   enlace: string | null;
   /** Salió de la rutina («todos los lunes…»). (0009) */
   deRutina: boolean;
+  /**
+   * No es un post-it: es el PRÓXIMO PASO de un contacto en el CRM (datos 0044),
+   * visto en «Mi día». Se guarda allá: moverlo de día cambia su vencimiento y
+   * «Hecho» lo quita. Ver lib/panel/dia/crm.ts.
+   */
+  crm?: DelCrm | null;
+}
+
+export interface DelCrm {
+  companyId: string;
+  /** 'lead:<id>' o 'correo:<dirección>'. */
+  clave: string;
+  leadId: string | null;
+  nombre: string;
+  /** El paso tal cual está en el CRM («Enviar cotización»). */
+  paso: string;
+  /** ISO: cuándo vence en el CRM. */
+  vence: string;
+  /** «Lo que quedó» en su conversación (datos 0053), si hay. */
+  quedo: string | null;
 }
 
 export const TIPOS = ['tarea', 'reunion', 'llamada', 'evento'] as const;
@@ -253,6 +274,7 @@ export interface CambioTarea {
 
 export async function cambiarTarea(t: Tarea, c: CambioTarea): Promise<Tarea | string> {
   if (demoActivo()) return EN_DEMO;
+  if (t.crm) return cambiarPasoDelCrm(t, t.crm, c);
   const fila: Record<string, unknown> = {};
   if (c.fecha !== undefined) {
     fila.cuando = c.fecha ? deLima(c.fecha, t.hora || '09:00') : null;
@@ -276,10 +298,36 @@ export async function cambiarTarea(t: Tarea, c: CambioTarea): Promise<Tarea | st
   return deFila(r.data as Fila);
 }
 
+/**
+ * Un próximo paso del CRM movido en el tablero: se cambia en el CRM, que es
+ * donde vive. Solo tiene día (sin hora, sin columna propia, sin adjuntos).
+ */
+async function cambiarPasoDelCrm(t: Tarea, crm: DelCrm, c: CambioTarea): Promise<Tarea | string> {
+  if (c.columna || c.adjuntos !== undefined) return 'Es un próximo paso del CRM: va por día. Para anotarle más, ábrelo en su conversación.';
+  if (c.fecha === null) return 'Un próximo paso del CRM necesita un día. Si ya no va, márcalo hecho.';
+  const hoy = new Date(Date.now() - 5 * 3600_000).toISOString().slice(0, 10);
+  if (c.hecha === true) {
+    const e = await marcarContacto(crm.companyId, crm.clave, { paso: null });
+    return e ?? { ...t, hecha: true, hechaEl: hoy, orden: c.orden ?? t.orden };
+  }
+  const fecha = c.fecha ?? t.fecha ?? hoy;
+  if (c.hecha === false || c.fecha !== undefined) {
+    const vence = c.fecha !== undefined ? finDelDia(fecha) : crm.vence;
+    const e = await marcarContacto(crm.companyId, crm.clave, { paso: { texto: crm.paso, vence } });
+    if (e) return e;
+    return { ...t, fecha, hecha: false, hechaEl: null, orden: c.orden ?? t.orden, crm: { ...crm, vence } };
+  }
+  return { ...t, orden: c.orden ?? t.orden };
+}
+
 /** El orden de una columna, de arriba abajo. Solo escribe los que cambian. */
 export async function ordenarTareas(lista: Tarea[]): Promise<string | null> {
   if (demoActivo() || sinTablero) return null;
-  const cambian = lista.map((t, i) => ({ t, orden: (i + 1) * 10 })).filter((x) => x.t.orden !== x.orden);
+  // Los pasos del CRM no tienen fila aquí: su lugar vive solo en la pantalla.
+  const cambian = lista
+    .filter((t) => !t.crm)
+    .map((t, i) => ({ t, orden: (i + 1) * 10 }))
+    .filter((x) => x.t.orden !== x.orden);
   const r = await Promise.all(cambian.map((x) => supabase().from('asistente_tareas').update({ orden: x.orden }).eq('id', x.t.id)));
   const e = r.find((x) => x.error)?.error;
   return e ? e.message : null;

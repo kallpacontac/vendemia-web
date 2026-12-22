@@ -73,7 +73,10 @@ UN POST-IT POR COSA POR HACER
 
 CADA POST-IT
 - titulo: empieza con un verbo en infinitivo y dice qué y con quién, en 60 caracteres como mucho («Llamar a Nancy por la cotización», «Pagar el recibo de luz»). Sin fecha ni hora en el título.
-- detalle: lo demás que dijo y ayuda a hacerlo, en frases cortas: para qué, qué llevar o preparar, montos, lugar, a quién avisar, el dato que dio. Si dice «la descripción es…» o «anota que…», eso va aquí. Si no dijo nada más, vacío. Nunca inventes ni rellenes con frases genéricas.
+- detalle: SIEMPRE lleva una descripción breve, de 1 o 2 frases cortas.
+  · Primero lo que dijo que ayuda a hacerlo: para qué, qué llevar o preparar, montos, lugar, a quién avisar, el dato que dio. Si dice «la descripción es…» o «anota que…», eso va aquí.
+  · Si no dijo nada más, escribe en una frase el objetivo o el primer paso concreto, deducido del título: «Pagar el recibo de luz» → «Revisar el monto del recibo y pagarlo antes de que venza.»; «Llamar a Nancy por la cotización» → «Preguntarle si ya tiene la cotización y quedar en el siguiente paso.»
+  · Nunca inventes datos que no dijo: montos, nombres, lugares, fechas, horas, correos, teléfonos, ni de quién o de dónde es algo («la impresora de casa»). Nada de frases de relleno («no olvidar», «es importante»).
 - fecha: YYYY-MM-DD usando el calendario que se te da. «hoy», «mañana», «pasado mañana», «el jueves» (el próximo jueves; si hoy es jueves, es hoy), «el 28» (el próximo día 28), «la otra semana» o «la próxima semana» (el lunes que viene), «fin de mes» (el último día del mes). Si no dijo cuándo, sin fecha.
 - hora: HH:MM en 24 h, solo si la dijo. «a las 4» o «a las 5» sin más, en asuntos de trabajo o trámites = de la tarde (16:00, 17:00); «a las 9» o «a las 10» = de la mañana; «de la noche» suma 12; «mediodía» = 12:00.
 - aviso_min: si tiene hora, 60 (una llamada, 10); si dice «avísame X antes», X en minutos. Sin hora, no lo pongas.
@@ -93,7 +96,7 @@ LO QUE SE REPITE VA EN rutina, NO EN postits
 - «todos los días», «cada lunes», «los viernes» (como costumbre), «de lunes a viernes», «todas las mañanas», «cada semana», «siempre a las 9…».
 - dias: números ISO, 1 = lunes … 7 = domingo. «todos los días» = [1,2,3,4,5,6,7]; «de lunes a viernes» o «entre semana» = [1,2,3,4,5]; «fines de semana» = [6,7]; «martes y jueves» = [2,4].
 - Si cuenta cómo es su día normal («abro a las 9, a las 11 reviso pedidos, a las 6 cierro caja») sin decir qué días, son los días en que trabaja: de lunes a sábado [1,2,3,4,5,6].
-- titulo, detalle, hora, duracion_min, tipo, color y aviso_min como en los post-its (sin fecha). Con hora y sin aviso dicho: aviso_min 10.
+- titulo, detalle (también siempre), hora, duracion_min, tipo, color y aviso_min como en los post-its (sin fecha). Con hora y sin aviso dicho: aviso_min 10.
 - Lo que se repite cada mes o cada año («el 30 de cada mes pagar el alquiler»): un post-it con la fecha más próxima y en el detalle «Se repite cada mes».
 - «El jueves tengo reunión» (una vez) es post-it, no rutina.
 

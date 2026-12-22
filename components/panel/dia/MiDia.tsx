@@ -22,12 +22,13 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { CalendarPlus, Moon, Repeat, Video, X } from 'lucide-react';
+import { CalendarPlus, MessageCircle, Moon, Repeat, Sparkles, Sun, Video, X } from 'lucide-react';
 import { useSesion } from '@/components/panel/Sesion';
 import TableroPostits from '@/components/panel/operador/TableroPostits';
 import { Postit, sePrepara } from '@/components/panel/operador/Operador';
 import { preguntarAlAsistente } from '@/components/panel/operador/abrir';
-import { DURACION_TIPO, cambiarTarea, eventosListos, guardarTarea, leerTareas, type Tarea, type TipoTarea } from '@/lib/panel/operador/tareas';
+import { DURACION_TIPO, eventosListos, guardarTarea, leerTareas, type Tarea, type TipoTarea } from '@/lib/panel/operador/tareas';
+import { alChat, contactoDe, pasosDelCrm } from '@/lib/panel/dia/crm';
 import { cambiarInvitados, correoValido, estadoGoogle, llevarAGoogle, motivoGoogle, rangoHoras, type EstadoGoogle } from '@/lib/panel/dia/evento';
 import Captura, { Duracion, TiposDeTarea } from './Captura';
 import Rutina from './Rutina';
@@ -35,31 +36,33 @@ import { serif, sans } from './fuentes';
 import './dia.css';
 
 const hoyLima = () => new Date(Date.now() - 5 * 3600_000).toISOString().slice(0, 10);
-const otroDia = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 const enLima = (iso: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('es-PE', { ...o, timeZone: 'UTC' }).format(new Date(`${iso}T12:00:00Z`));
 const conMayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
 export default function MiDia() {
-  const { session, companyId } = useSesion();
+  const { session, companyId, esDueno } = useSesion();
   const usuario = session?.user?.id ?? '';
   const [tareas, setTareas] = useState<Tarea[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [cierre, setCierre] = useState(false);
   const [rutina, setRutina] = useState(false);
   const [google, setGoogle] = useState<EstadoGoogle | null>(null);
   const [versionColumnas, setVersionColumnas] = useState(0);
 
   // Con las hechas de los últimos 7 días: «Hecho» y el avance de hoy salen de ahí.
+  // Después, los próximos pasos del CRM que te tocan (lib/panel/dia/crm.ts).
   const cargar = useCallback(async () => {
     if (!companyId) return;
     const r = await leerTareas(companyId, true);
-    if (typeof r === 'string') setError(r);
-    else {
-      setError(null);
-      setTareas(r);
+    if (typeof r === 'string') {
+      setError(r);
+      return;
     }
-  }, [companyId]);
+    setError(null);
+    setTareas(r);
+    const crm = await pasosDelCrm(companyId, usuario, !!esDueno, r);
+    if (crm.length) setTareas([...r, ...crm]);
+  }, [companyId, usuario, esDueno]);
   useEffect(() => {
     void cargar();
   }, [cargar]);
@@ -76,7 +79,6 @@ export default function MiDia() {
   if (!companyId) return null;
 
   const hoy = hoyLima();
-  const manana = otroDia(hoy, 1);
   const lista = tareas ?? [];
   const pendientesHoy = lista.filter((t) => !t.hecha && t.fecha && t.fecha <= hoy);
   const atrasadas = pendientesHoy.filter((t) => (t.fecha as string) < hoy);
@@ -116,9 +118,13 @@ export default function MiDia() {
               <button className="dia-btn" onClick={() => setRutina(true)}>
                 <Repeat size={14} strokeWidth={1.6} /> Mi rutina
               </button>
-              <button className="dia-btn" onClick={() => setCierre(true)}>
+              {/* Un solo inicio y un solo cierre: los de la daily (datos 0054), que avisa a su hora. */}
+              <Link className="dia-btn" href="/panel/dia/daily?m=inicio">
+                <Sun size={14} strokeWidth={1.6} /> Empezar el día
+              </Link>
+              <Link className="dia-btn" href="/panel/dia/daily?m=cierre">
                 <Moon size={14} strokeWidth={1.6} /> Cerrar el día
-              </button>
+              </Link>
             </div>
           )}
         </div>
@@ -146,8 +152,18 @@ export default function MiDia() {
           alAgregar={(t) => agregar([t])}
           alRecargar={() => void cargar()}
           versionColumnas={versionColumnas}
-          ficha={(t, cerrar) => (
+          ficha={(t, cerrar) =>
+            t.crm ? (
+              <FichaCrm
+                t={t}
+                alPreparar={() => {
+                  cerrar();
+                  preguntarAlAsistente(`Prepárame para «${t.titulo}»`);
+                }}
+              />
+            ) : (
             <>
+              {t.leadId && <FichaContacto key={`c${t.id}`} companyId={companyId} leadId={t.leadId} />}
               <FichaEvento key={`e${t.id}`} companyId={companyId} t={t} google={google} alCambiar={cambiar} />
               <Postit
                 key={t.id}
@@ -169,12 +185,12 @@ export default function MiDia() {
                 }
               />
             </>
-          )}
+            )
+          }
         />
       )}
 
       {rutina && <Rutina companyId={companyId} usuario={usuario} google={google} alCambiar={() => void cargar()} alCerrar={() => setRutina(false)} />}
-      {cierre && tareas && <CierreDelDia tareas={lista} hoy={hoy} manana={manana} alCambiar={cambiar} alCerrar={() => setCierre(false)} />}
     </div>
   );
 }
@@ -363,89 +379,58 @@ function Participantes({ companyId, t, google, alCambiar }: { companyId: string;
   );
 }
 
-/* ── Cerrar el día: lo que hiciste y lo que quedó, a mañana ─────────────── */
+/* ── El CRM en «Mi día» ─────────────────────────────────────────────────── */
 
-function CierreDelDia({
-  tareas,
-  hoy,
-  manana,
-  alCambiar,
-  alCerrar,
-}: {
-  tareas: Tarea[];
-  hoy: string;
-  manana: string;
-  alCambiar: (t: Tarea) => void;
-  alCerrar: () => void;
-}) {
-  const quedaron = tareas.filter((t) => !t.hecha && t.fecha && t.fecha <= hoy);
-  const hechas = tareas.filter((t) => t.hecha && t.hechaEl === hoy);
-  const [pasar, setPasar] = useState<Set<string>>(() => new Set(quedaron.map((t) => t.id)));
-  const [ocupado, setOcupado] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const alternar = (id: string) =>
-    setPasar((s) => {
-      const n = new Set(s);
-      if (n.has(id)) n.delete(id);
-      else n.add(id);
-      return n;
-    });
-  const pasarAManana = async () => {
-    setOcupado(true);
-    for (const t of quedaron.filter((x) => pasar.has(x.id))) {
-      const r = await cambiarTarea(t, { fecha: manana });
-      if (typeof r === 'string') setError(r);
-      else alCambiar(r);
-    }
-    setOcupado(false);
-    alCerrar();
-  };
-
+/** Un próximo paso del CRM: vive allá; aquí se ve, se mueve de día o se marca hecho. */
+function FichaCrm({ t, alPreparar }: { t: Tarea; alPreparar: () => void }) {
+  const c = t.crm!;
   return (
-    <div className="dia-velo" onClick={alCerrar}>
-      <section className="dia-cierre" role="dialog" aria-label="Cerrar el día" onClick={(e) => e.stopPropagation()}>
-        <button className="dia-cierre__x" onClick={alCerrar} aria-label="Cerrar">
-          <X size={16} />
-        </button>
-        <p className="dia-eyebrow">Cerrar el día</p>
-        <h2>{hechas.length ? `Hiciste ${plural(hechas.length, 'cosa', 'cosas')} hoy.` : 'Hoy no marcaste nada como hecho.'}</h2>
-        {hechas.length > 0 && (
-          <ul className="dia-cierre__hechas">
-            {hechas.map((t) => (
-              <li key={t.id}>{t.titulo}</li>
-            ))}
-          </ul>
+    <section className="dia-crm" aria-label="Próximo paso del CRM">
+      <p className="dia-eyebrow">Próximo paso del CRM</p>
+      <h3>{c.paso}</h3>
+      <p className="dia-crm__con">
+        con <b>{c.nombre}</b>
+        {t.fecha ? ` · ${conMayuscula(enLima(t.fecha, { weekday: 'long', day: 'numeric', month: 'long' }))}` : ''}
+      </p>
+      {c.quedo ? <p className="dia-crm__quedo">{t.detalle}</p> : <p className="dia-pista">Aún no hay resumen de esta conversación.</p>}
+      <div className="dia-ficha-evento__enlaces">
+        {c.leadId && (
+          <Link className="dia-btn dia-btn--tinta" href={alChat(c.leadId)}>
+            <MessageCircle size={14} strokeWidth={1.6} /> Abrir conversación
+          </Link>
         )}
-        {quedaron.length ? (
-          <>
-            <p className="dia-cierre__texto">
-              {quedaron.length === 1 ? 'Quedó una. ¿La pasamos a mañana?' : `Quedaron ${quedaron.length}. Marca las que pasan a mañana.`}
-            </p>
-            <ul className="dia-cierre__quedaron">
-              {quedaron.map((t) => (
-                <li key={t.id}>
-                  <label>
-                    <input type="checkbox" checked={pasar.has(t.id)} onChange={() => alternar(t.id)} />
-                    <span>{t.titulo}</span>
-                  </label>
-                </li>
-              ))}
-            </ul>
-            {error && <p className="dia-captura__nota dia-captura__nota--mal">{error}</p>}
-            <div className="dia-cierre__btns">
-              <button className="dia-btn dia-btn--tinta" onClick={() => void pasarAManana()} disabled={ocupado || !pasar.size}>
-                {ocupado ? 'Pasando…' : pasar.size === 1 ? 'Pasar 1 a mañana' : `Pasar ${pasar.size} a mañana`}
-              </button>
-              <button className="dia-btn" onClick={alCerrar}>
-                Dejarlas en hoy
-              </button>
-            </div>
-          </>
-        ) : (
-          <p className="dia-cierre__texto">No quedó nada pendiente. Mañana empiezas limpio.</p>
+        {t.tipo !== 'tarea' && (
+          <button className="dia-btn" onClick={alPreparar}>
+            <Sparkles size={14} strokeWidth={1.6} /> Prepárame
+          </button>
         )}
-      </section>
-    </div>
+      </div>
+      <p className="dia-pista">Muévelo de día o márcalo hecho aquí abajo: se cambia en el CRM.</p>
+    </section>
+  );
+}
+
+/** Un post-it de un contacto: con quién es, lo que quedó y su conversación a un toque. */
+function FichaContacto({ companyId, leadId }: { companyId: string; leadId: string }) {
+  const [c, setC] = useState<{ nombre: string; quedo: string | null } | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    void contactoDe(companyId, leadId).then((x) => vivo && setC(x));
+    return () => {
+      vivo = false;
+    };
+  }, [companyId, leadId]);
+  return (
+    <section className="dia-crm dia-crm--contacto" aria-label="Contacto">
+      <div className="dia-crm__fila">
+        <p className="dia-crm__con">
+          con <b>{c?.nombre ?? '…'}</b>
+        </p>
+        <Link className="dia-btn" href={alChat(leadId)}>
+          <MessageCircle size={14} strokeWidth={1.6} /> Abrir conversación
+        </Link>
+      </div>
+      {c?.quedo && <p className="dia-crm__quedo">{c.quedo}</p>}
+    </section>
   );
 }

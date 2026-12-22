@@ -153,6 +153,16 @@
 .dia-participantes__nuevo{display:flex;align-items:center;gap:8px}
 .dia-participantes__nuevo .dia-linea{flex:1;min-width:0}
 
+/* El CRM en la ficha: con quién, lo que quedó y su conversación. */
+.dia-crm{display:flex;flex-direction:column;gap:8px;margin-bottom:10px;padding-bottom:12px;border-bottom:1px solid var(--linea)}
+.dia-crm h3{margin:0;font:400 24px/1.15 var(--serif);color:var(--tinta)}
+.dia-crm .dia-eyebrow{margin:0}
+.dia-crm__fila{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.dia-crm__con{margin:0;font:400 14px/1.4 var(--sans);color:var(--tinta-2)}
+.dia-crm__con b{font-weight:500;color:var(--tinta)}
+.dia-crm__quedo{margin:0;padding-left:10px;border-left:2px solid var(--linea);white-space:pre-line;font:400 13.5px/1.5 var(--sans);color:var(--tinta-2)}
+.dia-ficha-evento__enlaces a.dia-btn,.dia-crm a.dia-btn,.dia-acciones a.dia-btn{text-decoration:none}
+
 /* «Mi rutina»: la hoja más ancha, la captura adentro. */
 .dia-rutina{width:min(620px,100%)}
 .dia-rutina .dia-captura{margin-bottom:16px;background:#fff}
