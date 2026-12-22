@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   BarChart2,
+  StickyNote,
   CalendarDays,
   Gift,
   GraduationCap,
@@ -61,6 +62,8 @@ const NAV = [
   // puedeUsarAsistente en lib/panel/asistente.ts.
   // «Mia», a secas: el nombre del asistente del dueño (Alvaro, 19-dic-2026; antes llevaba «Gerente» detrás).
   { href: '/panel/asistente', icon: Sparkles, label: 'Mia', sinEmpleado: true },
+  // Los pendientes de cada uno en un tablero por días, a pantalla entera (21-dic-2026).
+  { href: '/panel/dia', icon: StickyNote, label: 'Mi día' },
   { href: '/panel/mensajes', icon: MessageCircle, label: 'Mensajes' },
   // El embudo de los contactos en columnas, sacadas de hechos (lib/panel/prospectos.ts).
   { href: '/panel/crm', icon: SquareKanban, label: 'CRM' },
@@ -197,7 +200,7 @@ export function useMenuDelPanel({
         (esCita(modo)
           // Barbería o salón: solo lo del día a día; Mia, mensajes y clientes, en «Más».
           ? ['/panel', RUTA_MI_AGENDA, RUTA_MI_COMISION, RUTA_MI_CATALOGO, '/panel/agenda', ...(conCrm ? ['/panel/crm'] : []), '/panel/caja', '/panel/fideliza', '/panel/catalogo', '/panel/metricas', '/panel/configuracion']
-          : [...(pagina.mesasFija ? ['/panel/mesas'] : []), '/panel', RUTA_MI_AGENDA, RUTA_MI_COMISION, RUTA_MI_CATALOGO, '/panel/asistente', '/panel/mensajes', ...(conCrm ? ['/panel/crm'] : []), rutaOperacion, '/panel/leads', '/panel/caja', '/panel/configuracion']
+          : [...(pagina.mesasFija ? ['/panel/mesas'] : []), '/panel', RUTA_MI_AGENDA, RUTA_MI_COMISION, RUTA_MI_CATALOGO, '/panel/asistente', '/panel/dia', '/panel/mensajes', ...(conCrm ? ['/panel/crm'] : []), rutaOperacion, '/panel/leads', '/panel/caja', '/panel/configuracion']
         ).includes(n.href),
       );
   const railExtra = nav.filter((n) => !rail.some((r) => r.href === n.href));

@@ -161,6 +161,8 @@ export default function TableroPostits({
     for (const t of tareas) m.get(columnaDe(t, visibles, hoy, manana))?.push(t);
     for (const [id, l] of m) {
       if (id === 'hecho') l.sort((a, b) => (b.hechaEl ?? '').localeCompare(a.hechaEl ?? '') || porLugar(a, b));
+      // «Más adelante» es la semana que viene en fila: por día, y dentro de cada día a gusto.
+      else if (id === 'adelante') l.sort((a, b) => (a.fecha ?? '').localeCompare(b.fecha ?? '') || porLugar(a, b));
       else l.sort(porLugar);
     }
     return m;
@@ -186,7 +188,13 @@ export default function TableroPostits({
         if (t.columna) c.columna = null;
         if (col.tipo === 'hoy' && !(t.fecha && t.fecha <= hoy)) c.fecha = hoy;
         if (col.tipo === 'manana' && t.fecha !== manana) c.fecha = manana;
-        if (col.tipo === 'adelante' && !(t.fecha && t.fecha > manana)) c.fecha = otroDia(hoy, 7);
+        if (col.tipo === 'adelante') {
+          // Cae entre los de un día: toma ese día (el de abajo, o el de arriba si va al final).
+          const vecinos = (porColumna.get(colId) ?? []).filter((x) => x.id !== t.id);
+          const vecino = vecinos[idx] ?? vecinos[idx - 1];
+          const dia = vecino?.fecha && vecino.fecha > manana ? vecino.fecha : t.fecha && t.fecha > manana ? t.fecha : otroDia(hoy, 7);
+          if (t.fecha !== dia) c.fecha = dia;
+        }
         if (col.tipo === 'sin_fecha' && t.fecha) c.fecha = null;
       }
     }
@@ -413,12 +421,21 @@ export default function TableroPostits({
   }
 
   const enFicha = abierta ? tareas.find((t) => t.id === abierta) ?? null : null;
+  /** Lo primero que queda por hacer hoy: «Ahora». */
+  const ahoraId = (porColumna.get('hoy') ?? []).find((t) => !t.hecha)?.id;
 
   return (
     <div className="tb">
       <div className="tb-barra">
         <small>
-          {editando ? 'Cambia el nombre, muévelas o crea las tuyas.' : 'Arrastra los post-its entre columnas. En el celular, mantenlo apretado un momento o usa ⋮⋮.'}
+          {editando ? (
+            'Cambia el nombre, muévelas o crea las tuyas.'
+          ) : (
+            <>
+              <span className="tb-barra__largo">Arrastra los post-its entre columnas. En el celular, mantenlo apretado un momento o usa ⋮⋮.</span>
+              <span className="tb-barra__corto">Mantén apretado un post-it para moverlo.</span>
+            </>
+          )}
         </small>
         <button className={`op-pill ${editando ? 'is-on' : ''}`} onClick={() => setEditando((v) => !v)}>
           {editando ? (
@@ -443,7 +460,13 @@ export default function TableroPostits({
           const items = porColumna.get(col.id) ?? [];
           const encima = destino?.col === col.id;
           return (
-            <section key={col.id} data-col={col.id} className={`tb-col tb-col--${col.tipo} ${encima ? 'is-encima' : ''}`} aria-label={col.nombre}>
+            <section
+              key={col.id}
+              data-col={col.id}
+              className={`tb-col tb-col--${col.tipo} ${encima ? 'is-encima' : ''}`}
+              style={{ ['--i' as string]: i }}
+              aria-label={col.nombre}
+            >
               <header className="tb-col__cab">
                 {editando ? (
                   <>
@@ -464,28 +487,38 @@ export default function TableroPostits({
                   </>
                 ) : (
                   <>
-                    <b>{col.nombre}</b>
-                    <span>{items.length}</span>
+                    <div className="tb-col__nombre">
+                      <h3>{col.nombre}</h3>
+                      {SUB[col.tipo] && <small>{SUB[col.tipo]?.(hoy, manana)}</small>}
+                    </div>
+                    <span className="tb-col__n">{items.filter((x) => !x.hecha || col.tipo === 'hecho').length}</span>
                   </>
                 )}
               </header>
               {col.tipo !== 'hecho' && !editando && <Nuevo alCrear={(titulo, color) => crear(col, titulo, color)} />}
               <div className="tb-lista">
-                {items.map((t, k) => (
+                {items.map((t, k) => {
+                  // La posición sin el que va en la mano: es la que cuenta destinoEn.
+                  const lugar = sinElQueVa(items, arrastre).indexOf(t);
+                  const grupo = col.tipo === 'adelante' && t.fecha && (k === 0 || items[k - 1].fecha !== t.fecha) ? t.fecha : null;
+                  return (
                   <Fragmento key={t.id}>
-                    {encima && destino?.idx === k && arrastre && <div className="tb-hueco" style={{ height: arrastre.alto }} />}
+                    {grupo && <h4 className="tb-grupo">{diaConNombre(grupo, manana)}</h4>}
+                    {encima && arrastre && lugar >= 0 && destino?.idx === lugar && <div className="tb-hueco" style={{ height: arrastre.alto }} />}
                     <Tarjeta
                       t={t}
                       col={col}
                       hoy={hoy}
+                      ahora={t.id === ahoraId}
                       fantasma={arrastre?.t.id === t.id}
                       alApretar={(e) => empezar(e, t)}
                       alAbrir={() => Date.now() > sinClicHasta.current && setAbierta(t.id)}
                       alHecho={() => void alternarHecho(t)}
                     />
                   </Fragmento>
-                ))}
-                {encima && arrastre && (destino?.idx ?? 0) >= items.filter((x) => x.id !== arrastre.t.id).length && (
+                  );
+                })}
+                {encima && arrastre && (destino?.idx ?? 0) >= sinElQueVa(items, arrastre).length && (
                   <div className="tb-hueco" style={{ height: arrastre.alto }} />
                 )}
                 {!items.length && !encima && (
@@ -541,6 +574,22 @@ export default function TableroPostits({
   );
 }
 
+const sinElQueVa = (items: Tarea[], a: Arrastre | null) => (a ? items.filter((x) => x.id !== a.t.id) : items);
+
+const FMT_DIA = new Intl.DateTimeFormat('es-PE', { weekday: 'long', day: 'numeric', timeZone: 'UTC' });
+const FMT_MES = new Intl.DateTimeFormat('es-PE', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+/** «miércoles 23». */
+const diaConNombre = (iso: string, manana?: string) => (iso === manana ? 'mañana' : FMT_DIA.format(new Date(`${iso}T12:00:00Z`)));
+
+/** La línea chica bajo el nombre de cada columna: qué fecha es o qué guarda. */
+const SUB: Partial<Record<Columna['tipo'], (hoy: string, manana: string) => string>> = {
+  hoy: (hoy) => FMT_MES.format(new Date(`${hoy}T12:00:00Z`)),
+  manana: (_, manana) => FMT_DIA.format(new Date(`${manana}T12:00:00Z`)),
+  adelante: () => 'la semana que viene',
+  sin_fecha: () => 'sin día',
+  hecho: () => 'los últimos 7 días',
+};
+
 /** Sin envoltorio en el DOM: el hueco y la tarjeta van seguidos en la lista. */
 const Fragmento = ({ children }: { children: ReactNode }) => <>{children}</>;
 
@@ -548,6 +597,7 @@ function Tarjeta({
   t,
   col,
   hoy,
+  ahora,
   fantasma,
   alApretar,
   alAbrir,
@@ -556,6 +606,8 @@ function Tarjeta({
   t: Tarea;
   col: Columna;
   hoy: string;
+  /** Lo primero que queda de hoy. */
+  ahora?: boolean;
   fantasma?: boolean;
   alApretar?: (e: React.PointerEvent<HTMLElement>) => void;
   alAbrir?: () => void;
@@ -567,7 +619,7 @@ function Tarjeta({
   return (
     <article
       data-tarea={fantasma === undefined ? undefined : t.id}
-      className={`tb-card op-postit--${t.color} ${t.hecha ? 'tb-card--hecho' : ''} ${fantasma ? 'is-fantasma' : ''}`}
+      className={`tb-card op-postit--${t.color} ${t.hecha ? 'tb-card--hecho' : ''} ${ahora ? 'tb-card--ahora' : ''} ${fantasma ? 'is-fantasma' : ''}`}
       style={{ ['--giro' as string]: `${giro(t.id)}deg` }}
       onPointerDown={alApretar}
       onClick={alAbrir}
@@ -577,6 +629,7 @@ function Tarjeta({
       onKeyDown={(e) => alAbrir && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), alAbrir())}
     >
       {foto && <img className="tb-foto" src={miniatura(foto.url)} alt="" draggable={false} loading="lazy" />}
+      {ahora && <span className="tb-ahora">Ahora</span>}
       <span className="tb-asa" aria-hidden>
         <GripVertical size={15} />
       </span>

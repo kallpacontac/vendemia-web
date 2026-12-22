@@ -64,6 +64,8 @@ const PANTALLAS: [string, (rol: RolNegocio | null) => boolean][] = [
   // Quien puede editar el catálogo tiene el de verdad: esta es solo del empleado.
   [RUTA_MI_CATALOGO, (rol) => rol === 'empleado' && rolPuede(rol, 'catalogo.ver')],
   ['/panel/asistente', puedeUsarAsistente],
+  // Los post-its de cada uno (RLS: solo los propios). Todo el equipo puede organizar su día.
+  ['/panel/dia', () => true],
   ['/panel/mensajes', con('clientes.ver')],
   ['/panel/crm', con('clientes.ver')],
   ['/panel/leads', con('clientes.ver')],

@@ -36,7 +36,7 @@
  * herramientas.ts (lo que hace cada herramienta) y tareas.ts (los post-its).
  */
 import './operador.css';
-import TableroPostits from './TableroPostits';
+import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { EVENTO_ASISTENTE, type PedidoAsistente } from './abrir';
@@ -51,7 +51,6 @@ import {
   FileText,
   Info,
   LayoutGrid,
-  List,
   MessageSquare,
   Mic,
   MoveRight,
@@ -522,7 +521,7 @@ function Hoja({
   return (
     <>
       {!enPagina && <div className="op-velo" onClick={alCerrar} />}
-      <aside className={`op-hoja ${enPagina ? `op-hoja--pagina${pestana === 'tablero' ? ' op-hoja--ancha' : ''}` : ''}`} role={enPagina ? 'region' : 'dialog'} aria-label="Mia">
+      <aside className={`op-hoja ${enPagina ? 'op-hoja--pagina' : ''}`} role={enPagina ? 'region' : 'dialog'} aria-label="Mia">
         <header className="op-cabeza">
           <span className="op-cabeza__ico">
             <Sparkles size={17} />
@@ -732,31 +731,10 @@ const porHora = (a: Tarea, b: Tarea) => (a.fecha ?? '').localeCompare(b.fecha ??
  * bitácora. Sin nada, explica cómo se usa en cuatro pasos.
  */
 /** ¿Es una reunión, llamada o visita? Entonces el post-it ofrece «Prepárame». */
-const ES_REUNION = /reuni|llamad|llamar|videollamad|\bmeet\b|zoom|junta|visita|capacitaci|demo|cita con/i;
-const sePrepara = (t: Tarea) => !t.hecha && (Boolean(t.leadId) || ES_REUNION.test(t.titulo));
-
-type VistaDia = 'tablero' | 'lista';
-const leerVistaDia = (): VistaDia => {
-  try {
-    return localStorage.getItem('mia:vista-dia') === 'lista' ? 'lista' : 'tablero';
-  } catch {
-    return 'tablero';
-  }
-};
+export const ES_REUNION = /reuni|llamad|llamar|videollamad|\bmeet\b|zoom|junta|visita|capacitaci|demo|cita con/i;
+export const sePrepara = (t: Tarea) => !t.hecha && (Boolean(t.leadId) || ES_REUNION.test(t.titulo));
 
 function Tablero({ companyId, alPreparar }: { companyId: string; alPreparar?: (t: Tarea) => void }) {
-  const { session } = useSesion();
-  const usuario = session?.user?.id ?? '';
-  /** 21-dic: el tablero de columnas por defecto; la lista didáctica a un toque. */
-  const [vistaDia, setVistaDia] = useState<VistaDia>(leerVistaDia);
-  const elegirVista = (v: VistaDia) => {
-    setVistaDia(v);
-    try {
-      localStorage.setItem('mia:vista-dia', v);
-    } catch {
-      /* sin almacenamiento */
-    }
-  };
   const [tareas, setTareas] = useState<Tarea[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [nueva, setNueva] = useState<TarjetaPropuesta | null>(null);
@@ -855,17 +833,13 @@ function Tablero({ companyId, alPreparar }: { companyId: string; alPreparar?: (t
       </section>
 
       <div className="op-tablero__barra">
-        <div className="op-vistas" role="tablist" aria-label="Cómo ver tus post-its">
-          <button role="tab" aria-selected={vistaDia === 'tablero'} className={vistaDia === 'tablero' ? 'is-on' : ''} onClick={() => elegirVista('tablero')}>
-            <LayoutGrid size={13} /> Tablero
-          </button>
-          <button role="tab" aria-selected={vistaDia === 'lista'} className={vistaDia === 'lista' ? 'is-on' : ''} onClick={() => elegirVista('lista')}>
-            <List size={13} /> Lista
-          </button>
-        </div>
-        <button className="op-btn op-btn--pri" style={{ width: 'auto', marginLeft: 'auto' }} onClick={() => setNueva(tareaVacia())} disabled={!!nueva}>
-          <Plus size={14} /> {vistaDia === 'tablero' ? 'Con hora y aviso' : 'Nuevo post-it'}
+        <button className="op-btn op-btn--pri" style={{ width: 'auto' }} onClick={() => setNueva(tareaVacia())} disabled={!!nueva}>
+          <Plus size={14} /> Nuevo post-it
         </button>
+        {/* 21-dic: el tablero vive en su módulo, a pantalla entera; aquí, el resumen. */}
+        <Link className="op-btn" style={{ width: 'auto', marginLeft: 'auto' }} href="/panel/dia">
+          <LayoutGrid size={14} /> Abrir el tablero
+        </Link>
       </div>
       <div className="op-leyenda">
         {COLORES.map((c) => (
@@ -903,40 +877,7 @@ function Tablero({ companyId, alPreparar }: { companyId: string; alPreparar?: (t
           <i />
         </div>
       )}
-      {tareas && vistaDia === 'tablero' && (
-        <TableroPostits
-          companyId={companyId}
-          usuario={usuario}
-          tareas={lista}
-          hoy={hoy}
-          alCambiar={cambiar}
-          alAgregar={(t) => setTareas((l) => [t, ...(l ?? [])])}
-          alRecargar={() => void cargar()}
-          ficha={(t, cerrar) => (
-            <Postit
-              key={t.id}
-              t={t}
-              conEdicion
-              companyId={companyId}
-              alCambiar={cambiar}
-              alBorrar={() => {
-                quitar(t.id);
-                cerrar();
-              }}
-              alPreparar={
-                alPreparar && sePrepara(t)
-                  ? () => {
-                      cerrar();
-                      alPreparar(t);
-                    }
-                  : undefined
-              }
-            />
-          )}
-        />
-      )}
-
-      {vistaDia === 'lista' && tareas && !vivas.length && !hechasHoy.length && !nueva && (
+      {tareas && !vivas.length && !hechasHoy.length && !nueva && (
         <div className="op-vacio op-pasos">
           <b>Así se usa</b>
           <ol>
@@ -948,22 +889,18 @@ function Tablero({ companyId, alPreparar }: { companyId: string; alPreparar?: (t
         </div>
       )}
 
-      {vistaDia === 'lista' && (
-        <>
-          {seccion('Atrasados', atrasados, { tono: 'mal', aHoy: true })}
-          {seccion('Hoy', deHoy, { soloHora: true })}
-          {dias.map((d) => seccion(d === manana ? 'Mañana' : conMayuscula(diaLargo(d)), proximos.filter((t) => t.fecha === d)))}
-          {seccion('Cuando puedas', sinFecha)}
-          {seccion('Lo que hiciste hoy', hechasHoy, { tono: 'ok' })}
-        </>
-      )}
-      {vistaDia === 'lista' && hechasAntes.length > 0 && (
+      {seccion('Atrasados', atrasados, { tono: 'mal', aHoy: true })}
+      {seccion('Hoy', deHoy, { soloHora: true })}
+      {dias.map((d) => seccion(d === manana ? 'Mañana' : conMayuscula(diaLargo(d)), proximos.filter((t) => t.fecha === d)))}
+      {seccion('Cuando puedas', sinFecha)}
+      {seccion('Lo que hiciste hoy', hechasHoy, { tono: 'ok' })}
+      {hechasAntes.length > 0 && (
         <label className="op-check">
           <input type="checkbox" checked={verSemana} onChange={(e) => setVerSemana(e.target.checked)} />
           Ver lo que hice esta semana ({hechasAntes.length})
         </label>
       )}
-      {vistaDia === 'lista' && verSemana && seccion('Antes, esta semana', hechasAntes, { tono: 'ok' })}
+      {verSemana && seccion('Antes, esta semana', hechasAntes, { tono: 'ok' })}
     </div>
   );
 }
@@ -976,7 +913,7 @@ function cuandoTarea(t: Tarea, soloHora = false): { texto: string; tono: 'mal' |
   return { texto: t.fecha < hoy ? `Atrasado · ${texto}` : texto, tono: t.fecha < hoy ? 'mal' : t.fecha === hoy ? 'aviso' : 'neutro' };
 }
 
-function Postit({
+export function Postit({
   companyId,
   t,
   alCambiar,
