@@ -147,13 +147,13 @@ export function redactar(eventos: EventoPendiente[]): Mensaje {
   const prefijo = e.negocio ? `${e.negocio} · ` : '';
   const tag = `${e.company_id}:${e.tipo}`;
 
-  // La daily de Mia (datos 0054): el texto ya viene escrito en la base, igual que el de WhatsApp.
-  if (e.datos.clase === 'daily') {
+  // La daily de Mia (datos 0054) y lo que Mia hizo o propone (0055): el texto ya viene escrito en la base.
+  if (e.datos.clase === 'daily' || e.datos.clase === 'mia') {
     return {
       title: String(e.datos.titulo ?? 'Mia: ¿vemos el día?'),
       body: String(e.datos.cuerpo ?? ''),
       url: typeof e.datos.url === 'string' && e.datos.url.startsWith('/panel/') ? e.datos.url : '/panel/dia/daily',
-      tag: `${e.company_id}:daily`,
+      tag: `${e.company_id}:${String(e.datos.clase)}${e.datos.clase === 'mia' ? `:${e.id}` : ''}`,
     };
   }
 
@@ -668,8 +668,9 @@ export function planificar(eventos: EventoPendiente[], resumenes: Resumen[]): En
   for (const e of eventos) {
     for (const d of e.destinos) {
       // Una mesa llamando no se mezcla con las reservas o la agenda del mismo tipo de aviso.
-      const aparte: Record<string, string> = { web_mesa: 'mesa', comprobante_esperando: 'espera', lector: 'lector', por_cobrar: 'por_cobrar', cobro: 'cobro', corregido: 'corregido', daily: 'daily' };
-      const clave = `${d.id}|${e.company_id}|${aparte[String(e.datos.clase)] ?? e.tipo}`;
+      const aparte: Record<string, string> = { web_mesa: 'mesa', comprobante_esperando: 'espera', lector: 'lector', por_cobrar: 'por_cobrar', cobro: 'cobro', corregido: 'corregido', daily: 'daily', mia: 'mia' };
+      // Lo que hizo Mia va cada uno por su lado: juntos se perdería todo menos el primero.
+      const clave = `${d.id}|${e.company_id}|${aparte[String(e.datos.clase)] ?? e.tipo}${e.datos.clase === 'mia' ? `|${e.id}` : ''}`;
       const g = grupos.get(clave) ?? { destino: d, eventos: [] };
       g.eventos.push(e);
       grupos.set(clave, g);

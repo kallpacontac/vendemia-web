@@ -100,6 +100,16 @@
 .dly-pie{position:sticky;bottom:12px;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px;margin:0 -12px;border-radius:18px;
   background:rgba(242,238,229,.94);backdrop-filter:blur(6px)}
 
+/* ── Mia: lo que hizo y lo que pregunta ─────────────────────── */
+.dly-mia .dly-lista li{align-items:center}
+.dly-mia .dly-lista .dly-enlace{display:inline-block;margin-top:4px}
+.dly-mia__btns{flex:none !important;display:flex;gap:6px}
+.dly-mia__btns .dly-btn{padding:7px 13px}
+.dly-lista--mia li{color:var(--tinta-2)}
+.dly-btn--peligro{background:var(--mal);border-color:var(--mal);color:#fff}
+.dly-btn--peligro:hover{background:#7f2c19}
+@media(max-width:640px){.dly-mia .dly-lista li{flex-direction:column;align-items:stretch}.dly-mia__btns .dly-btn{flex:1}}
+
 /* ── Activar y ya hecha ─────────────────────────────────────── */
 .dly-activar{padding:18px 20px;border-radius:18px;background:var(--papel-claro);border:1px solid var(--linea)}
 .dly-activar p{margin:0;font-size:15px;line-height:1.55;color:var(--tinta-2)}

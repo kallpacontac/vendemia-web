@@ -30,7 +30,10 @@ import { cambiarTarea, guardarTarea, leerTareas, type Color, type Tarea } from '
 import {
   JORNADA_INICIAL,
   abrirDaily,
+  decidirPropuesta,
+  frasePropuesta,
   guardarJornada,
+  leerPropuestas,
   momentoAhora,
   telefonoWhatsapp,
   terminarDaily,
@@ -38,7 +41,9 @@ import {
   type Jornada,
   type Momento,
   type Parte,
+  type Propuesta,
 } from '@/lib/panel/daily';
+import Confirmar from '@/components/panel/Confirmar';
 import { serif, sans } from '@/components/panel/dia/fuentes';
 import './daily.css';
 
@@ -118,6 +123,7 @@ export default function Daily() {
   const [error, setError] = useState<string | null>(null);
   const [ajustes, setAjustes] = useState(false);
   const [rehacer, setRehacer] = useState(false);
+  const [propuestas, setPropuestas] = useState<Propuesta[]>([]);
 
   useEffect(() => {
     if (pedido === 'inicio' || pedido === 'cierre') setMomento(pedido);
@@ -126,7 +132,8 @@ export default function Daily() {
   const cargar = useCallback(async () => {
     if (!companyId) return;
     setError(null);
-    const [a, t] = await Promise.all([abrirDaily(companyId, momento), leerTareas(companyId, true)]);
+    const [a, t, p] = await Promise.all([abrirDaily(companyId, momento), leerTareas(companyId, true), leerPropuestas(companyId)]);
+    setPropuestas(p);
     if (typeof a === 'string') setError(a);
     else setD(a);
     if (typeof t === 'string') setError((e) => e ?? t);
@@ -185,6 +192,17 @@ export default function Daily() {
         </p>
       )}
 
+      {propuestas.length > 0 && (
+        <MiaHizo
+          lista={propuestas}
+          alCambiar={async () => {
+            const [p, t] = await Promise.all([leerPropuestas(companyId), leerTareas(companyId, true)]);
+            setPropuestas(p);
+            if (typeof t !== 'string') setTareas(t);
+          }}
+        />
+      )}
+
       {!d || !tareas ? (
         !error && <div className="dly-cargando">Abriendo tu daily…</div>
       ) : d.estado === 'hecha' && !rehacer ? (
@@ -210,6 +228,94 @@ export default function Daily() {
         />
       )}
     </div>
+  );
+}
+
+/* ── Lo que Mia hizo sola y lo que espera tu OK (datos 0055) ─────────────── */
+
+function MiaHizo({ lista, alCambiar }: { lista: Propuesta[]; alCambiar: () => Promise<void> }) {
+  const [ocupado, setOcupado] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [porDescartar, setPorDescartar] = useState<Propuesta | null>(null);
+  const pendientes = lista.filter((p) => p.estado === 'pendiente');
+  const hechas = lista.filter((p) => p.estado !== 'pendiente');
+
+  const decidir = async (p: Propuesta, accion: 'aceptar' | 'descartar' | 'deshacer') => {
+    setOcupado(p.id);
+    setError(null);
+    const r = await decidirPropuesta(p.id, accion);
+    if (!['aceptada', 'descartada', 'deshecha', 'vencida', 'hecha', 'pendiente'].includes(r)) setError(r);
+    await alCambiar();
+    setOcupado(null);
+  };
+
+  return (
+    <section className="dly-bloque dly-mia">
+      <p className="dly-eyebrow">Mia</p>
+      {pendientes.length > 0 && (
+        <ul className="dly-lista">
+          {pendientes.map((p) => (
+            <li key={p.id}>
+              <span>
+                {frasePropuesta(p)}
+                {p.motivo && <small>{p.motivo}</small>}
+                {p.leadId && (
+                  <Link className="dly-enlace" href={`/panel/mensajes?lead=${encodeURIComponent(p.leadId)}`}>
+                    Ver chat
+                  </Link>
+                )}
+              </span>
+              <span className="dly-mia__btns">
+                <button
+                  className={`dly-btn ${p.critica ? 'dly-btn--peligro' : 'dly-btn--tinta'}`}
+                  disabled={ocupado === p.id}
+                  onClick={() => (p.regla === 'R5' ? setPorDescartar(p) : void decidir(p, 'aceptar'))}
+                >
+                  {p.regla === 'R5' ? 'Descartar' : 'Sí'}
+                </button>
+                <button className="dly-btn" disabled={ocupado === p.id} onClick={() => void decidir(p, 'descartar')}>
+                  {p.regla === 'R5' ? 'Dejarlo' : 'No'}
+                </button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {hechas.length > 0 && (
+        <>
+          {pendientes.length > 0 && <p className="dly-grupo__titulo">Lo que hice sola</p>}
+          <ul className="dly-lista dly-lista--mia">
+            {hechas.map((p) => (
+              <li key={p.id}>
+                <span>
+                  {frasePropuesta(p)}
+                  {p.motivo && <small>{p.motivo}</small>}
+                </span>
+                <button className="dly-enlace" disabled={ocupado === p.id} onClick={() => void decidir(p, 'deshacer')}>
+                  Deshacer
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {error && <div className="dly-error">{error}</div>}
+      {porDescartar && (
+        <Confirmar
+          titulo={`¿Descartar a ${porDescartar.titulo}?`}
+          detalle="Pasa a «No le interesa» y sale de tus pendientes. Vuelve solo si te escribe."
+          textoConfirmar="Descartar"
+          textoCerrar="Cancelar"
+          peligro
+          ocupado={ocupado === porDescartar.id}
+          alConfirmar={async () => {
+            await decidir(porDescartar, 'aceptar');
+            setPorDescartar(null);
+          }}
+          alCerrar={() => setPorDescartar(null)}
+        />
+      )}
+    </section>
   );
 }
 

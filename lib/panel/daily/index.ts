@@ -192,3 +192,59 @@ export function momentoAhora(): Momento {
   const h = new Date(Date.now() - 5 * 3600_000).getUTCHours();
   return h < 14 ? 'inicio' : 'cierre';
 }
+
+/* ── Lo que Mia hizo o propone (datos 0055) ─────────────────────────────── */
+
+export type Regla = 'R1' | 'R2' | 'R3' | 'R5' | 'R6';
+export interface Propuesta {
+  id: string;
+  regla: Regla;
+  tipo: 'postit' | 'mover' | 'etapa';
+  leadId: string | null;
+  /** Qué, sin verbo: «Demo con Nancy · mié 23 dic, 6 p. m.». */
+  titulo: string;
+  motivo: string;
+  critica: boolean;
+  estado: 'pendiente' | 'hecha' | 'aceptada' | 'descartada' | 'deshecha' | 'vencida';
+}
+
+/** Sin la 0055 devuelve [] (la daily sigue sirviendo sin las reglas). */
+export async function leerPropuestas(companyId: string): Promise<Propuesta[]> {
+  const { data, error } = await supabase().rpc('mia_propuestas_leer', { p_company: companyId });
+  if (error || !Array.isArray(data)) return [];
+  return (data as Record<string, unknown>[]).map((p) => ({
+    id: txt(p.id),
+    regla: txt(p.regla) as Regla,
+    tipo: txt(p.tipo) as Propuesta['tipo'],
+    leadId: txt(p.lead_id) || null,
+    titulo: txt(p.titulo),
+    motivo: txt(p.motivo),
+    critica: p.critica === true,
+    estado: txt(p.estado) as Propuesta['estado'],
+  }));
+}
+
+export async function decidirPropuesta(id: string, accion: 'aceptar' | 'descartar' | 'deshacer'): Promise<Propuesta['estado'] | string> {
+  const { data, error } = await supabase().rpc('mia_propuesta_decidir', { p_id: id, p_accion: accion });
+  if (error) return error.message;
+  return txt(data) as Propuesta['estado'];
+}
+
+/** La frase de cada una, según lo que pasó: «Te agendé …» o «¿Te agendo …?». */
+export function frasePropuesta(p: Propuesta): string {
+  const hecha = p.estado === 'hecha' || p.estado === 'aceptada';
+  switch (p.regla) {
+    case 'R1':
+      return hecha ? `Te agendé: ${p.titulo}` : `¿Te agendo «${p.titulo}»?`;
+    case 'R2':
+      return hecha ? `Te dejé para ahora: ${p.titulo}` : `¿Te dejo «${p.titulo}» para ahora?`;
+    case 'R3':
+      return hecha ? `Te dejé para hoy: ${p.titulo}` : `¿Te dejo «${p.titulo}» para hoy?`;
+    case 'R5':
+      return hecha ? `Descartaste a ${p.titulo}` : `¿Descarto a ${p.titulo}?`;
+    case 'R6':
+      return hecha ? `Pasé a hoy: ${p.titulo}` : `¿Paso «${p.titulo}» a hoy?`;
+    default:
+      return p.titulo;
+  }
+}

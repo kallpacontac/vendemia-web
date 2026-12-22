@@ -126,3 +126,22 @@ Basta con un solo momento: el cierre lleva también el plan de mañana. La jorna
 ### Por qué un acuerdo puede no estar en la agenda (R1)
 
 La agenda se llena sola solo cuando el bot reserva con su herramienta o alguien crea la cita en el panel. Si el acuerdo se cerró escribiendo a mano en el chat («dale, el martes a las 6»), con el bot en pausa o en modo híbrido, no hay cita. La daily ya lo muestra («Quedaron en algo y no está en la agenda»). En la fase 2, en modo automático, Mia la agenda sola y avisa con «Deshacer».
+
+## 7. Fase 2 construida (21-dic): las reglas
+
+`modules/datos/sql/0055_mia_propuestas.sql`, cada 10 min (`mia_reglas_tic`). Corre para cada persona que activó su jornada (0054) y recibe avisos.
+
+| Regla | Cuándo | Qué hace | ¿Crítica? |
+|---|---|---|---|
+| R1 | «Quedó» tiene un acordado con fecha y ese día no hay cita ni post-it de ese contacto | Post-it a esa hora, con aviso 1 h antes, y push «Te agendé: …» | No |
+| R2 | Te toca contestar hace más de 2 h (y menos de 3 días) y nadie respondió | Post-it rojo «Contestar a X» para ahora (avisa al momento; de noche, a las 9) | No |
+| R3 | Mañana hay demo, reunión, visita, llamada, cotización o asesoría | Post-it «Preparar: …» para hoy | No |
+| R5 | Le escribimos 3 días distintos desde su último mensaje y no contesta (máx. 3 al día, desde las 6:00) | Propone descartarlo (`no_interesa`), con confirmación | **Sí** |
+| R6 | Post-it de ayer sin hacer y no cerraste el día (desde las 6:00) | Lo pasa a hoy, a la misma hora | No |
+
+- Modo **automático**: lo no crítico se hace solo y queda en «Mia» de la daily con **Deshacer** (36 h). Modo **pedir**: todo espera Sí/No; R1 y R2 avisan al celular.
+- Nunca dos veces (clave única por persona); lo descartado o deshecho no vuelve; lo pendiente vence solo.
+- R1 y R2 dependen de «Lo que quedó», que hoy se genera **al abrir el chat**. Hasta la fase 3 (generarlo en el servidor), saltan solo en chats que alguien abrió.
+- R4 (seguimiento redactado) y R7 (mantenimiento) quedan para la fase 3.
+- Con dos administradores con jornada, cada uno recibe sus propios post-its: falta decidir quién es el responsable de cada contacto (fase 4).
+
