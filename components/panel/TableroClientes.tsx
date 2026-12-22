@@ -57,7 +57,7 @@ import { preguntarAlAsistente } from '@/components/panel/operador/abrir';
 import { useCargar } from '@/components/panel/useCargar';
 import { useAvisar } from '@/components/panel/Avisos';
 import { cuando, diaMes, hora12, isoLocal, telefono } from '@/lib/panel/format';
-import { cuandoPaso } from '@/lib/panel/bandeja';
+import { claveCorreo, cuandoPaso, marcarContacto, ponerTipoCorreo } from '@/lib/panel/bandeja';
 import {
   ETAPAS,
   enlaceDe,
@@ -137,6 +137,24 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
   const [abiertas, setAbiertas] = useState<Set<Etapa>>(new Set());
   /** Descartar pide confirmación (Alvaro 21-dic: «un pop up para advertir… super simple»). */
   const [porDescartar, setPorDescartar] = useState<Prospecto | null>(null);
+  /** Lo mismo para quien solo escribió por correo: «no es un cliente» manda sus correos a Avisos. */
+  const [correoPorDescartar, setCorreoPorDescartar] = useState<Prospecto | null>(null);
+
+  /** Contacto solo de correo: «Hecho» lo saca hasta que vuelva a escribir (datos 0043). */
+  async function correoHecho(p: Prospecto) {
+    if (!p.correo) return;
+    const error = await marcarContacto(companyId, claveCorreo(p.correo), { hecho: true });
+    if (error) return avisar(error, 'error');
+    avisar(`${p.nombre}: hecho. Vuelve si te escribe otra vez.`, 'ok');
+    recargar();
+  }
+  async function correoDescartar(p: Prospecto) {
+    if (!p.correo) return;
+    const error = await ponerTipoCorreo(companyId, p.correo, 'aviso');
+    if (error) return avisar(error, 'error');
+    avisar(`${p.nombre}: descartado. Sus correos irán a Avisos.`, 'ok');
+    recargar();
+  }
   /** La plegada que se acaba de abrir: sale al final, a la derecha, y hay que llevar la vista hasta ella. */
   const [recienAbierta, setRecienAbierta] = useState<Etapa | null>(null);
 
@@ -428,7 +446,14 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
                   ) : (
                     enCol.map((p) =>
                       !esMovible(p) ? (
-                        <Tarjeta key={p.id} p={p} apagada={!entra(p)} alEtiqueta={setBusqueda} />
+                        <TarjetaCorreo
+                          key={p.id}
+                          p={p}
+                          apagada={!entra(p)}
+                          alEtiqueta={setBusqueda}
+                          alHecho={() => void correoHecho(p)}
+                          alDescartar={() => setCorreoPorDescartar(p)}
+                        />
                       ) : (
                         <TarjetaMovible
                           key={p.id}
@@ -464,6 +489,22 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
             void moverA(p, 'no_interesa');
           }}
           alCerrar={() => setPorDescartar(null)}
+        />
+      )}
+
+      {correoPorDescartar && (
+        <Confirmar
+          titulo={`¿Descartar a ${correoPorDescartar.nombre}?`}
+          detalle="No es un cliente: sale del CRM y sus correos van a Avisos."
+          textoConfirmar="Descartar"
+          textoCerrar="Cancelar"
+          peligro
+          alConfirmar={() => {
+            const p = correoPorDescartar;
+            setCorreoPorDescartar(null);
+            void correoDescartar(p);
+          }}
+          alCerrar={() => setCorreoPorDescartar(null)}
         />
       )}
 
@@ -701,6 +742,73 @@ function Tarjeta({
       </span>
       {accion && !apagada && <span className={`tcl__accion tcl__accion--${toca?.tono}`}>{accion}</span>}
     </Link>
+  );
+}
+
+/** Quien solo escribió por correo: no se arrastra (no hay ficha), pero tiene su menú ⋮. */
+function TarjetaCorreo({
+  p,
+  apagada,
+  alEtiqueta,
+  alHecho,
+  alDescartar,
+}: {
+  p: Prospecto;
+  apagada?: boolean;
+  alEtiqueta?: (e: string) => void;
+  alHecho: () => void;
+  alDescartar: () => void;
+}) {
+  const [menu, setMenu] = useState(false);
+  const caja = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const fuera = (e: PointerEvent) => {
+      if (!caja.current?.contains(e.target as Node)) setMenu(false);
+    };
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenu(false);
+    };
+    document.addEventListener('pointerdown', fuera);
+    document.addEventListener('keydown', tecla);
+    return () => {
+      document.removeEventListener('pointerdown', fuera);
+      document.removeEventListener('keydown', tecla);
+    };
+  }, [menu]);
+
+  return (
+    <div ref={caja} className={`tcl__caja tcl__caja--fija ${apagada ? 'tcl__caja--apagada' : ''}`}>
+      <button type="button" className="tcl__asa" aria-label={`Opciones de ${p.nombre}`} aria-expanded={menu} onClick={() => setMenu((v) => !v)}>
+        <MoreVertical size={16} />
+      </button>
+      <Tarjeta p={p} apagada={apagada} alEtiqueta={alEtiqueta} />
+      {menu && (
+        <div className="tcl__menu" role="menu" aria-label="Opciones">
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setMenu(false);
+              alHecho();
+            }}
+          >
+            Hecho · ya lo atendí
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="tcl__menu-descartar"
+            onClick={() => {
+              setMenu(false);
+              alDescartar();
+            }}
+          >
+            <Ban size={14} /> Descartar · no es un cliente
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
