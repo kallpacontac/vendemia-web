@@ -38,6 +38,7 @@ import { useCargar } from '@/components/panel/useCargar';
 import { NuevoMensaje } from '@/components/panel/NuevoMensaje';
 import BandejaCorreo, { porResponder, porRevisar, usePendientesCorreo, type ContactoWa, type HiloCorreo } from '@/components/panel/BandejaCorreo';
 import BarraContacto from '@/components/panel/BarraContacto';
+import LoQueQuedo from '@/components/panel/LoQueQuedo';
 import { claveLead, contactosDeTodos, marcarContacto, sigueHecho } from '@/lib/panel/bandeja';
 import { EditarLead } from '@/components/panel/EditarLead';
 import { Burbuja } from '@/components/panel/Burbuja';
@@ -950,6 +951,9 @@ function Mensajes() {
               />
             </div>
           )}
+
+          {/* En qué quedó la conversación, ya resumido (datos 0053). */}
+          {activo && companyId && <LoQueQuedo companyId={companyId} leadId={activo.id} ultimoAt={activo.ultimoAt} />}
 
           <div className={`banner ${!botActivo ? 'show' : ''}`}>
             <AlertTriangle size={16} /> Bot pausado — tú tienes el control. Mia no responderá a este

@@ -1,0 +1,12 @@
+/* «Quedó: …» arriba del chat (components/panel/LoQueQuedo.tsx). */
+.quedo { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 8px 14px; border-bottom: 1px solid var(--line, #E5E5E0);
+  background: #FAFAF7; font-size: 13px; line-height: 1.4; color: var(--ink, #1C1C1A); }
+.quedo p { flex: 1; min-width: 0; margin: 0; }
+.quedo__icono { flex: none; margin-top: 2px; color: var(--ink-mute, #8A8A84); }
+.quedo__acordado { font-weight: 600; color: #166534; }
+.quedo__chip { flex: none; padding: 2px 8px; border-radius: 999px; background: #EEEEE9; color: var(--ink-soft, #55554F);
+  font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.quedo--nosotros .quedo__chip { background: #FDECEA; color: #B42318; }
+.quedo--cliente .quedo__chip { background: #FFF4DB; color: #8A5A00; }
+.quedo--cargando { color: var(--ink-mute, #8A8A84); font-style: italic; }
+@media (max-width: 560px) { .quedo { flex-wrap: wrap; } }

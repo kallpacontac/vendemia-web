@@ -51,6 +51,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import Confirmar from '@/components/panel/Confirmar';
 import { CalendarCheck, ChevronDown, Clock, GripVertical, Hand, Inbox, Info, ListTodo, Mail, MessageCircle, NotebookPen, PauseCircle, Search, Sparkles, Tag, UserRound, X, Ban, MoreVertical } from 'lucide-react';
 import { preguntarAlAsistente } from '@/components/panel/operador/abrir';
 import { useCargar } from '@/components/panel/useCargar';
@@ -134,6 +135,8 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
   const [foco, setFoco] = useState<Foco>('todo');
   /** Las columnas plegadas que se abrieron (sin respuesta, bot, no le interesa). */
   const [abiertas, setAbiertas] = useState<Set<Etapa>>(new Set());
+  /** Descartar pide confirmación (Alvaro 21-dic: «un pop up para advertir… super simple»). */
+  const [porDescartar, setPorDescartar] = useState<Prospecto | null>(null);
   /** La plegada que se acaba de abrir: sale al final, a la derecha, y hay que llevar la vista hasta ella. */
   const [recienAbierta, setRecienAbierta] = useState<Etapa | null>(null);
 
@@ -434,7 +437,7 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
                           enVuelo={arrastre?.p.id === p.id}
                           apagada={!entra(p)}
                           alEmpezar={(ev) => empezar(ev, p)}
-                          alMover={(etapa) => void moverA(p, etapa)}
+                          alMover={(etapa) => (etapa === 'no_interesa' ? setPorDescartar(p) : void moverA(p, etapa))}
                           sinClic={sinClic}
                           alEtiqueta={setBusqueda}
                         />
@@ -446,6 +449,22 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
             );
           })}
         </div>
+      )}
+
+      {porDescartar && (
+        <Confirmar
+          titulo={`¿Descartar a ${porDescartar.nombre}?`}
+          detalle="Pasa a «No le interesa» y sale de tus pendientes. Vuelve solo si te escribe."
+          textoConfirmar="Descartar"
+          textoCerrar="Cancelar"
+          peligro
+          alConfirmar={() => {
+            const p = porDescartar;
+            setPorDescartar(null);
+            void moverA(p, 'no_interesa');
+          }}
+          alCerrar={() => setPorDescartar(null)}
+        />
       )}
 
       {arrastre && (
