@@ -1,0 +1,122 @@
+# Mia proactiva · la daily y los disparadores
+
+Propuesta del 21-dic-2026, a pedido de Alvaro:
+
+> «Mia debería ser proactiva con las sesiones: una al inicio y otra al término de la jornada, donde se trate lo que se hizo en el día, lo pendiente y los inconvenientes bloqueantes… una daily, o un resumen diario que también puede ser con voz, agendado. Lo otro: que Mia me agende actividades de forma proactiva (OJO, no siempre ni para todos los pasos necesitaríamos IA): triggers que generen post-its, agenda y tareas, conversadas en la daily o comentadas en el chat.»
+
+Se apoya en lo que ya existe: «Mi día» (`/panel/dia`, con «Cerrar el día»; ver `docs/mi-dia-organizar-el-trabajo.md`), los post-its (`asistente_tareas`, avisos 0007), la cola de avisos al celular (`panel_push_events`, despachada cada minuto), el aviso de las 8:00 (`asistente_generar_dia`), los borradores con aprobación (datos 0008), «Lo que quedó» (datos 0053) y el reloj de la base (`pg_cron` + `pg_net` para llamar a rutas con `vendemia_cron_secret`).
+
+## 1. La idea en una línea
+
+**Hechos → reglas → propuestas → apruebas → se hace.** La IA solo entra donde hay texto libre: entender lo que se dicta y redactar un mensaje. Lo demás son reglas sobre datos que ya están en la base.
+
+```
+ FUENTES                    MOTOR                         SALIDA                   TÚ
+ ───────                    ─────                         ──────                   ──
+ mensaje nuevo ──┐
+ cita creada/movida ──┤     reglas SQL (sin IA)           propuestas               «Mia sugiere»
+ «quedó» cambió ─────┼──►   + IA solo para texto  ──►     (una tabla, sin    ──►   en Mi día, en la
+ post-it vencido ────┤      libre (daily, chat)           repetir)                 daily y por push
+ la hora (reloj) ────┤                                                              │
+ lo que dictas ──────┘                                                              ▼
+                                                                                   Aceptar → post-it,
+                                                                                   cita, mensaje,
+                                                                                   descarte…
+```
+
+## 2. Las piezas
+
+### 2.1 Fuentes (los disparadores)
+
+| Fuente | Cómo llega | ¿IA? |
+|---|---|---|
+| Mensaje nuevo de un cliente | `insert` en `messages` → trigger de Postgres que apunta el evento | No |
+| Cita creada, movida o cancelada | trigger en `appointments` | No |
+| «Lo que quedó» cambió (`crm_quedo`) | trigger en `crm_quedo`: trae `pendiente_de` y `acordado` ya masticados | La IA ya trabajó al resumir |
+| Post-it vencido o sin hacer | el reloj | No |
+| La hora: inicio y cierre de la jornada | el reloj (`pg_cron`, cada 15 min mira a quién le toca) | No |
+| Lo que dictas en la daily o le dices a Mia | `/api/dia/ordenar` (ya existe) | Sí: separar el texto en cosas por hacer |
+
+### 2.2 El motor: reglas primero
+
+Cada regla es una función SQL pequeña: mira un hecho y, si se cumple, deja una propuesta. Sin IA, sin costo, instantánea y fácil de probar en PGlite. Las primeras:
+
+| # | Cuando… | Mia propone | IA |
+|---|---|---|---|
+| R1 | «quedó» tiene un **acordado** con fecha y no hay cita en la agenda | Agendar esa demo o cita (fecha y hora ya vienen) | No |
+| R2 | «quedó» = **nos toca** y pasaron 2 h hábiles | Post-it «Contestar a X» para hoy | No |
+| R3 | Cita o demo mañana | Post-it «Preparar la demo con X» con «Prepárame» | No |
+| R4 | «Esperamos al cliente» hace 48 h, sin respuesta | Mensaje de seguimiento para aprobar | Solo para redactarlo (o una plantilla) |
+| R5 | 3 seguimientos sin respuesta | Descartarlo (`no_interesa`) | No |
+| R6 | Post-it de ayer sin hacer | «¿Pasar a hoy?», dentro de la daily | No |
+| R7 | Cliente con próxima visita o mantenimiento vencido (recordatorios 0046–0050) | Aviso o mensaje para aprobar | No |
+
+Lo que se dice en la daily o en el chat («el jueves visito la obra de Ibáñez») no pasa por reglas: lo ordena `/api/dia/ordenar` y sale como post-its para revisar, como ya funciona hoy en «Mi día».
+
+### 2.3 Las propuestas: una sola tabla
+
+`mia_propuestas` (datos 0054, nueva):
+
+- `company_id`, `para` (persona), `tipo` (`postit`, `cita`, `mensaje`, `etapa`, `nota`), `payload` jsonb (lo que se crearía), `motivo` (en una frase: «Aceptó la demo del 22-dic 6 pm y no está agendada»), `origen` (`regla:R1`, `daily`, `chat`), `lead_id`.
+- `clave` única (p. ej. `R1:lead123:2026-12-22`): **la misma propuesta no sale dos veces**.
+- `estado`: pendiente · aceptada · descartada · vencida. **Si la descartas, no vuelve**: la clave queda marcada.
+- `vence_at`: una propuesta de hoy que nadie miró se apaga sola.
+
+Aceptar llama a lo que ya existe: guardar post-it, `crm_etapa_poner`, `useEnviarMensaje`, crear la cita. Los mensajes pueden seguir usando los `borradores` de la 0008 (ya tienen su aprobación y su reloj) y aparecer en la misma lista.
+
+### 2.4 Dónde lo ves
+
+- **«Mia sugiere»** arriba de «Mi día»: tarjetas con el motivo, «Aceptar» y ✕. Con «Aceptar todo» para los post-its; los mensajes, uno por uno.
+- **Push** al celular solo para lo urgente (R1, R2), por la cola de avisos que ya existe.
+- **Dentro de la daily** (abajo).
+
+## 3. La daily: dos momentos agendados
+
+Cada persona tiene su **jornada** (`mia_jornada`: hora de inicio, hora de cierre, días laborables; por defecto 8:30 y 19:00, lunes a sábado). El reloj, cada 15 min, mira a quién le toca y le manda el push. Al tocarlo se abre «Mi día» en el modo que corresponde.
+
+### Inicio del día (3 minutos)
+
+1. **Lo que trae el día**, ya armado sin IA: citas y demos de hoy, lo atrasado, a quién le toca contestar (de «quedó») y las propuestas de la noche.
+2. **«¿Qué 3 a 6 cosas son de hoy?»**: tocas las que van; lo demás se queda en «Más adelante».
+3. **«¿Algo más?»** con 🎤: dictas («hoy llamo a Nancy y paso por el banco») y salen post-its (`/api/dia/ordenar`, ya hecho).
+4. **Escucharlo**: un botón ▶ que lee el plan en voz alta con la voz del celular (`speechSynthesis`, sin IA y sin costo). Sirve para oírlo manejando.
+
+### Cierre del día (3 minutos)
+
+1. **Lo que hiciste**, armado solo con hechos: post-its hechos, mensajes enviados, citas atendidas, cobros y contactos nuevos. Sin escribir nada.
+2. **Lo que quedó**, con casilla «pasar a mañana» (ya está en «Cerrar el día»).
+3. **«¿Qué te trabó hoy?»** con 🎤 o por escrito. La IA saca de ahí los **bloqueos** y, si hay algo por hacer, propone post-its («falta que el proveedor mande el precio» → post-it «Llamar al proveedor por el precio» para mañana).
+4. Se guarda el **parte del día** (`mia_parte`: fecha, hecho[], pendiente[], bloqueos[], resumen de una línea). Es lo que la daily de mañana trae arriba: «Ayer te trabó X: ¿se resolvió?».
+
+### Con equipo (después)
+
+El cierre de cada persona llega resumido al dueño: quién hizo qué, qué quedó y qué los traba (como Geekbot). Se asigna un post-it a otra persona y le aparece en su «Mi día».
+
+### Si prefieres «una vez al día»
+
+Basta con un solo momento: el cierre lleva también el plan de mañana. La jornada lo permite: `inicio = null`.
+
+## 4. Dónde corre cada cosa
+
+| Qué | Dónde | Por qué |
+|---|---|---|
+| Reglas R1–R7 | Funciones SQL; triggers (eventos) y `pg_cron` (tiempo) | Sin servidor que mantener, transaccional, se prueba en PGlite |
+| Push de la daily | `pg_cron` cada 15 min → `panel_push_events` → `/api/avisos/despachar` (ya existe) | Misma vía que todos los avisos |
+| «Quedó» al llegar mensajes, sin nadie mirando | `pg_cron` → `pg_net` → `/api/crm/quedo/lote` con `vendemia_cron_secret` | Hoy «quedó» se genera al abrir el chat; para que R1/R2 salten solos tiene que generarse en el servidor. Hace falta una RPC `*_srv_*` para leer mensajes con la clave del servidor |
+| Ordenar lo dictado, redactar mensajes, sacar bloqueos | Rutas de Vercel con Haiku | Lo único que necesita IA |
+| Voz | Dictado del navegador o del teclado y `speechSynthesis` | Sin IA (decisión del 19-dic) |
+| Enviar mensajes | Cola del bot (`send_message`) | Igual que el chat; sin bot, quedan en cola |
+
+## 5. Fases
+
+1. **La daily sin IA nueva**: `mia_jornada` + push de inicio y cierre + «Lo que trae el día» + «Lo que hiciste» con hechos + `mia_parte` + ▶ escuchar. Apoyado en «Mi día».
+2. **Propuestas y reglas**: `mia_propuestas` + R1, R2, R3, R5 y R6 + «Mia sugiere» + push de lo urgente.
+3. **IA donde aporta**: bloqueos dictados → post-its; «quedó» generado en el servidor para que R1/R2 salten solos; R4 con mensaje redactado.
+4. **Equipo**: parte de cada uno al dueño, asignar post-its.
+
+## 6. Por decidir
+
+- Horas por defecto de la jornada, y si son dos momentos o uno.
+- Push o también WhatsApp al número del dueño para la daily (WhatsApp depende del bot).
+- Qué reglas saltan solas con push y cuáles esperan a la daily.
+- «Mi día» lo está construyendo otra sesión: la daily va dentro de ese módulo (pantallas) y esto pone la base (tablas, reglas, reloj).
