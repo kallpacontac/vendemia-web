@@ -64,6 +64,7 @@ import {
   X,
 } from 'lucide-react';
 import { useSesion } from '@/components/panel/Sesion';
+import { useEnviarMensaje } from '@/components/panel/useEnviarMensaje';
 import { supabase } from '@/lib/supabase/client';
 import { puedeUsarAsistente } from '@/lib/panel/asistente';
 import { rolDeNegocio } from '@/lib/panel/roles';
@@ -310,6 +311,9 @@ function Hoja({
   const historial = useRef<Anthropic.MessageParam[]>([]);
   /** Lo confirmado desde la última pregunta: se le cuenta al modelo con la siguiente. */
   const hechos = useRef<string[]>([]);
+  // «Enviar» en los mensajes que deja Mia (Alvaro 21-dic): sale por WhatsApp con un toque,
+  // con la misma protección contra dobles envíos que el chat (useEnviarMensaje).
+  const { enviar: enviarMensaje } = useEnviarMensaje();
   const fin = useRef<HTMLDivElement>(null);
   const caja = useRef<HTMLTextAreaElement>(null);
   const sec = useRef(0);
@@ -483,10 +487,23 @@ function Hoja({
 
   const alConfirmar = async (idVista: number, t: TarjetaPropuesta) => {
     if (t.p.clase === 'mensaje') {
-      // No se envía desde aquí: se copia y se abre su chat, donde la persona lo pega y lo manda.
-      await navigator.clipboard?.writeText(t.p.texto).catch(() => undefined);
-      cambiarTarjeta(idVista, t.id, { estado: 'hecho', resultado: 'Copiado. Pégalo en su chat y envíalo.' });
-      window.location.href = `/panel/mensajes?lead=${encodeURIComponent(t.p.leadId)}`;
+      // Aprobar = enviar: sale por WhatsApp desde aquí, sin ir al chat.
+      const p = t.p;
+      const chat = [{ texto: 'Ver el chat', href: `/panel/mensajes?lead=${encodeURIComponent(p.leadId)}` }];
+      cambiarTarjeta(idVista, t.id, { estado: 'enviando' });
+      const r = await enviarMensaje({ lead_id: p.leadId }, p.texto, null, `Enviado a ${p.nombre}`);
+      cambiarTarjeta(
+        idVista,
+        t.id,
+        r
+          ? { estado: 'hecho', resultado: r.repetido ? 'Ya se había enviado antes.' : 'Enviado por WhatsApp.', enlaces: chat }
+          : // Sin confirmación puede que igual salga (el bot tarda): mejor mirar el chat que reenviar.
+            { estado: 'error', resultado: 'No se confirmó el envío. Mira su chat antes de volver a mandarlo.', enlaces: chat },
+      );
+      if (r) {
+        hechos.current.push(`Mensaje a ${p.nombre}`);
+        olvidarCacheMia(companyId);
+      }
       return;
     }
     cambiarTarjeta(idVista, t.id, { estado: 'enviando' });
@@ -499,7 +516,7 @@ function Hoja({
     }
   };
 
-  /** «Guardar los 3»: confirma una por una todas las que esperan (menos los mensajes, que se mandan desde su chat). */
+  /** «Guardar los 3»: confirma una por una todas las que esperan (menos los mensajes: cada uno se envía con su botón). */
   const confirmarTodas = async () => {
     setConfirmandoTodas(true);
     try {
@@ -1150,9 +1167,20 @@ function PropuestaTarjeta({
       {viva && !editando && (
         <div className="op-btns">
           <button className="op-btn op-btn--pri" onClick={alConfirmar}>
-            {p.clase === 'mensaje' ? <Copy size={14} /> : <Check size={14} />}
-            {p.clase === 'mensaje' ? 'Copiar y abrir chat' : 'Confirmar'}
+            {p.clase === 'mensaje' ? <Send size={14} /> : <Check size={14} />}
+            {p.clase === 'mensaje' ? 'Enviar por WhatsApp' : 'Confirmar'}
           </button>
+          {p.clase === 'mensaje' && (
+            <button
+              className="op-btn"
+              style={{ width: 'auto' }}
+              onClick={() => void navigator.clipboard?.writeText(p.texto).catch(() => undefined)}
+              aria-label="Copiar el mensaje"
+              title="Copiar"
+            >
+              <Copy size={14} />
+            </button>
+          )}
           {p.clase !== 'tarea_hecha' && (
             <button
               className="op-btn"

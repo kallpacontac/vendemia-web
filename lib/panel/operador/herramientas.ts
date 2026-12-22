@@ -482,7 +482,7 @@ async function proponerSobreContacto(companyId: string, nombre: string, a: Recor
   }
   const texto = corto(String(a.texto ?? '').trim(), 1000);
   if (!texto) return mal('El mensaje está vacío.');
-  return { tarjetas: [propuesta({ clase: 'mensaje', leadId: p.id, nombre: p.nombre, texto })], paraModelo: `Tarjeta mostrada con el mensaje para ${p.nombre}. NO se envía solo: la persona lo copia y lo manda desde su chat.` };
+  return { tarjetas: [propuesta({ clase: 'mensaje', leadId: p.id, nombre: p.nombre, texto })], paraModelo: `Tarjeta mostrada con el mensaje para ${p.nombre}. NO se envía solo: sale cuando la persona toca «Enviar por WhatsApp».` };
 }
 
 async function verTareas(companyId: string, hechas: boolean): Promise<Salida> {

@@ -277,7 +277,7 @@ const HERRAMIENTAS: Anthropic.Tool[] = [
   {
     name: 'proponer_mensaje',
     description:
-      'Deja listo un mensaje de WhatsApp para un contacto. NO se envía: la persona lo revisa y lo manda desde su chat.',
+      'Deja listo un mensaje de WhatsApp para un contacto. NO se envía solo: sale cuando la persona lo revisa y toca «Enviar por WhatsApp».',
     input_schema: {
       type: 'object',
       properties: { lead_id: { type: 'string' }, texto: { type: 'string', description: '1 a 3 frases, de tú, listo para enviar.' } },
