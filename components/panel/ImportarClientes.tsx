@@ -16,7 +16,6 @@ import { FileUp, Upload, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
 import { CAMPOS, adivinarColumnas, leerArchivo, prepararFilas, type Campo, type Columnas, type FilaImportar, type Tabla } from '@/lib/panel/importar';
 import { telefono as comoTelefono } from '@/lib/panel/format';
-import { descargarXlsx } from '@/lib/panel/xlsx';
 import './importar-clientes.css';
 
 type Paso = 'elegir' | 'revisar' | 'subiendo' | 'listo';
@@ -28,18 +27,12 @@ interface Resultado {
 
 const TANDA = 500;
 
-function plantilla() {
-  descargarXlsx('plantilla-clientes', [
-    {
-      nombre: 'Clientes',
-      filas: [
-        ['Nombre', 'Apellido', 'Celular', 'Correo', 'Cumpleaños', 'Etiquetas', 'Notas'],
-        ['Carla', 'Díaz', '987654321', 'carla@correo.com', '24/12', 'VIP, Extensiones', 'Prefiere los sábados'],
-      ],
-      anchos: [16, 16, 14, 26, 12, 22, 30],
-    },
-  ]);
-}
+/**
+ * La plantilla es un archivo fijo (public/plantillas/plantilla-clientes.xlsx), con su hoja
+ * «Cómo llenarla»: el mismo enlace que se le manda a un cliente antes de tener panel
+ * (vendemias.com/plantillas/plantilla-clientes.xlsx). Si cambian las columnas, regenerarla.
+ */
+const PLANTILLA_CLIENTES = '/plantillas/plantilla-clientes.xlsx';
 
 export default function ImportarClientes({ companyId, alTerminar }: { companyId: string; alTerminar: () => void }) {
   const [abierto, setAbierto] = useState(false);
@@ -142,7 +135,7 @@ export default function ImportarClientes({ companyId, alTerminar }: { companyId:
                 </button>
                 <input ref={input} type="file" accept=".xlsx,.csv,.txt" hidden onChange={(e) => void elegir(e.target.files?.[0])} />
                 {error && <p className="imc__error" role="alert">{error}</p>}
-                <p className="imc__suave">¿No tienes tu lista ordenada? <button type="button" className="imc__link" onClick={plantilla}>Descarga la plantilla</button> y llénala.</p>
+                <p className="imc__suave">¿No tienes tu lista ordenada? <a className="imc__link" href={PLANTILLA_CLIENTES} download="plantilla-clientes.xlsx">Descarga la plantilla</a> y llénala.</p>
               </div>
             )}
 
