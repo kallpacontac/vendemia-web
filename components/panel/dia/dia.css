@@ -5,8 +5,8 @@
    400/500 (todo lo que se lee). Nada en 700.
    Color: papel, tinta y UN acento —el naranja de la marca— que solo
    marca «Ahora». Sin degradados.
-   Rejilla: cabecera 5/12 la fecha, 7/12 lo que se dicta; debajo, el
-   tablero a todo el ancho con «Hoy» más ancho.
+   Rejilla: cabecera baja —5/12 la fecha en una línea, 7/12 lo que se
+   dicta— para que el tablero («Hoy» más ancho) se vea sin bajar.
    Movimiento: las columnas entran escalonadas (60 ms, 320 ms,
    cubic-bezier(.2,.7,.2,1)); el post-it se levanta al arrastrarlo.
    ═══════════════════════════════════════════════════════════════ */
@@ -18,8 +18,8 @@
   --sans:var(--dia-sans),'Segoe UI',system-ui,sans-serif;
   --curva:cubic-bezier(.2,.7,.2,1);
   font-family:var(--sans);color:var(--tinta);font-weight:400;
-  background:var(--papel);border-radius:22px;padding:clamp(18px,2.6vw,36px);
-  display:flex;flex-direction:column;gap:clamp(18px,2vw,28px);min-width:0;
+  background:var(--papel);border-radius:22px;padding:clamp(16px,2vw,28px);
+  display:flex;flex-direction:column;gap:clamp(14px,1.4vw,20px);min-width:0;
   -webkit-font-smoothing:antialiased
 }
 .main--dia .wrap{max-width:none}
@@ -29,15 +29,15 @@
 .dia button{font-family:var(--sans)}
 
 /* ── Cabecera ───────────────────────────────────────────────── */
-.dia-cab{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(20px,3.4vw,56px);align-items:end}
+.dia-cab{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(16px,2.6vw,44px);align-items:start}
 @media(max-width:960px){.dia-cab{grid-template-columns:1fr;align-items:stretch}}
-.dia-eyebrow{margin:0 0 12px;font:500 11px/1 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--tinta-3)}
-.dia-fecha h1{margin:0;font:400 clamp(48px,5.6vw,84px)/.9 var(--serif);letter-spacing:-.025em;color:var(--tinta)}
-.dia-fecha h1 em{display:block;margin-top:.12em;font-size:.5em;font-style:italic;letter-spacing:-.01em;color:var(--tinta-2)}
-.dia-resumen{margin:16px 0 0;max-width:44ch;font:400 15px/1.55 var(--sans);color:var(--tinta-2)}
-.dia-avance{max-width:340px;height:2px;margin-top:14px;background:var(--linea)}
+.dia-eyebrow{margin:0 0 8px;font:500 11px/1 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--tinta-3)}
+.dia-fecha h1{margin:0;font:400 clamp(34px,3.4vw,50px)/1 var(--serif);letter-spacing:-.02em;color:var(--tinta)}
+.dia-fecha h1 em{margin-left:.28em;font-size:.62em;font-style:italic;letter-spacing:-.01em;color:var(--tinta-2);white-space:nowrap}
+.dia-resumen{margin:8px 0 0;max-width:44ch;font:400 14.5px/1.45 var(--sans);color:var(--tinta-2)}
+.dia-avance{max-width:300px;height:2px;margin-top:10px;background:var(--linea)}
 .dia-avance i{display:block;height:100%;background:var(--tinta);transition:width .5s var(--curva)}
-.dia-acciones{display:flex;gap:8px;margin-top:18px}
+.dia-acciones{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 
 .dia-btn{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border-radius:999px;border:1px solid var(--linea);
   background:transparent;color:var(--tinta);font:500 13px/1 var(--sans);cursor:pointer;transition:border-color .15s,background .15s}
@@ -51,14 +51,15 @@
 .dia-cargando::after{content:'Abriendo tu día…';display:block;padding-top:18px;font:italic 400 20px var(--serif);color:var(--tinta-3)}
 
 /* ── Capturar ───────────────────────────────────────────────── */
-.dia-captura{display:flex;flex-direction:column;gap:10px;padding:16px 16px 14px 20px;border-radius:18px;
+.dia-captura{display:flex;flex-direction:column;gap:10px;min-width:0;padding:12px 12px 12px 18px;border-radius:18px;
   background:var(--papel-claro);border:1px solid var(--linea)}
 .dia-captura__fila{display:flex;align-items:flex-start;gap:10px}
-.dia-captura textarea{flex:1;min-width:0;min-height:56px;resize:none;border:none;outline:none;background:transparent;
-  font:400 17px/1.5 var(--sans);color:var(--tinta)}
-.dia-captura textarea::placeholder{color:var(--tinta-3)}
+.dia-captura__fila textarea{flex:1;min-width:0;min-height:48px;padding:3px 0 0;resize:none;border:none;outline:none;background:transparent;
+  font:400 16px/1.5 var(--sans);color:var(--tinta)}
+.dia-captura__fila textarea::placeholder{color:var(--tinta-3)}
 /* Crece con lo que se escribe (y con el ejemplo): sin barra adentro. */
-@supports (field-sizing:content){.dia-captura textarea{field-sizing:content;max-height:260px}}
+@supports (field-sizing:content){.dia-captura__fila textarea{field-sizing:content;max-height:260px}
+  .dia-borrador textarea{field-sizing:content}}
 .dia-mic{flex:none;display:grid;place-items:center;width:48px;height:48px;border-radius:50%;border:1px solid var(--linea);
   background:#fff;color:var(--tinta);cursor:pointer;transition:border-color .15s}
 .dia-mic:hover{border-color:var(--tinta)}
@@ -74,8 +75,8 @@
 .dia-borradores{display:flex;flex-direction:column;gap:12px;padding-top:12px;border-top:1px solid var(--linea)}
 .dia-borradores__cab{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .dia-borradores__cab span{flex:1;min-width:140px;font:400 italic 19px/1.1 var(--serif);color:var(--tinta)}
-.dia-borradores__lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
-.dia-borrador{position:relative;display:flex;flex-direction:column;gap:6px;padding:12px 12px 10px;
+.dia-borradores__lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr));gap:12px}
+.dia-borrador{position:relative;display:flex;flex-direction:column;gap:6px;min-width:0;padding:12px 12px 10px;
   background:var(--pi);border-radius:3px 3px 14px 3px;box-shadow:0 1px 0 rgba(0,0,0,.03),0 8px 14px -10px rgba(70,55,10,.4);
   animation:dia-cae .3s var(--curva) both}
 @keyframes dia-cae{from{opacity:0;transform:translateY(-6px) rotate(-1deg)}to{opacity:1;transform:none}}
@@ -90,7 +91,8 @@
   background:rgba(255,255,255,.5);font:500 12px/1 var(--sans);color:var(--tinta-2);cursor:pointer}
 .dia-borrador__dia input{width:128px;padding:0 6px}
 .dia-borrador__dia .is-on{background:var(--tinta);border-color:var(--tinta);color:var(--papel-claro)}
-.dia-borrador__pie{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:26px}
+.dia-borrador__pie{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.dia-borrador__pie:empty{display:none}
 .dia-borrador__pie input{width:96px}
 .dia-colores{display:flex;gap:6px;margin-left:auto}
 .dia-colores .op-punto{width:16px;height:16px;border-radius:5px;padding:0;cursor:pointer}
@@ -98,7 +100,8 @@
 
 /* ── Reunión, llamada, evento ───────────────────────────────── */
 /* Qué es: cuatro palabras, la elegida subrayada. Sin píldoras. */
-.dia-tipos{display:flex;gap:12px;padding-right:22px}
+/* Se parten en dos líneas si el post-it es angosto: nunca debajo de la ×. */
+.dia-tipos{display:flex;flex-wrap:wrap;gap:6px 12px;padding-right:26px}
 .dia-tipos button{padding:2px 0;border:none;background:none;cursor:pointer;
   font:500 10.5px/1 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--tinta-3)}
 .dia-tipos button:hover{color:var(--tinta-2)}
@@ -194,12 +197,17 @@
 @keyframes dia-entra{from{opacity:0}to{opacity:1}}
 @media(max-width:640px){
   .dia{border-radius:16px;padding:18px 14px;gap:16px}
-  .dia-eyebrow{margin-bottom:8px}
-  .dia-fecha h1{font-size:44px}
-  .dia-resumen{margin-top:10px;font-size:14px}
-  .dia-acciones{margin-top:12px}
-  .dia-captura{padding:12px 12px 10px 14px}
-  .dia-captura textarea{font-size:16px;min-height:48px}
+  .dia-eyebrow{margin-bottom:6px}
+  .dia-fecha h1{font-size:32px}
+  .dia-resumen{margin-top:6px;font-size:14px}
+  /* Los tres botones en una fila: más chicos, y si no caben se desliza. */
+  .dia-acciones{margin-top:10px;flex-wrap:nowrap;gap:6px;overflow-x:auto;scrollbar-width:none}
+  .dia-acciones .dia-btn{flex:none;padding:7px 11px;font-size:12.5px;gap:5px}
+  .dia-largo{display:none}
+  .dia-avance{margin-top:8px}
+  .dia-captura{padding:10px 10px 10px 14px}
+  .dia-captura__fila textarea{min-height:44px;font-size:15.5px}
+  .dia-mic,.dia-ordenar{height:44px}.dia-mic{width:44px}
   .dia-velo{place-items:end stretch;padding:0}
   .dia-cierre{width:100%;border-radius:20px 20px 0 0;padding-bottom:calc(22px + env(safe-area-inset-bottom))}
 }

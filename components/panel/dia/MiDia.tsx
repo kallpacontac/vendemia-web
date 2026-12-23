@@ -105,6 +105,7 @@ export default function MiDia() {
           <p className="dia-eyebrow">Mi día</p>
           <h1>
             {conMayuscula(enLima(hoy, { weekday: 'long' }))}
+            {' '}
             <em>{enLima(hoy, { day: 'numeric', month: 'long' })}</em>
           </h1>
           <p className="dia-resumen">{resumen}</p>
@@ -120,10 +121,10 @@ export default function MiDia() {
               </button>
               {/* Un solo inicio y un solo cierre: los de la daily (datos 0054), que avisa a su hora. */}
               <Link className="dia-btn" href="/panel/dia/daily?m=inicio">
-                <Sun size={14} strokeWidth={1.6} /> Empezar el día
+                <Sun size={14} strokeWidth={1.6} /> <span>Empezar<span className="dia-largo"> el día</span></span>
               </Link>
               <Link className="dia-btn" href="/panel/dia/daily?m=cierre">
-                <Moon size={14} strokeWidth={1.6} /> Cerrar el día
+                <Moon size={14} strokeWidth={1.6} /> <span>Cerrar<span className="dia-largo"> el día</span></span>
               </Link>
             </div>
           )}

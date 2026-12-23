@@ -408,7 +408,7 @@ export default function Captura({
     ? 'Te escucho. Toca ■ cuando termines.'
     : modo === 'rutina'
       ? '«De lunes a sábado abro a las 9 y a las 11 reviso los pedidos; los viernes pago a los chicos»'
-      : 'Dicta o escribe todo junto: «el jueves de 4 a 5 reunión con el distribuidor en su local, llevar la lista de precios; mañana pagar la luz; todos los lunes a las 9 revisar el stock»';
+      : 'Dicta o escribe todo junto: «jueves a las 4 reunión con el distribuidor; mañana pagar la luz; los lunes revisar el stock»';
 
   return (
     <section

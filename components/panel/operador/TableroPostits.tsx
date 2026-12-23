@@ -439,7 +439,7 @@ export default function TableroPostits({
           ) : (
             <>
               <span className="tb-barra__largo">Arrastra los post-its entre columnas. En el celular, mantenlo apretado un momento o usa ⋮⋮.</span>
-              <span className="tb-barra__corto">Mantén apretado un post-it para moverlo.</span>
+              <span className="tb-barra__corto">Mantén apretado para moverlo.</span>
             </>
           )}
         </small>
