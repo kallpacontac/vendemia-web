@@ -1,10 +1,10 @@
 /**
- * Prueba de modules/datos/sql/0058_mia_prioridad.sql (sobre la 0054–0057) contra PGlite.
+ * Prueba de modules/datos/sql/0058_daily_whatsapp_vence.sql (sobre la 0054–0057) contra PGlite.
  *
  *   mkdir <tmp> && cd <tmp> && npm i @electric-sql/pglite@0.2.17
  *   cp <repo>/modules/datos/sql/tests/pruebas_0058_pglite.mjs . && node pruebas_0058_pglite.mjs <repo>
  *
- * El montaje es el de la 0057. Más: custom_data en leads y v2_json (datos 0004).
+ * Equipo de prueba en el negocio 'a': U dueño, V admin, E empleado con daily, F empleado sin daily.
  */
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
@@ -68,7 +68,8 @@ create function public.avisos_para_equipo(p_user uuid, p_company text, p_tipo te
 create function public.avisos_en_silencio(d time, h time) returns boolean language sql stable as $$ select false $$;
 create table bandeja_contactos (company_id text, clave text, responsable text, primary key (company_id, clave));
 create function public.bandeja_nombre_de(p_company text, p_user text) returns text language sql stable as $$ select 'Alguien del equipo' $$;
-create table wa_avisos (company_id text, clave text unique, tipo text, rol text, destino text, texto text, no_antes timestamptz);
+create table wa_avisos (company_id text, clave text unique, tipo text, rol text, destino text, texto text, no_antes timestamptz default now(),
+  estado text not null default 'pendiente', motivo text);
 grant select, insert, update, delete on all tables in schema public to authenticated;
 
 insert into companies values ('a', 'Vendemia'), ('b', 'Otro');
@@ -94,112 +95,42 @@ insert into crm_quedo (company_id, lead_id, quedo, pendiente_de, hasta_ts) value
 insert into appointments (id, company_id, lead_id, service, slot_start, employee_id) values
   ('c1', 'a', 'n1', 'Corte', '${hoy} 10:00', 'emp1'), ('c2', 'a', 'n2', 'Barba', '${hoy} 11:00', 'emp2');
 `);
-await ex(`
-alter table leads add column custom_data text;
-create function public.v2_json(p text) returns jsonb language plpgsql immutable as $$
-begin return coalesce(nullif(btrim(coalesce(p, '')), '')::jsonb, '{}'::jsonb); exception when others then return '{}'::jsonb; end $$;
-`);
 await ex(leer('modules/datos/sql/0054_mia_daily.sql'));
 await ex(leer('modules/datos/sql/0055_mia_propuestas.sql'));
 await ex(leer('modules/datos/sql/0056_mia_servidor.sql'));
 await ex(leer('modules/datos/sql/0057_mia_equipo.sql'));
-await ex(leer('modules/datos/sql/0057_mia_equipo.sql')); // idempotente
+await ex(leer('modules/datos/sql/0058_daily_whatsapp_vence.sql'));
+await ex(leer('modules/datos/sql/0058_daily_whatsapp_vence.sql')); // idempotente
 await ex(`insert into mia_jornada (company_id, auth_user_id, whatsapp, actualizado_at) values
   ('a', '${U}', '51911111111', '2026-12-01'), ('a', '${V}', null, '2026-12-01'), ('a', '${E}', '51987654321', '2026-12-01')`);
 
+const a_las = (dia, hhmm) => `('${dia}'::date + time '${hhmm}') at time zone 'America/Lima'`;
+const dia1 = '2026-12-22', dia2 = '2026-12-23'; // martes y miércoles
+const wa = async (dia) => todas(`select destino, estado, motivo from wa_avisos where clave like 'daily:%:' || $1 || ':inicio:%' order by destino`, [dia]);
 
-// Contactos con su ficha: dónde están y cuándo abrieron.
-await ex(`
-insert into leads (id, company_id, name, phone, custom_data) values
-  ('p1', 'a', 'Decantador', '7', '{"lugar": "Arequipa / Arequipa / Arequipa"}'),
-  ('l1', 'a', 'Lince', '8', '{"lugar": "Lima / Lima / Lince"}'),
-  ('l2', 'a', 'Huaral', '9', '{"lugar": "Lima / Huaral / Huaral"}'),
-  ('l3', 'a', 'Perla', '10', '{"lugar": "Callao / Callao / La Perla"}'),
-  ('l4', 'a', 'Nuevo', '11', '{"lugar": "Lima / Lima / Breña", "apertura": "nov 2025"}'),
-  ('l5', 'a', 'Solo Lima', '12', '{"lugar": "Lima"}'),
-  ('l6', 'a', 'Roto', '13', '{no es json');
-insert into messages (lead_id, role, content, created_ts) values
-  ('p1', 'user', '¿cuánto cuesta?', now() - interval '4 days'), ('p1', 'assistant', 'Te pasé los precios', now() - interval '50 hours');
--- f1 (Lima, sin ficha) espera desde hace 3 días; p1 (Arequipa), desde hace 50 h: sin prioridad, f1 iría primero.
-insert into crm_quedo (company_id, lead_id, quedo, pendiente_de, hasta_ts) values
-  ('a', 'p1', 'Le pasamos precios.', 'cliente', now() - interval '50 hours');
-`);
+console.log('— vence sin abrirse —');
+await ex(`select mia_daily_tic(${a_las(dia1, '09:05')})`);
+ok('1a a las 9 queda en la cola', (await wa(dia1)).every((r) => r.estado === 'pendiente') && (await wa(dia1)).length === 2, JSON.stringify(await wa(dia1)));
+await ex(`select mia_daily_tic(${a_las(dia1, '11:05')})`);
+let r = await wa(dia1);
+ok('1b pasado el plazo, ya no se manda', r.length === 2 && r.every((x) => x.estado === 'omitido' && x.motivo === 'vencida'), JSON.stringify(r));
 
-console.log('— ¿es prioritario? —');
-const pr = (l) => f(`mia_lead_prioridad('a', '${l}')`);
-await ex(leer('modules/datos/sql/0058_mia_prioridad.sql'));
-await ex(leer('modules/datos/sql/0058_mia_prioridad.sql')); // idempotente
-ok('1a Arequipa: provincia', await pr('p1') === true);
-ok('1b Lince: no', await pr('l1') === false);
-ok('1c Huaral (Lima / Huaral): provincia', await pr('l2') === true);
-ok('1d Callao: no', await pr('l3') === false);
-ok('1e en Lima pero con apertura: negocio nuevo', await pr('l4') === true);
-ok('1f «Lima» solo: no', await pr('l5') === false);
-ok('1g ficha rota o sin ficha: no', await pr('l6') === false && await pr('f1') === false && await pr('nadie') === false);
-
-console.log('— R4: los prioritarios primero —');
-await srv(true);
-let r = await f(`mia_srv_r4_candidatos(5)`);
-ok('2a p1 (Arequipa) antes que f1, aunque espera menos', JSON.stringify(r.map((x) => x.lead_id)) === '["p1","f1"]', JSON.stringify(r.map((x) => x.lead_id)));
-r = await f(`mia_srv_r4_candidatos(1)`);
-ok('2b con cupo 1, entra el prioritario', r.length === 1 && r[0].lead_id === 'p1');
-await f(`mia_srv_r4_proponer('a', 'p1', $1::timestamptz, 'Hola, ¿viste los precios?', 'x')`, [r[0].hasta]);
-const hf1 = (await f(`mia_srv_r4_candidatos(5)`)).find((x) => x.lead_id === 'f1').hasta;
-await f(`mia_srv_r4_proponer('a', 'f1', $1::timestamptz, 'Hola Kline', 'x')`, [hf1]);
-await srv(false);
-const prio = async (lead, uid) => (await uno(`select prioridad from mia_propuestas where lead_id = $1 and para = $2 and regla = 'R4'`, [lead, uid]))?.prioridad;
-ok('2c la de p1 nace prioritaria (dueño y admin)', await prio('p1', U) === true && await prio('p1', V) === true);
-ok('2d la de f1, no (a Saray)', await prio('f1', E) === false);
-
-console.log('— leer —');
-await como(U);
-let l = await f(`mia_propuestas_leer('a')`);
-const r4u = l.filter((x) => x.regla === 'R4');
-ok('3a trae prioridad, lugar y apertura', r4u.length === 1 && r4u[0].prioridad === true && r4u[0].lugar === 'Arequipa / Arequipa / Arequipa' && r4u[0].apertura === '', JSON.stringify(r4u));
-
-console.log('— priorizar —');
+console.log('— la abre antes —');
+await ex(`select mia_daily_tic(${a_las(dia2, '09:05')})`);
+await ex(`update wa_avisos set estado = 'enviado' where destino = '51911111111' and clave like 'daily:%:${dia2}:%'`);
 await como(E);
-const idF1 = (await f(`mia_propuestas_leer('a')`)).find((x) => x.lead_id === 'f1').id;
-ok('4a Saray prioriza lo suyo', await f(`mia_propuesta_priorizar($1::uuid, true)`, [idF1]) === true);
-l = await f(`mia_propuestas_leer('a')`);
-ok('4b y sale prioritaria', l.find((x) => x.id === idF1).prioridad === true);
-ok('4c se le quita', await f(`mia_propuesta_priorizar($1::uuid, false)`, [idF1]) === true && (await f(`mia_propuestas_leer('a')`)).find((x) => x.id === idF1).prioridad === false);
-await como(U);
-await espera('4d el dueño no toca la de otra persona', () => f(`mia_propuesta_priorizar($1::uuid, true)`, [idF1]), /sin_permiso/);
-
-console.log('— agregar a la cola —');
-ok('5a agrega', await f(`mia_seguimiento_agregar('a', 'n3', 'Hola Bea, ¿te ayudo con la info?')`) === 'agregado');
-ok('5b otra vez: cambia el texto, no duplica', await f(`mia_seguimiento_agregar('a', 'n3', 'Hola Bea, ¿seguimos?', '', true)`) === 'actualizado');
-l = (await f(`mia_propuestas_leer('a')`)).filter((x) => x.lead_id === 'n3' && x.tipo === 'mensaje');
-ok('5c uno solo, con el texto nuevo y prioritario', l.length === 1 && l[0].texto === 'Hola Bea, ¿seguimos?' && l[0].prioridad === true && l[0].regla === 'R4', JSON.stringify(l));
-ok('5d en Huaral nace prioritario solo', await f(`mia_seguimiento_agregar('a', 'l2', 'Hola')`) === 'agregado'
-   && (await f(`mia_propuestas_leer('a')`)).find((x) => x.lead_id === 'l2').prioridad === true);
+await f(`mia_daily_abrir('a', 'inicio')`);
 await yo();
-await ex(`insert into crm_etapas values ('a', 'n2', 'no_interesa')`);
-await como(U);
-ok('5e descartado: no entra', await f(`mia_seguimiento_agregar('a', 'n2', 'Hola')`) === 'descartado');
-ok('5f contacto que no existe', await f(`mia_seguimiento_agregar('a', 'nadie', 'Hola')`) === 'sin_contacto');
-await espera('5g texto vacío', () => f(`mia_seguimiento_agregar('a', 'n3', '  ')`), /texto_vacio/);
-await como(F);
-await espera('5h un empleado, con un contacto que no es suyo', () => f(`mia_seguimiento_agregar('a', 'n3', 'Hola')`), /sin_permiso/);
-await como(X);
-await espera('5i otro negocio', () => f(`mia_seguimiento_agregar('a', 'n3', 'Hola')`), /sin_permiso/);
-await como(E);
-ok('5j Saray, con lo suyo', await f(`mia_seguimiento_agregar('a', 'n1', 'Hola Nancy')`) === 'agregado');
+r = await wa(dia2);
+ok('2a Saray la abrió: su WhatsApp pendiente sobra', r.find((x) => x.destino === '51987654321')?.motivo === 'ya_la_abrio', JSON.stringify(r));
+ok('2b lo ya enviado no se toca', r.find((x) => x.destino === '51911111111')?.estado === 'enviado');
+await ex(`insert into wa_avisos (company_id, clave, tipo, rol, destino, texto) values ('a', 'reserva:1', 'reserva', 'dueno', '51911111111', 'x')`);
+await ex(`select mia_daily_tic(${a_las(dia2, '11:05')})`);
+ok('2c los avisos que no son de la daily no se tocan', (await uno(`select estado from wa_avisos where clave = 'reserva:1'`)).estado === 'pendiente');
 
 console.log('— deshacer —');
-await yo();
-await ex(leer('modules/datos/sql/0058_mia_prioridad_deshacer.sql'));
-ok('6a sin columna ni funciones nuevas', (await uno(`select count(*)::int as n from information_schema.columns where table_name = 'mia_propuestas' and column_name = 'prioridad'`)).n === 0
-   && (await uno(`select count(*)::int as n from pg_proc where proname in ('mia_lead_prioridad', 'mia_seguimiento_agregar', 'mia_propuesta_priorizar')`)).n === 0);
-await como(U);
-ok('6b leer sigue funcionando', Array.isArray(await f(`mia_propuestas_leer('a')`)));
-await yo();
-await srv(true);
-ok('6c R4 sigue funcionando', Array.isArray(await f(`mia_srv_r4_candidatos(5)`)));
-await srv(false);
-await ex(leer('modules/datos/sql/0058_mia_prioridad.sql'));
-ok('6d y se vuelve a aplicar', await f(`mia_lead_prioridad('a', 'p1')`) === true);
+await ex(leer('modules/datos/sql/0058_daily_whatsapp_vence_deshacer.sql'));
+ok('3a se fue el disparador', (await uno(`select count(*)::int as n from pg_trigger where tgname = 'tg_mia_daily_wa_vence'`)).n === 0);
 
-console.log(fallos ? `\n${fallos} MAL` : '\nTodo bien.');
+console.log(fallos ? `\n${fallos} FALLO(S)` : '\nTODAS LAS PRUEBAS PASARON');
 process.exit(fallos ? 1 : 0);
