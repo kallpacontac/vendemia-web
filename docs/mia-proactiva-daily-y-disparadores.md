@@ -145,3 +145,13 @@ La agenda se llena sola solo cuando el bot reserva con su herramienta o alguien 
 - R4 (seguimiento redactado) y R7 (mantenimiento) quedan para la fase 3.
 - Con dos administradores con jornada, cada uno recibe sus propios post-its: falta decidir quién es el responsable de cada contacto (fase 4).
 
+## 8. Fase 3 construida (22-dic): Mia trabaja sin que nadie mire
+
+`modules/datos/sql/0056_mia_servidor.sql` + `app/api/mia/servidor` + `lib/panel/quedo/lote.ts`.
+
+- **«Lo que quedó» en el servidor.** Cada 15 min la base llama a `/api/mia/servidor` (pg_net con el secreto `vendemia_cron_secret`, igual que los avisos). La web resume hasta 15 chats con mensajes nuevos de los últimos 3 días, solo de negocios con alguien que activó su jornada. Lee y guarda con funciones `mia_srv_*` (clave del servidor). Con eso R1 y R2 saltan solas.
+- **R4 · seguimiento redactado.** Esperamos al cliente hace 48 h y lo último lo dijimos nosotros → Haiku redacta 1 a 3 frases que retoman lo pendiente, y lo deja en la daily para **editar y enviar con un toque** (siempre con tu OK: es un mensaje a un cliente). Si el cliente pidió tiempo («te aviso en enero»), dijo que no o pidió que no le escriban, Mia **no insiste** y lo anota para no volver a probar. Como mucho 2 seguimientos por contacto en 14 días; después R5 propone descartarlo. Si una persona del equipo lo envía, a los demás ya no les sale.
+- **Topes de costo:** 15 resúmenes y 5 borradores por pasada (≈ 60 y 20 por hora como mucho), con Haiku y esfuerzo bajo.
+- «¿Qué hago hoy?» del CRM ahora abre la daily (sin IA) en vez de preguntarle a Mia.
+- Bloqueos dictados en el cierre → post-its: ya estaba desde la fase 1 («Sacar post-its para mañana»).
+

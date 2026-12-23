@@ -24,7 +24,7 @@ import { z } from 'zod/v4';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { log } from '@/modules/fideliza/servidor/http';
 
-const MODELO = () => process.env.QUEDO_MODELO || process.env.ASISTENTE_MODELO || 'claude-haiku-5-5';
+export const MODELO = () => process.env.QUEDO_MODELO || process.env.ASISTENTE_MODELO || 'claude-haiku-5-5';
 /** Lo que se lee de cada chat: lo último basta para saber en qué quedó. */
 const MENSAJES = 40;
 
@@ -63,7 +63,7 @@ CAMPOS
 - pendiente_de: cliente | nosotros | nadie.
 - hay_acuerdo: true solo si hay algo ACORDADO con fecha que aún no pasó o que pasó sin que conste que se hizo. Entonces acuerdo_que (demo, cita, llamada, entrega, pago…), acuerdo_fecha (YYYY-MM-DD) y acuerdo_hora (HH:MM 24 h, o vacío). Si no, false y los tres vacíos.`;
 
-interface FilaMensaje {
+export interface FilaMensaje {
   role: string;
   content: string | null;
   created_ts: string | null;
@@ -71,7 +71,7 @@ interface FilaMensaje {
 }
 const QUIEN: Record<string, string> = { user: 'Cliente', assistant: 'Mia', owner: 'Persona del negocio' };
 
-function transcripcion(filas: FilaMensaje[]): string {
+export function transcripcion(filas: FilaMensaje[]): string {
   return filas
     .map((m) => {
       const h = m.created_ts ? new Date(Date.parse(m.created_ts) - 5 * 3600_000).toISOString().slice(5, 16).replace('T', ' ') : '';
@@ -83,7 +83,7 @@ function transcripcion(filas: FilaMensaje[]): string {
 
 const hoyEnLima = () => new Date(Date.now() - 5 * 3600_000).toISOString().slice(0, 10);
 
-async function resumir(nombre: string, filas: FilaMensaje[]): Promise<Omit<Quedo, 'lead_id' | 'hasta_ts'> | null> {
+export async function resumir(nombre: string, filas: FilaMensaje[]): Promise<Omit<Quedo, 'lead_id' | 'hasta_ts'> | null> {
   try {
     const cliente = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: 25_000, maxRetries: 1 });
     const r = await cliente.messages.parse({

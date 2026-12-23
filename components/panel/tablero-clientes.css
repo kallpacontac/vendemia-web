@@ -179,7 +179,7 @@
 .tcl__chip--neutro { background: var(--fl-neutro-bg); color: var(--fl-gris); }
 .tcl__chip--nuevo { background: #E0EAFF; color: #1D4ED8; }
 .tcl__asistente { flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 16px; border: 0; border-radius: 14px; cursor: pointer;
-  background: var(--fl-oscuro); color: #fff; font: inherit; text-align: left; box-shadow: var(--fl-sh); }
+  background: var(--fl-oscuro); color: #fff; font: inherit; text-align: left; text-decoration: none; box-shadow: var(--fl-sh); }
 .tcl__asistente:hover { background: #000; }
 .tcl__asistente svg { color: var(--brand, #F97316); flex: none; }
 .tcl__asistente span { display: grid; }

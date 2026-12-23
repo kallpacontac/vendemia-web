@@ -44,6 +44,7 @@ import {
   type Propuesta,
 } from '@/lib/panel/daily';
 import Confirmar from '@/components/panel/Confirmar';
+import { useEnviarMensaje } from '@/components/panel/useEnviarMensaje';
 import { serif, sans } from '@/components/panel/dia/fuentes';
 import './daily.css';
 
@@ -244,7 +245,27 @@ function MiaHizo({ lista, alCambiar }: { lista: Propuesta[]; alCambiar: () => Pr
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [porDescartar, setPorDescartar] = useState<Propuesta | null>(null);
+  /** R4: el texto, por si lo cambian antes de enviar. */
+  const [textos, setTextos] = useState<Record<string, string>>({});
+  const { enviar } = useEnviarMensaje();
   const pendientes = lista.filter((p) => p.estado === 'pendiente');
+
+  const enviarSeguimiento = async (p: Propuesta) => {
+    const texto = (textos[p.id] ?? p.texto).trim();
+    if (!texto || !p.leadId) return;
+    setOcupado(p.id);
+    setError(null);
+    const r = await enviar({ lead_id: p.leadId }, texto, null, `Enviado a ${p.titulo}`);
+    if (!r) {
+      // Sin confirmación puede que igual salga (el bot tarda): mejor mirar el chat que reenviar.
+      setError(`No se confirmó el envío a ${p.titulo}. Mira su chat antes de volver a mandarlo.`);
+      setOcupado(null);
+      return;
+    }
+    await decidirPropuesta(p.id, 'aceptar');
+    await alCambiar();
+    setOcupado(null);
+  };
   const hechas = lista.filter((p) => p.estado !== 'pendiente');
 
   const decidir = async (p: Propuesta, accion: 'aceptar' | 'descartar' | 'deshacer') => {
@@ -266,12 +287,32 @@ function MiaHizo({ lista, alCambiar }: { lista: Propuesta[]; alCambiar: () => Pr
               <span>
                 {frasePropuesta(p)}
                 {p.motivo && <small>{p.motivo}</small>}
+                {p.tipo === 'mensaje' && (
+                  <textarea
+                    className="dly-mia__texto"
+                    value={textos[p.id] ?? p.texto}
+                    rows={3}
+                    maxLength={1000}
+                    onChange={(e) => setTextos((t) => ({ ...t, [p.id]: e.target.value }))}
+                    aria-label={`Mensaje para ${p.titulo}`}
+                  />
+                )}
                 {p.leadId && (
                   <Link className="dly-enlace" href={`/panel/mensajes?lead=${encodeURIComponent(p.leadId)}`}>
                     Ver chat
                   </Link>
                 )}
               </span>
+              {p.tipo === 'mensaje' ? (
+                <span className="dly-mia__btns">
+                  <button className="dly-btn dly-btn--tinta" disabled={ocupado === p.id || !(textos[p.id] ?? p.texto).trim()} onClick={() => void enviarSeguimiento(p)}>
+                    {ocupado === p.id ? 'Enviando…' : 'Enviar por WhatsApp'}
+                  </button>
+                  <button className="dly-btn" disabled={ocupado === p.id} onClick={() => void decidir(p, 'descartar')}>
+                    No
+                  </button>
+                </span>
+              ) : (
               <span className="dly-mia__btns">
                 <button
                   className={`dly-btn ${p.critica ? 'dly-btn--peligro' : 'dly-btn--tinta'}`}
@@ -284,6 +325,7 @@ function MiaHizo({ lista, alCambiar }: { lista: Propuesta[]; alCambiar: () => Pr
                   {p.regla === 'R5' ? 'Dejarlo' : 'No'}
                 </button>
               </span>
+              )}
             </li>
           ))}
         </ul>

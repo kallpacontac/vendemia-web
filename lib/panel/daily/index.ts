@@ -195,12 +195,14 @@ export function momentoAhora(): Momento {
 
 /* ── Lo que Mia hizo o propone (datos 0055) ─────────────────────────────── */
 
-export type Regla = 'R1' | 'R2' | 'R3' | 'R5' | 'R6';
+export type Regla = 'R1' | 'R2' | 'R3' | 'R4' | 'R5' | 'R6';
 export interface Propuesta {
   id: string;
   regla: Regla;
-  tipo: 'postit' | 'mover' | 'etapa';
+  tipo: 'postit' | 'mover' | 'etapa' | 'mensaje';
   leadId: string | null;
+  /** R4: el seguimiento que redactó Mia (0056). */
+  texto: string;
   /** Qué, sin verbo: «Demo con Nancy · mié 23 dic, 6 p. m.». */
   titulo: string;
   motivo: string;
@@ -217,6 +219,7 @@ export async function leerPropuestas(companyId: string): Promise<Propuesta[]> {
     regla: txt(p.regla) as Regla,
     tipo: txt(p.tipo) as Propuesta['tipo'],
     leadId: txt(p.lead_id) || null,
+    texto: txt(p.texto),
     titulo: txt(p.titulo),
     motivo: txt(p.motivo),
     critica: p.critica === true,
@@ -240,6 +243,8 @@ export function frasePropuesta(p: Propuesta): string {
       return hecha ? `Te dejé para ahora: ${p.titulo}` : `¿Te dejo «${p.titulo}» para ahora?`;
     case 'R3':
       return hecha ? `Te dejé para hoy: ${p.titulo}` : `¿Te dejo «${p.titulo}» para hoy?`;
+    case 'R4':
+      return hecha ? `Enviaste el seguimiento a ${p.titulo}` : `Seguimiento para ${p.titulo}`;
     case 'R5':
       return hecha ? `Descartaste a ${p.titulo}` : `¿Descarto a ${p.titulo}?`;
     case 'R6':

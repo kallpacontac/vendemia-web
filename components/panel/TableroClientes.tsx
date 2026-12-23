@@ -43,7 +43,7 @@
  *
  * ESTILO FLOW (19-dic-2026, referencia Elera «Patient Flow», docs/asistente-operador.md §1):
  *  · Arriba, UNA franja blanca con las cifras (icono en cuadrado oscuro, cifra grande, chip de estado).
- *    Cada cifra filtra, y al lado va «¿Qué hago hoy?», que se lo pregunta al asistente.
+ *    Cada cifra filtra, y al lado va «¿Qué hago hoy?», que abre la daily (22-dic).
  *  · Filtrar ATENÚA, no esconde: lo que no entra se queda en su sitio, gris y apagado; lo que entra
  *    sube arriba de su columna, blanco y con sombra. Así se ve qué falta sin perder el resto.
  *  · Tarjeta: avatar con la inicial, nombre, lo último que se dijo, una caja con qué pasa y qué
@@ -53,7 +53,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import Confirmar from '@/components/panel/Confirmar';
 import { CalendarCheck, ChevronDown, Clock, GripVertical, Hand, Inbox, Info, ListTodo, Mail, MessageCircle, NotebookPen, PauseCircle, Search, Sparkles, Tag, UserRound, X, Ban, MoreVertical } from 'lucide-react';
-import { preguntarAlAsistente } from '@/components/panel/operador/abrir';
 import { useCargar } from '@/components/panel/useCargar';
 import { useAvisar } from '@/components/panel/Avisos';
 import { cuando, diaMes, hora12, isoLocal, telefono } from '@/lib/panel/format';
@@ -358,13 +357,14 @@ export default function TableroClientes({ companyId }: { companyId: string }) {
               />
             )}
           </div>
-          <button type="button" className="tcl__asistente" onClick={() => preguntarAlAsistente('¿Qué hago hoy? ¿A quién le escribo primero?')}>
+          {/* 22-dic: abre la daily, que ya trae el día armado sin IA (datos 0054/0055). */}
+          <Link className="tcl__asistente" href="/panel/dia/daily?m=inicio">
             <Sparkles size={16} />
             <span>
               <b>¿Qué hago hoy?</b>
-              <small>Te lo ordena el asistente</small>
+              <small>Tu día, ya armado</small>
             </span>
-          </button>
+          </Link>
         </div>
       )}
 
