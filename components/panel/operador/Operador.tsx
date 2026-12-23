@@ -49,8 +49,10 @@ import {
   Copy,
   RefreshCw,
   FileText,
+  ArrowUpToLine,
   Info,
   LayoutGrid,
+  ListPlus,
   MessageSquare,
   Mic,
   MoveRight,
@@ -1110,7 +1112,16 @@ function Contacto({ t }: { t: TarjetaContacto }) {
   );
 }
 
-const ICONO = { demo: CalendarPlus, tarea: StickyNote, tarea_hecha: CheckCircle2, nota: FileText, etapa: MoveRight, mensaje: MessageSquare };
+const ICONO = {
+  demo: CalendarPlus,
+  tarea: StickyNote,
+  tarea_hecha: CheckCircle2,
+  nota: FileText,
+  etapa: MoveRight,
+  mensaje: MessageSquare,
+  seguimiento: ListPlus,
+  prioridad: ArrowUpToLine,
+};
 const TITULO = {
   demo: 'Agendar',
   tarea: 'Post-it',
@@ -1118,6 +1129,8 @@ const TITULO = {
   nota: 'Nota interna',
   etapa: 'Mover en el CRM',
   mensaje: 'Mensaje listo para enviar',
+  seguimiento: 'A la cola de seguimientos',
+  prioridad: 'Orden de la cola',
 };
 const tituloEtapa = (e: Etapa) => ETAPAS.find((x) => x.id === e)?.titulo ?? e;
 const textoAviso = (m: number | null) => (m === null ? 'Sin aviso' : m === 0 ? 'A la hora' : m % 60 === 0 ? `${m / 60} h antes` : `${m} min antes`);
@@ -1181,7 +1194,7 @@ function PropuestaTarjeta({
               <Copy size={14} />
             </button>
           )}
-          {p.clase !== 'tarea_hecha' && (
+          {p.clase !== 'tarea_hecha' && p.clase !== 'prioridad' && (
             <button
               className="op-btn"
               style={{ width: 'auto' }}
@@ -1295,6 +1308,20 @@ function Resumen({ p }: { p: Propuesta }) {
   }
   if (p.clase === 'tarea_hecha') {
     return <div className="op-texto">«{p.titulo}» queda como hecho.</div>;
+  }
+  if (p.clase === 'prioridad') {
+    return <div className="op-texto">{p.si ? `${p.nombre} pasa a ir primero en la cola.` : `${p.nombre} deja de ir primero en la cola.`}</div>;
+  }
+  if (p.clase === 'seguimiento') {
+    return (
+      <>
+        <small style={{ color: 'var(--ink-mute)', fontSize: 12 }}>
+          Para {p.nombre}
+          {p.prioridad ? ' · va primero' : ''} · sale desde la daily, cuando toques «Enviar por WhatsApp»
+        </small>
+        <div className="op-texto">{p.texto}</div>
+      </>
+    );
   }
   if (p.clase === 'etapa') {
     return (
@@ -1433,7 +1460,20 @@ function Edicion({ p, cambiar }: { p: Propuesta; cambiar: (p: Propuesta) => void
       </div>
     );
   }
-  if (p.clase === 'tarea_hecha') return null;
+  if (p.clase === 'tarea_hecha' || p.clase === 'prioridad') return null;
+  if (p.clase === 'seguimiento') {
+    return (
+      <div className="op-campos">
+        <label>
+          Mensaje
+          <textarea value={p.texto} maxLength={1000} onChange={(e) => cambiar({ ...p, texto: e.target.value })} />
+        </label>
+        <label>
+          <input type="checkbox" checked={p.prioridad} onChange={(e) => cambiar({ ...p, prioridad: e.target.checked })} /> Que vaya primero
+        </label>
+      </div>
+    );
+  }
   if (p.clase === 'etapa') {
     return (
       <div className="op-campos">

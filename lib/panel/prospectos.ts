@@ -147,6 +147,53 @@ export interface Prospecto {
   porRevisar: boolean;
   /** Días sin un mensaje en ningún canal, si la venta sigue en curso y pasa de DIAS_ESTANCADO. */
   quieto: 'estancado' | 'riesgo' | null;
+  /** Dónde está el negocio, «departamento / provincia / distrito» (custom_data.lugar), o ''. */
+  lugar: string;
+  /** Lima Metropolitana, Callao o provincia; null sin `lugar`. */
+  zona: Zona | null;
+  /** Cuándo abrió el negocio, si una fuente lo fecha (custom_data.apertura): «negocio nuevo». */
+  apertura: string;
+  /** Va primero (Alvaro, 23-dic): de provincia o negocio nuevo. */
+  prioridad: boolean;
+}
+
+export type Zona = 'lima' | 'callao' | 'provincia';
+/**
+ * La zona de un `lugar`: Huaral («Lima / Huaral / …») es provincia; «Lima» o «Lima / Lima / …», Lima.
+ * La misma regla está en el bot (scripts/campana.ts, `esProvincia`).
+ */
+export function zonaDe(lugar: string): Zona | null {
+  const [dep = '', prov = ''] = lugar.split('/').map((s) => s.trim().toLowerCase());
+  if (!dep) return null;
+  if (dep === 'callao') return 'callao';
+  return dep === 'lima' && (!prov || prov === 'lima') ? 'lima' : 'provincia';
+}
+/** «Cusco / Cusco / Wanchaq» → «Wanchaq, Cusco»; «Lima / Lima» → «Lima». */
+export function dondeTexto(lugar: string): string {
+  const s = lugar.split('/').map((x) => x.trim()).filter(Boolean);
+  if (!s.length) return '';
+  const ultimo = s[s.length - 1];
+  return ultimo === s[0] ? ultimo : `${ultimo}, ${s[0]}`;
+}
+/** Por qué va primero, en palabras: «Provincia (Piura) · negocio nuevo, abrió nov 2025»; '' si no va primero. */
+export function marcaDe(x: { lugar: string; apertura: string }): string {
+  const provincia = zonaDe(x.lugar) === 'provincia';
+  return [provincia && `Provincia (${dondeTexto(x.lugar)})`, x.apertura.trim() && `negocio nuevo, abrió ${x.apertura.trim()}`].filter(Boolean).join(' · ');
+}
+/** Lo que la ficha guarda de dónde está y cuándo abrió (lo pone la campaña al enviar). */
+function dondeDe(customData: unknown): Pick<Prospecto, 'lugar' | 'zona' | 'apertura' | 'prioridad'> {
+  let cd: Record<string, unknown> = {};
+  try {
+    // En la réplica es texto; si algún día llega ya como objeto, también vale.
+    const v = typeof customData === 'string' ? JSON.parse(customData || '{}') : customData;
+    if (v && typeof v === 'object') cd = v as Record<string, unknown>;
+  } catch {
+    /* ficha rota: sin lugar */
+  }
+  const lugar = typeof cd.lugar === 'string' ? cd.lugar.trim() : '';
+  const apertura = typeof cd.apertura === 'string' ? cd.apertura.trim() : '';
+  const zona = zonaDe(lugar);
+  return { lugar, zona, apertura, prioridad: zona === 'provincia' || !!apertura };
 }
 
 /** Estancado / en riesgo: solo con la venta en curso. */
@@ -221,6 +268,7 @@ interface FilaLead {
   phone: string;
   name: string | null;
   notas_salon?: string | null;
+  custom_data?: unknown;
   status: LeadStatus | null;
   intent: LeadIntent | null;
   bot_active: number | null;
@@ -268,7 +316,7 @@ export async function getProspectos(companyId: string): Promise<TableroCrm> {
   const sb = supabase();
   const [leads, escal, citas, aMano, hilosCorreo, aManoContacto, equipo] = await Promise.all([
     sb.from('leads')
-      .select('id, phone, name, notas_salon, status, intent, bot_active, created_ts, ultimo:messages(role, content, created_ts, media_type), suyo:messages(id)')
+      .select('id, phone, name, notas_salon, custom_data, status, intent, bot_active, created_ts, ultimo:messages(role, content, created_ts, media_type), suyo:messages(id)')
       .eq('company_id', companyId)
       .eq('suyo.role', 'user')
       .order('created_at', { referencedTable: 'ultimo', ascending: false })
@@ -369,6 +417,7 @@ export async function getProspectos(companyId: string): Promise<TableroCrm> {
         nuevo: esNuevo(creado),
         porRevisar: false,
         quieto: quietoDe(etapa, ultimoAt),
+        ...dondeDe(l.custom_data),
       } satisfies Prospecto;
     });
 
@@ -401,6 +450,7 @@ export async function getProspectos(companyId: string): Promise<TableroCrm> {
       // Sin la 0044 no viene `revisado`: nadie sale «por revisar».
       porRevisar: h.revisado === false,
       quieto: quietoDe(etapa, ultimoAt),
+      ...dondeDe(null),
     });
   }
   prospectos.sort((a, b) => (b.ultimoAt?.getTime() ?? 0) - (a.ultimoAt?.getTime() ?? 0));

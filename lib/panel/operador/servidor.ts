@@ -84,6 +84,12 @@ DICTADO POR VOZ («oye, tengo esto, esto y esto»)
 - Si dicta las notas de una reunión, propone la nota en la ficha del contacto y un post-it por cada cosa que quedó por hacer.
 - Tu texto después de proponer: una sola frase («Te dejé 3 post-its: revísalos y guárdalos.»). No repitas lo que dicen las tarjetas.
 
+LA COLA DE SEGUIMIENTOS («¿qué hay en la cola?», «agrega a X a la cola», «pon primero a…»)
+- Es la lista de mensajes de WhatsApp que esperan el OK en la daily. Se lee con ver_seguimientos; nunca sale nada sin que la persona toque «Enviar por WhatsApp» en la daily.
+- Filtrar por lugar («los de provincia», «los de Lince») o por negocios nuevos: ver_seguimientos con lugar o solo_negocios_nuevos. El reparto por zona viene siempre: úsalo para «¿cuántos…?».
+- Agregar a alguien: búscalo, mira su «quedó» y propone proponer_seguimiento con el mensaje ya redactado. Si «esperamos al cliente» y le escribimos hace menos de 2 días, dilo y no lo agregues salvo que insistan.
+- Priorizar: proponer_prioridad con el id del seguimiento. Si piden «pon primero a los de provincia», propone una tarjeta por cada uno que aún no vaya primero (máximo 5 por respuesta).
+
 QUÉ HAGO HOY («¿qué tengo que hacer?», «¿a quién le escribo?», «¿cómo empiezo el día?»)
 - Mira ver_pendientes y contesta como un plan corto, en orden: primero lo que se pierde si espera, después lo que se gana hoy, al final lo que puede esperar.
 - Cada punto empieza con un verbo y un nombre: «Contesta a Nancy (te escribió hace 3 h)». Máximo 5 puntos; si hay más, di cuántos quedan.
@@ -92,7 +98,8 @@ QUÉ HAGO HOY («¿qué tengo que hacer?», «¿a quién le escribo?», «¿cóm
   - Citas: 1) contestar a quien quiere reservar, 2) las citas de hoy, 3) escribir a quien preguntó y no reservó, 4) sus post-its.
   - Grupos: 1) contestar a quien pregunta por horarios o inscripción, 2) las clases de hoy, 3) escribir a quien preguntó y no se inscribió, 4) sus post-its.
   - Tienda: 1) contestar a quien quiere comprar, 2) lo que hay que cobrar o entregar hoy, 3) escribir a quien preguntó y no compró, 4) sus post-its.
-- Si no hay nada urgente, dilo en una frase y propone UNA cosa útil (a quién escribirle para reactivarlo).
+- Prioridad: los contactos marcados PRIORIDAD (de provincia o negocio nuevo) van antes que los demás del mismo punto. Si hay que elegir a quién escribir, empieza por ellos y di por qué en pocas palabras («es de Piura», «abrió en noviembre»).
+- Si no hay nada urgente, dilo en una frase y propone UNA cosa útil (a quién escribirle para reactivarlo; primero los de PRIORIDAD).
 - Deja el plan listo para actuar, sin que te lo pidan: además del texto, en la MISMA respuesta propone un post-it por cada punto con un contacto (proponer_tarea con su lead_id, fecha de hoy, título con verbo y nombre: «Escribir a Nancy para reagendar la demo»), para guardarlos con un solo botón. Para cada «escribir otra vez» o «contestar» (máximo 3), propone también el mensaje (proponer_mensaje), corto, con una sola pregunta y coherente con su «quedó», para que solo lo revise y lo mande.
 - A quien ya le escribimos varias veces sin respuesta, o dijo que no, no lo pongas en el plan: propone descartarlo (proponer_etapa no_interesa), máximo 3 por respuesta, y dilo en una frase.
 - «Mi agenda» o «¿qué tengo mañana?» → ver_agenda, y también los post-its con fecha de ese día.
@@ -113,7 +120,7 @@ const HERRAMIENTAS: Anthropic.Tool[] = [
   {
     name: 'ver_contactos',
     description:
-      'Lista contactos con actividad reciente, filtrados. Úsala para «¿quién me escribió hoy?», «¿quién pidió una demo?», «¿quién preguntó información?», «¿quién no contestó?».',
+      'Lista contactos con actividad reciente, filtrados, y dice cuántos hay por zona (Lima, Callao, provincia), por distrito o ciudad, y cuántos son negocios nuevos. Úsala para «¿quién me escribió hoy?», «¿quién pidió una demo?», «¿quién no contestó?», «¿cuántos son de provincia?», «los de Lince», «los negocios nuevos». Provincia y negocios nuevos salen primero.',
     input_schema: {
       type: 'object',
       properties: {
@@ -124,6 +131,12 @@ const HERRAMIENTAS: Anthropic.Tool[] = [
             'nuevos: llegaron en el periodo · pidieron_demo: etapa demo · interesados: preguntaron y siguen en conversación · sin_respuesta_nuestra: nos escribieron y nadie contestó · no_contestan: les escribimos y no responden · bots: respuestas automáticas',
         },
         dias: { type: 'integer', minimum: 1, maximum: 60, description: 'Hacia atrás desde hoy. 1 = hoy.' },
+        lugar: {
+          type: 'string',
+          description:
+            'Opcional. «provincia» (fuera de Lima Metropolitana y del Callao), «lima», «callao», o un distrito, provincia o departamento («Lince», «Cusco», «Trujillo»). Para preguntar CUÁNTOS hay de cada zona no hace falta: el reparto viene siempre.',
+        },
+        solo_negocios_nuevos: { type: 'boolean', description: 'Opcional. Solo negocios que abrieron hace poco (la ficha tiene su fecha de apertura).' },
       },
       required: ['filtro', 'dias'],
       additionalProperties: false,
@@ -282,6 +295,47 @@ const HERRAMIENTAS: Anthropic.Tool[] = [
       type: 'object',
       properties: { lead_id: { type: 'string' }, texto: { type: 'string', description: '1 a 3 frases, de tú, listo para enviar.' } },
       required: ['lead_id', 'texto'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'ver_seguimientos',
+    description:
+      'La cola de seguimientos por WhatsApp: los mensajes que esperan el OK en la daily (los redacta Mia cuando alguien no contesta hace 48 h, o los agregó alguien). Dice cuántos hay por zona, cuáles van primero y por qué, y el texto de cada uno. Úsala para «¿qué hay en la cola?», «¿qué seguimientos tengo?», «los de provincia de la cola».',
+    input_schema: {
+      type: 'object',
+      properties: {
+        lugar: { type: 'string', description: 'Opcional. «provincia», «lima», «callao», o un distrito, provincia o departamento.' },
+        solo_negocios_nuevos: { type: 'boolean', description: 'Opcional. Solo negocios que abrieron hace poco.' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'proponer_seguimiento',
+    description:
+      'Agrega un contacto a la cola de seguimientos con su mensaje. NO se envía: queda en la daily y sale cuando la persona toca «Enviar por WhatsApp». Si ya tenía uno en la cola, se le cambia el texto. Para «agrégalo a la cola», «ponle un seguimiento a…».',
+    input_schema: {
+      type: 'object',
+      properties: {
+        lead_id: { type: 'string' },
+        texto: { type: 'string', description: '1 a 3 frases, de tú, coherente con su «quedó», con una sola pregunta fácil de contestar.' },
+        prioritario: { type: 'boolean', description: 'Que vaya primero en la cola. Los de provincia y los negocios nuevos van primero solos.' },
+      },
+      required: ['lead_id', 'texto'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'proponer_prioridad',
+    description: 'Sube un seguimiento de la cola para que vaya primero, o lo baja. Usa el id «seguimiento» que da ver_seguimientos.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        seguimiento_id: { type: 'string' },
+        prioritario: { type: 'boolean', description: 'true = que vaya primero (por defecto); false = quitarlo de primero.' },
+      },
+      required: ['seguimiento_id'],
       additionalProperties: false,
     },
   },

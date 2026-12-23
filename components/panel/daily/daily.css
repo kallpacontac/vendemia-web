@@ -109,6 +109,9 @@
 .dly-mia__texto{display:block;width:100%;margin-top:8px;padding:10px 12px;resize:vertical;border-radius:12px;border:1px solid var(--linea);
   background:#fff;font:400 14.5px/1.5 var(--sans);color:var(--tinta);outline:none}
 .dly-mia__texto:focus{border-color:var(--tinta)}
+/* Datos 0058: va primero (provincia, negocio nuevo o a mano). */
+.dly-mia .dly-mia__primero{color:var(--acento);font-weight:600}
+.dly-mia .dly-lista .dly-enlace + .dly-enlace{margin-left:12px}
 .dly-btn--peligro{background:var(--mal);border-color:var(--mal);color:#fff}
 .dly-btn--peligro:hover{background:#7f2c19}
 @media(max-width:640px){.dly-mia .dly-lista li{flex-direction:column;align-items:stretch}.dly-mia__btns .dly-btn{flex:1}}

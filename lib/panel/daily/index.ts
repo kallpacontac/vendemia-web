@@ -7,6 +7,7 @@
  * Ver docs/mia-proactiva-daily-y-disparadores.md.
  */
 import { supabase } from '@/lib/supabase/client';
+import { marcaDe } from '@/lib/panel/prospectos';
 
 export type Momento = 'inicio' | 'cierre';
 export type Momentos = 'dos' | 'inicio' | 'cierre';
@@ -274,6 +275,13 @@ export interface Propuesta {
   motivo: string;
   critica: boolean;
   estado: 'pendiente' | 'hecha' | 'aceptada' | 'descartada' | 'deshecha' | 'vencida';
+  /** Va primero (datos 0058): de provincia, negocio nuevo, o la subió alguien a mano. */
+  prioridad: boolean;
+  /** Por qué, en palabras («Provincia (Piura) · negocio nuevo, abrió nov 2025»); '' si la subieron a mano o no va primero. */
+  marca: string;
+  /** Dónde está el contacto, «departamento / provincia / distrito», o ''. */
+  lugar: string;
+  apertura: string;
 }
 
 /** Sin la 0055 devuelve [] (la daily sigue sirviendo sin las reglas). */
@@ -290,8 +298,38 @@ export async function leerPropuestas(companyId: string): Promise<Propuesta[]> {
     motivo: txt(p.motivo),
     critica: p.critica === true,
     estado: txt(p.estado) as Propuesta['estado'],
+    // Sin la 0058 no vienen: nada va primero y la daily sigue igual.
+    prioridad: p.prioridad === true,
+    marca: marcaDe({ lugar: txt(p.lugar), apertura: txt(p.apertura) }),
+    lugar: txt(p.lugar),
+    apertura: txt(p.apertura),
   }));
 }
+
+/** Subir o bajar una de la cola (datos 0058). null si salió bien; si no, el motivo en palabras. */
+export async function priorizarPropuesta(id: string, si: boolean): Promise<string | null> {
+  const { data, error } = await supabase().rpc('mia_propuesta_priorizar', { p_id: id, p_si: si });
+  if (error) return faltaLa0058(error) ? 'Falta preparar la base para esto (datos 0058).' : error.message;
+  return data === true ? null : 'Esa ya no está pendiente.';
+}
+
+/** Agregar un seguimiento a la cola (datos 0058): queda en la daily y sale con «Enviar por WhatsApp». */
+export async function agregarSeguimiento(companyId: string, leadId: string, texto: string, prioridad: boolean): Promise<'agregado' | 'actualizado' | string> {
+  const { data, error } = await supabase().rpc('mia_seguimiento_agregar', { p_company: companyId, p_lead: leadId, p_texto: texto, p_motivo: '', p_prioridad: prioridad });
+  if (error) {
+    if (faltaLa0058(error)) return 'Falta preparar la base para esto (datos 0058).';
+    if (/sin_permiso/.test(error.message)) return 'Ese contacto no es tuyo: lo agrega su responsable, el dueño o el administrador.';
+    if (/texto_vacio/.test(error.message)) return 'El mensaje está vacío.';
+    return error.message;
+  }
+  const r = txt(data);
+  if (r === 'descartado') return 'Ese contacto está en «No le interesa» (o es un bot): no entra a la cola.';
+  if (r === 'sin_contacto') return 'Ese contacto no está en este negocio.';
+  return r;
+}
+
+const faltaLa0058 = (e: { code?: string; message?: string }) =>
+  e.code === 'PGRST202' || /mia_propuesta_priorizar|mia_seguimiento_agregar/.test(e.message ?? '');
 
 export async function decidirPropuesta(id: string, accion: 'aceptar' | 'descartar' | 'deshacer'): Promise<Propuesta['estado'] | string> {
   const { data, error } = await supabase().rpc('mia_propuesta_decidir', { p_id: id, p_accion: accion });

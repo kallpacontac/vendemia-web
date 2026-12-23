@@ -33,6 +33,7 @@ import {
   asignarTarea,
   decidirPropuesta,
   frasePropuesta,
+  priorizarPropuesta,
   guardarJornada,
   leerPropuestas,
   momentoAhora,
@@ -274,6 +275,16 @@ function MiaHizo({ lista, alCambiar }: { lista: Propuesta[]; alCambiar: () => Pr
   };
   const hechas = lista.filter((p) => p.estado !== 'pendiente');
 
+  /** Datos 0058: la cola sale en orden de prioridad; esto la sube o la baja. */
+  const priorizar = async (p: Propuesta) => {
+    setOcupado(p.id);
+    setError(null);
+    const e = await priorizarPropuesta(p.id, !p.prioridad);
+    if (e) setError(e);
+    await alCambiar();
+    setOcupado(null);
+  };
+
   const decidir = async (p: Propuesta, accion: 'aceptar' | 'descartar' | 'deshacer') => {
     setOcupado(p.id);
     setError(null);
@@ -292,6 +303,7 @@ function MiaHizo({ lista, alCambiar }: { lista: Propuesta[]; alCambiar: () => Pr
             <li key={p.id}>
               <span>
                 {frasePropuesta(p)}
+                {p.prioridad && <small className="dly-mia__primero">Primero · {p.marca || 'lo subiste tú'}</small>}
                 {p.motivo && <small>{p.motivo}</small>}
                 {p.tipo === 'mensaje' && (
                   <textarea
@@ -307,6 +319,11 @@ function MiaHizo({ lista, alCambiar }: { lista: Propuesta[]; alCambiar: () => Pr
                   <Link className="dly-enlace" href={`/panel/mensajes?lead=${encodeURIComponent(p.leadId)}`}>
                     Ver chat
                   </Link>
+                )}
+                {p.tipo === 'mensaje' && (
+                  <button className="dly-enlace" disabled={ocupado === p.id} onClick={() => void priorizar(p)}>
+                    {p.prioridad ? 'Quitar de primero' : 'Poner primero'}
+                  </button>
                 )}
               </span>
               {p.tipo === 'mensaje' ? (
