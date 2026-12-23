@@ -155,3 +155,21 @@ La agenda se llena sola solo cuando el bot reserva con su herramienta o alguien 
 - «¿Qué hago hoy?» del CRM ahora abre la daily (sin IA) en vez de preguntarle a Mia.
 - Bloqueos dictados en el cierre → post-its: ya estaba desde la fase 1 («Sacar post-its para mañana»).
 
+## 9. Fase 4 construida (22-dic): con equipo
+
+`modules/datos/sql/0057_mia_equipo.sql` + «Tu equipo» en la daily.
+
+- **La daily para todo el equipo**, no solo dueño y admin: cada uno la activa desde su cuenta. Su aviso, sus post-its y su WhatsApp le llegan a él (el despachador de avisos deja pasar `dia` y `tarea` con destinatario a cualquier miembro). En su daily ve **sus** citas (las de su ficha de empleado) y **sus** contactos.
+- **Responsable del contacto** (el que ya se pone en el CRM, datos 0044):
+
+  | Responsable del contacto | R1 agendar · R2 contestar · R3 preparar · R4 seguimiento |
+  |---|---|
+  | Tiene la daily | Solo a él |
+  | No usa la daily | Al dueño y al admin |
+  | Sin responsable | Al dueño y al admin |
+
+  R5 (descartar) lo decide siempre el dueño o el admin.
+- **Tu equipo** (solo dueño y admin): en el inicio, cómo cerró cada uno su último día; en el cierre, cómo les fue hoy: lo que hizo, lo que le quedó, lo que lo trabó, o «No se conectó». Si alguien cuenta que algo lo trabó, llega un aviso: «Saray necesita una mano».
+- **Dejarle una tarea**: desde «Tu equipo», con En 1 hora / Mañana 9 a. m. / Sin hora / Otro. Aparece en el día de esa persona (morado, «Te la dejó Alvaro.») y le avisa al celular. Cuando la marca hecha, te avisa a ti. Puedes quitarla mientras no esté hecha.
+- WhatsApp de la daily: dueño y admin van a la cola como `dueno`; el resto, como `barbero` (el rol de equipo de la cola del bot).
+

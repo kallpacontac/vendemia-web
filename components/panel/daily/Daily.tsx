@@ -30,16 +30,20 @@ import { cambiarTarea, guardarTarea, leerTareas, type Color, type Tarea, type Ti
 import {
   JORNADA_INICIAL,
   abrirDaily,
+  asignarTarea,
   decidirPropuesta,
   frasePropuesta,
   guardarJornada,
   leerPropuestas,
   momentoAhora,
+  quitarAsignada,
   telefonoWhatsapp,
   terminarDaily,
   type Abierta,
   type Jornada,
+  type Miembro,
   type Momento,
+  type MomentoDe,
   type Parte,
   type Propuesta,
 } from '@/lib/panel/daily';
@@ -221,6 +225,8 @@ export default function Daily() {
         <Cierre key={`c${d.hoy}`} companyId={companyId} d={d} tareas={tareas} alTerminar={() => void cargar()} />
       )}
 
+      {d && d.equipo.length > 0 && <Equipo companyId={companyId} momento={momento} d={d} alCambiar={cargar} />}
+
       {ajustes && (
         <Ajustes
           inicial={d?.jornada ?? JORNADA_INICIAL}
@@ -364,6 +370,191 @@ function MiaHizo({ lista, alCambiar }: { lista: Propuesta[]; alCambiar: () => Pr
           alCerrar={() => setPorDescartar(null)}
         />
       )}
+    </section>
+  );
+}
+
+/* ── Tu equipo (datos 0057): solo para el dueño y el admin ─────────────── */
+
+/** «mar 23 dic, 9 a. m.», en hora de Lima. */
+const cuandoLima = (iso: string) =>
+  new Intl.DateTimeFormat('es-PE', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'America/Lima' })
+    .format(new Date(iso))
+    .replace(/\./g, '')
+    .replace(':00', '');
+
+type CuandoTarea = 'hora' | 'manana' | 'sin' | 'otro';
+
+function estadoDe(p: Miembro, m: MomentoDe | null, deHoy: boolean): { texto: string; tono: '' | 'ok' | 'falta' } {
+  if (!p.conDaily) return { texto: 'Sin daily', tono: '' };
+  if (!m) return { texto: deHoy ? 'Todavía no cierra' : 'No tuvo cierre', tono: 'falta' };
+  if (m.estado === 'hecha') return { texto: deHoy ? 'Cerró su día' : 'Cerró', tono: 'ok' };
+  if (m.estado === 'saltada') return { texto: 'No se conectó', tono: 'falta' };
+  return { texto: 'Todavía no cierra', tono: 'falta' };
+}
+
+const primeros = (l: string[], n = 3) => (l.length <= n ? juntar(l) : `${l.slice(0, n).join(', ')} y ${plural(l.length - n, 'más', 'más')}`);
+
+function Equipo({ companyId, momento, d, alCambiar }: { companyId: string; momento: Momento; d: Abierta; alCambiar: () => Promise<void> }) {
+  const [abierto, setAbierto] = useState<string | null>(null);
+  const [texto, setTexto] = useState('');
+  const [cuando, setCuando] = useState<CuandoTarea>(momento === 'inicio' ? 'hora' : 'manana');
+  const [otro, setOtro] = useState('');
+  const [ocupado, setOcupado] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const ayerIso = otroDia(d.hoy, -1);
+  const sinDaily = d.equipo.filter((p) => !p.conDaily).map((p) => p.nombre);
+
+  const abrir = (id: string) => {
+    setAbierto((a) => (a === id ? null : id));
+    setTexto('');
+    setOtro('');
+    setError(null);
+  };
+
+  const fecha = (): Date | null | 'mal' => {
+    if (cuando === 'sin') return null;
+    if (cuando === 'manana') return new Date(`${otroDia(d.hoy, 1)}T09:00:00-05:00`);
+    if (cuando === 'hora') return new Date(Math.ceil((Date.now() + 3600_000) / 1800_000) * 1800_000);
+    return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(otro) ? new Date(`${otro}:00-05:00`) : 'mal';
+  };
+
+  const dejar = async (p: Miembro) => {
+    const cu = fecha();
+    if (cu === 'mal') {
+      setError('Elige el día y la hora.');
+      return;
+    }
+    setOcupado(p.id);
+    setError(null);
+    const e = await asignarTarea(companyId, p.id, texto.trim(), cu);
+    if (e) setError(e);
+    else {
+      setAbierto(null);
+      await alCambiar();
+    }
+    setOcupado(null);
+  };
+
+  const quitar = async (id: string) => {
+    setOcupado(id);
+    setError(null);
+    const e = await quitarAsignada(id);
+    if (e) setError(e);
+    await alCambiar();
+    setOcupado(null);
+  };
+
+  return (
+    <section className="dly-bloque dly-equipo">
+      <h2 className="dly-h2">
+        Tu equipo
+        <em>{momento === 'inicio' ? 'Cómo cerraron su último día' : 'Cómo les fue hoy'}</em>
+      </h2>
+      <ul className="dly-equipo__lista">
+        {d.equipo.map((p) => {
+          const m = momento === 'inicio' ? p.ayer : p.cierre;
+          const est = estadoDe(p, m, momento === 'cierre');
+          const parte = m?.estado === 'hecha' ? m.parte : null;
+          const otroDiaQue = momento === 'inicio' && p.ayer && p.ayer.fecha !== ayerIso ? `El ${diaCorto(p.ayer.fecha)}: ` : '';
+          const plan = p.inicio?.estado === 'hecha' ? p.inicio.parte.plan ?? [] : [];
+          return (
+            <li key={p.id} className="dly-persona">
+              <div className="dly-persona__cab">
+                <span className="dly-persona__nombre">{p.nombre}</span>
+                <span className={`dly-estado ${est.tono ? `dly-estado--${est.tono}` : ''}`}>{est.texto}</span>
+              </div>
+              {parte?.hecho && parte.hecho.length > 0 && (
+                <p>
+                  {otroDiaQue}
+                  <b>Hizo</b> {primeros(parte.hecho)}.
+                </p>
+              )}
+              {parte?.quedo && parte.quedo.length > 0 && (
+                <p>
+                  <b>Le quedó</b> {primeros(parte.quedo)}.
+                </p>
+              )}
+              {parte?.trabas && <p className="dly-traba">«{parte.trabas}»</p>}
+              {momento === 'cierre' && plan.length > 0 && !parte && (
+                <p>
+                  <b>Esta mañana eligió</b> {primeros(plan)}.
+                </p>
+              )}
+              {momento === 'inicio' && plan.length > 0 && (
+                <p>
+                  <b>Hoy va con</b> {primeros(plan)}.
+                </p>
+              )}
+              {p.asignadas.length > 0 && (
+                <ul className="dly-asignadas" aria-label={`Lo que le dejaste a ${p.nombre}`}>
+                  {p.asignadas.map((t) => (
+                    <li key={t.id} className={t.hecho ? 'is-hecha' : ''}>
+                      <span>
+                        {t.hecho && <Check size={13} strokeWidth={2} aria-label="Hecha" />} {t.titulo}
+                        {!t.hecho && t.cuando && <small> · {cuandoLima(t.cuando)}</small>}
+                      </span>
+                      {!t.hecho && (
+                        <button className="dly-icono dly-icono--chico" disabled={ocupado === t.id} onClick={() => void quitar(t.id)}
+                          aria-label={`Quitar «${t.titulo}»`} title="Quitársela">
+                          <X size={13} />
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {abierto === p.id ? (
+                <div className="dly-asignar">
+                  <input
+                    className="dly-input"
+                    value={texto}
+                    maxLength={120}
+                    autoFocus
+                    placeholder="Qué le dejas: «Llamar a Nancy por la cotización»"
+                    onChange={(e) => setTexto(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && texto.trim() && void dejar(p)}
+                    aria-label={`Tarea para ${p.nombre}`}
+                  />
+                  <Opciones<CuandoTarea>
+                    valor={cuando}
+                    opciones={[
+                      { v: 'hora', t: 'En 1 hora' },
+                      { v: 'manana', t: 'Mañana 9 a. m.' },
+                      { v: 'sin', t: 'Sin hora' },
+                    ]}
+                    alElegir={setCuando}
+                    otro={
+                      <input type="datetime-local" value={otro} aria-label="Otro día y hora"
+                        onFocus={() => setCuando('otro')} onChange={(e) => { setOtro(e.target.value); setCuando('otro'); }} />
+                    }
+                  />
+                  <div className="dly-botones">
+                    <button className="dly-btn dly-btn--tinta" disabled={!texto.trim() || ocupado === p.id} onClick={() => void dejar(p)}>
+                      {ocupado === p.id ? 'Dejándosela…' : 'Dejársela'}
+                    </button>
+                    <button className="dly-btn" onClick={() => setAbierto(null)}>
+                      Cancelar
+                    </button>
+                  </div>
+                  <small className="dly-nota">Le llega al celular y la ve en su día. Te aviso cuando la termine.</small>
+                </div>
+              ) : (
+                <button className="dly-enlace dly-persona__acc" onClick={() => abrir(p.id)}>
+                  Dejarle una tarea
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {sinDaily.length > 0 && (
+        <p className="dly-nota">
+          {juntar(sinDaily)} {sinDaily.length === 1 ? 'todavía no usa' : 'todavía no usan'} la daily: se activa desde su cuenta, en Mi día › Daily. Las tareas que le
+          dejes igual le aparecen en su día.
+        </p>
+      )}
+      {error && <div className="dly-error">{error}</div>}
     </section>
   );
 }

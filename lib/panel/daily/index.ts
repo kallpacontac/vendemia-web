@@ -96,6 +96,31 @@ export interface Abierta {
   contestar: PorContestar[];
   sinAgendar: SinAgendar[];
   cifras: Cifras;
+  /** Solo para el dueño y el admin (datos 0057): cómo le fue a cada uno. */
+  equipo: Miembro[];
+}
+
+export type EstadoDaily = 'avisada' | 'recordada' | 'abierta' | 'hecha' | 'saltada';
+export interface MomentoDe {
+  estado: EstadoDaily;
+  parte: Parte;
+}
+export interface Asignada {
+  id: string;
+  titulo: string;
+  cuando: string | null;
+  hecho: boolean;
+}
+export interface Miembro {
+  id: string;
+  nombre: string;
+  /** Activó su daily. */
+  conDaily: boolean;
+  inicio: MomentoDe | null;
+  cierre: MomentoDe | null;
+  /** Su último cierre antes de hoy (hecho o no). */
+  ayer: (MomentoDe & { fecha: string }) | null;
+  asignadas: Asignada[];
 }
 
 export const FALTA_SQL = 'Falta un paso en la base para la daily: correr modules/datos/sql/0054_mia_daily.sql.';
@@ -143,7 +168,48 @@ export async function abrirDaily(companyId: string, momento: Momento): Promise<A
     contestar: lista(d.contestar).map((c) => ({ leadId: txt(c.lead_id), nombre: txt(c.nombre), quedo: txt(c.quedo) })),
     sinAgendar: lista(d.sin_agendar).map((c) => ({ leadId: txt(c.lead_id), nombre: txt(c.nombre), que: txt(c.que), fecha: txt(c.fecha), hora: txt(c.hora) })),
     cifras: (d.cifras ?? {}) as Cifras,
+    equipo: lista(d.equipo).map(deMiembro),
   };
+}
+
+function deMomento(v: unknown): MomentoDe | null {
+  const m = v as Record<string, unknown> | null;
+  if (!m || typeof m.estado !== 'string') return null;
+  return { estado: m.estado as EstadoDaily, parte: (m.parte ?? {}) as Parte };
+}
+
+function deMiembro(m: Record<string, unknown>): Miembro {
+  const ayer = m.ayer as Record<string, unknown> | null;
+  const a = deMomento(ayer);
+  return {
+    id: txt(m.id),
+    nombre: txt(m.nombre) || 'Alguien del equipo',
+    conDaily: m.con_daily === true,
+    inicio: deMomento(m.inicio),
+    cierre: deMomento(m.cierre),
+    ayer: a && ayer ? { ...a, fecha: txt(ayer.fecha) } : null,
+    asignadas: lista(m.asignadas).map((t) => ({ id: txt(t.id), titulo: txt(t.titulo), cuando: txt(t.cuando) || null, hecho: t.hecho === true })),
+  };
+}
+
+const FALTA_0057 = 'Falta un paso en la base para el equipo: correr modules/datos/sql/0057_mia_equipo.sql.';
+
+/** Le deja un post-it en el día a alguien del equipo (solo dueño o admin). Devuelve el error en palabras. */
+export async function asignarTarea(companyId: string, para: string, titulo: string, cuando: Date | null): Promise<string | null> {
+  const { error } = await supabase().rpc('mia_tarea_asignar', {
+    p_company: companyId,
+    p_para: para,
+    p_titulo: titulo,
+    p_cuando: cuando ? cuando.toISOString() : null,
+  });
+  if (!error) return null;
+  return error.code === 'PGRST202' || error.code === '42883' ? FALTA_0057 : error.message;
+}
+
+export async function quitarAsignada(id: string): Promise<string | null> {
+  const { data, error } = await supabase().rpc('mia_tarea_asignada_quitar', { p_id: id });
+  if (error) return error.code === 'PGRST202' || error.code === '42883' ? FALTA_0057 : error.message;
+  return data === true ? null : 'Ya la hizo o ya no está.';
 }
 
 export async function terminarDaily(companyId: string, momento: Momento, parte: Parte): Promise<string | null> {
