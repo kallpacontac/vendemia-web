@@ -173,3 +173,11 @@ La agenda se llena sola solo cuando el bot reserva con su herramienta o alguien 
 - **Dejarle una tarea**: desde «Tu equipo», con En 1 hora / Mañana 9 a. m. / Sin hora / Otro. Aparece en el día de esa persona (morado, «Te la dejó Alvaro.») y le avisa al celular. Cuando la marca hecha, te avisa a ti. Puedes quitarla mientras no esté hecha.
 - WhatsApp de la daily: dueño y admin van a la cola como `dueno`; el resto, como `barbero` (el rol de equipo de la cola del bot).
 
+## 10. El WhatsApp de la daily (23-dic)
+
+- **Vence con la daily** (datos 0058): si vence sin abrirse, o se abre antes, su WhatsApp pendiente ya no sale.
+- **En puntos, con el estado del día** (datos 0059, `mia_daily_puntos`): hasta 4 puntos, solo los que tienen algo. El push sigue corto; el recordatorio, una frase.
+  - Inicio: la agenda (la primera, hora y con quién) · pendientes y atrasados · lo que te dejó alguien del equipo · a quién te toca contestar · lo que Mia te agendó o lo que espera tu OK.
+  - Cierre: cuántas hiciste de las que tenías · las que quedan, por nombre · mensajes y atendidos (dueño y admin) · tu equipo: quién ya cerró y quién no (dueño y admin).
+- Número de avisos: `AVISOS_NUMERO` en el `.env` del bot (`npm run avisos`). El 51907863118 que propuso Alvaro es también la sesión de Kallpa: si se usa para los dos, al responder un recordatorio contestan los dos.
+
