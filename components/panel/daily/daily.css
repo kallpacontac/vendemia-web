@@ -1,8 +1,10 @@
 /* ═══════════════════════════════════════════════════════════════
    LA DAILY (Daily.tsx) · la misma agenda de papel que «Mi día»
    ─────────────────────────────────────────────────────────────
-   Una columna angosta (se abre desde el aviso, casi siempre en el
-   celular). Instrument Serif para lo que se dice, Instrument Sans
+   En el celular, una columna (se abre desde el aviso). Desde 1000 px,
+   dos: a la izquierda lo que trae el día (Mia, agenda, equipo), a la
+   derecha lo que eliges; el botón queda fijo abajo. Todo a la vista
+   sin bajar. Instrument Serif para lo que se dice, Instrument Sans
    400/500 para lo que se lee. Nada en 700. Tinta para el botón
    principal; el naranja de la marca solo en el micrófono encendido.
    Sin degradados. Cada bloque separado por una línea, no por cajas.
@@ -17,23 +19,42 @@
   --curva:cubic-bezier(.2,.7,.2,1);
   max-width:720px;margin:0 auto;width:100%;
   font-family:var(--sans);font-weight:400;color:var(--tinta);
-  background:var(--papel);border-radius:22px;padding:clamp(20px,3vw,40px);
-  display:flex;flex-direction:column;gap:22px;-webkit-font-smoothing:antialiased
+  background:var(--papel);border-radius:22px;padding:clamp(16px,2.2vw,30px);
+  display:flex;flex-direction:column;gap:16px;-webkit-font-smoothing:antialiased
 }
 .dly button,.dly input,.dly textarea{font-family:var(--sans)}
 .dly b{font-weight:500}
 
 /* ── Cabecera ───────────────────────────────────────────────── */
-.dly-cab__fila{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+.dly-cab__fila{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
 .dly-momentos{display:inline-flex;padding:3px;border-radius:999px;background:var(--papel-hondo)}
 .dly-momentos button{padding:7px 14px;border:none;border-radius:999px;background:transparent;font:500 13px/1 var(--sans);color:var(--tinta-2);cursor:pointer}
 .dly-momentos .is-on{background:var(--papel-claro);color:var(--tinta);box-shadow:0 1px 2px rgba(0,0,0,.06)}
 .dly-icono{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;border:1px solid var(--linea);background:transparent;color:var(--tinta-2);cursor:pointer}
 .dly-icono:hover{border-color:var(--tinta);color:var(--tinta)}
-.dly-cab h1{margin:0;font:400 clamp(38px,6vw,58px)/.98 var(--serif);letter-spacing:-.02em}
-.dly-sub{margin:12px 0 0;max-width:46ch;font-size:15px;line-height:1.55;color:var(--tinta-2)}
+.dly-cab h1{margin:0;font:400 clamp(30px,3.4vw,44px)/1.02 var(--serif);letter-spacing:-.02em}
+.dly-sub{margin:6px 0 0;max-width:52ch;font-size:14.5px;line-height:1.5;color:var(--tinta-2)}
 
-.dly-eyebrow{margin:0 0 12px;font:500 11px/1 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--tinta-3)}
+/* ── Dos columnas ───────────────────────────────────────────── */
+.dly-columnas{display:contents}
+.dly-col{display:contents}
+/* Una columna (celular): primero lo que se marca —«Ayer», ¿qué va?, ¿algo más? y el botón—, después Mia, la agenda y el equipo. */
+@media(max-width:999.98px){
+  .dly-col--der > *,.dly-bloque--ayer{order:1}
+  .dly-col--izq > :not(.dly-bloque--ayer){order:2}
+}
+@media(min-width:1000px){
+  .dly{max-width:1180px}
+  /* Título a la izquierda, inicio/cierre y ajustes a la derecha: una sola franja. */
+  .dly-cab{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:'titulo fila' 'sub fila';column-gap:24px;align-items:start}
+  .dly-cab h1{grid-area:titulo}
+  .dly-sub{grid-area:sub}
+  .dly-cab__fila{grid-area:fila;margin:0}
+  .dly-columnas{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 clamp(28px,3.4vw,52px);align-items:start}
+  .dly-col{display:flex;flex-direction:column;gap:16px;min-width:0}
+}
+
+.dly-eyebrow{margin:0 0 10px;font:500 11px/1 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--tinta-3)}
 .dly-texto{margin:0 0 10px;font-size:15px;line-height:1.55;color:var(--tinta-2)}
 .dly-nota{margin:8px 0 0;padding:0;border:none;background:none;text-align:left;font-size:12.5px;line-height:1.5;color:var(--tinta-3)}
 .dly-nota--boton{cursor:pointer;color:var(--tinta-2)}
@@ -43,15 +64,15 @@
 .dly-enlace:hover{text-decoration-color:var(--tinta)}
 
 /* ── Bloques ────────────────────────────────────────────────── */
-.dly-bloque{padding-top:18px;border-top:1px solid var(--linea)}
+.dly-bloque{padding-top:14px;border-top:1px solid var(--linea)}
 .dly-bloque--ayer .dly-texto{font:400 italic 21px/1.3 var(--serif);color:var(--tinta)}
-.dly-h2{margin:0 0 12px;font:400 26px/1.15 var(--serif);letter-spacing:-.01em}
+.dly-h2{margin:0 0 10px;font:400 24px/1.15 var(--serif);letter-spacing:-.01em}
 .dly-h2 em{display:block;margin-top:4px;font-size:.66em;color:var(--tinta-2)}
-.dly-grupo{margin-top:16px}
+.dly-grupo{margin-top:12px}
 .dly-grupo__titulo{margin:0 0 6px;font:400 italic 18px/1.2 var(--serif);color:var(--tinta)}
 
 .dly-lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
-.dly-lista li{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px dashed var(--linea);font-size:14.5px;line-height:1.4}
+.dly-lista li{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px dashed var(--linea);font-size:14.5px;line-height:1.4}
 .dly-lista li:last-child{border-bottom:none}
 .dly-lista li > span{flex:1;min-width:0}
 .dly-lista small{display:block;margin-top:2px;font-size:13px;color:var(--tinta-3)}
@@ -60,7 +81,7 @@
 .dly-lista--hechas li{color:var(--tinta-3);text-decoration:line-through;text-decoration-color:var(--linea)}
 
 .dly-checks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
-.dly-checks label{display:flex;align-items:flex-start;gap:12px;padding:9px 0;font-size:15px;line-height:1.4;cursor:pointer}
+.dly-checks label{display:flex;align-items:flex-start;gap:12px;padding:7px 0;font-size:15px;line-height:1.4;cursor:pointer}
 .dly-checks input{flex:none;width:18px;height:18px;margin-top:1px;accent-color:var(--tinta)}
 .dly-checks span{flex:1;min-width:0}
 .dly-checks small{flex:none;font-size:12.5px;color:var(--tinta-3)}
@@ -68,7 +89,7 @@
 
 /* ── Dictar ─────────────────────────────────────────────────── */
 .dly-dictar{display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px;padding:12px 12px 12px 16px;border-radius:16px;background:var(--papel-claro);border:1px solid var(--linea)}
-.dly-dictar textarea{flex:1;min-width:0;min-height:52px;resize:none;border:none;outline:none;background:transparent;font:400 16px/1.5 var(--sans);color:var(--tinta)}
+.dly-dictar textarea{flex:1;min-width:0;min-height:46px;resize:none;border:none;outline:none;background:transparent;font:400 16px/1.5 var(--sans);color:var(--tinta)}
 .dly-dictar textarea::placeholder{color:var(--tinta-3)}
 .dly-dictar__btns{display:flex;gap:6px}
 .dly-dictar .dly-nota{flex-basis:100%;margin:0}
@@ -119,7 +140,7 @@
 /* ── Activar y ya hecha ─────────────────────────────────────── */
 .dly-activar{padding:18px 20px;border-radius:18px;background:var(--papel-claro);border:1px solid var(--linea)}
 .dly-activar p{margin:0;font-size:15px;line-height:1.55;color:var(--tinta-2)}
-.dly-hecha{padding-top:18px;border-top:1px solid var(--linea)}
+.dly-hecha{padding-top:14px;border-top:1px solid var(--linea)}
 .dly-hecha h2{margin:0 0 8px;font:400 32px/1.08 var(--serif);letter-spacing:-.015em}
 
 /* ── Cómo te aviso ──────────────────────────────────────────── */
@@ -147,8 +168,11 @@
 @keyframes dly-entra{from{opacity:0}to{opacity:1}}
 
 @media(max-width:640px){
-  .dly{border-radius:16px;padding:18px 14px;gap:18px}
-  .dly-cab h1{font-size:38px}
+  .dly{border-radius:16px;padding:16px 14px;gap:14px}
+  .dly-cab h1{font-size:30px}
+  .dly-momentos button{padding:7px 11px;font-size:12.5px}
+  .dly-sub{font-size:14px}
+  .dly-bloque--ayer .dly-texto{font-size:18px}
   .dly-hora{width:72px}
   .dly-velo{place-items:end stretch;padding:0}
   .dly-ajustes{width:100%;border-radius:20px 20px 0 0;padding-bottom:calc(22px + env(safe-area-inset-bottom))}

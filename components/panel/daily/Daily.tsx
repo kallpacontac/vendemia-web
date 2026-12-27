@@ -160,6 +160,18 @@ export default function Daily() {
 
   if (!companyId) return null;
   const nombre = d?.nombre ? `, ${d.nombre}` : '';
+  // Lo de Mia y el equipo van en la columna de la izquierda (en la computadora, la daily va en dos columnas).
+  const mia = propuestas.length > 0 && (
+    <MiaHizo
+      lista={propuestas}
+      alCambiar={async () => {
+        const [p, t] = await Promise.all([leerPropuestas(companyId), leerTareas(companyId, true)]);
+        setPropuestas(p);
+        if (typeof t !== 'string') setTareas(t);
+      }}
+    />
+  );
+  const equipo = d && d.equipo.length > 0 && <Equipo companyId={companyId} momento={momento} d={d} alCambiar={cargar} />;
 
   return (
     <div className={`dly ${serif.variable} ${sans.variable}`}>
@@ -205,28 +217,22 @@ export default function Daily() {
         </p>
       )}
 
-      {propuestas.length > 0 && (
-        <MiaHizo
-          lista={propuestas}
-          alCambiar={async () => {
-            const [p, t] = await Promise.all([leerPropuestas(companyId), leerTareas(companyId, true)]);
-            setPropuestas(p);
-            if (typeof t !== 'string') setTareas(t);
-          }}
-        />
-      )}
-
       {!d || !tareas ? (
-        !error && <div className="dly-cargando">Abriendo tu daily…</div>
+        <>
+          {mia}
+          {!error && <div className="dly-cargando">Abriendo tu daily…</div>}
+        </>
       ) : d.estado === 'hecha' && !rehacer ? (
-        <YaHecha momento={momento} parte={d.parte} alRehacer={() => setRehacer(true)} />
+        <>
+          {mia}
+          <YaHecha momento={momento} parte={d.parte} alRehacer={() => setRehacer(true)} />
+          {equipo}
+        </>
       ) : momento === 'inicio' ? (
-        <Inicio key={`i${d.hoy}`} companyId={companyId} d={d} tareas={tareas} alTerminar={() => void cargar()} />
+        <Inicio key={`i${d.hoy}`} companyId={companyId} d={d} tareas={tareas} alTerminar={() => void cargar()} mia={mia} equipo={equipo} />
       ) : (
-        <Cierre key={`c${d.hoy}`} companyId={companyId} d={d} tareas={tareas} alTerminar={() => void cargar()} />
+        <Cierre key={`c${d.hoy}`} companyId={companyId} d={d} tareas={tareas} alTerminar={() => void cargar()} mia={mia} equipo={equipo} />
       )}
-
-      {d && d.equipo.length > 0 && <Equipo companyId={companyId} momento={momento} d={d} alCambiar={cargar} />}
 
       {ajustes && (
         <Ajustes
@@ -722,7 +728,7 @@ function Escuchar({ texto }: { texto: () => string }) {
 
 /* ── Inicio del día ──────────────────────────────────────────────────────── */
 
-function Inicio({ companyId, d, tareas, alTerminar }: { companyId: string; d: Abierta; tareas: Tarea[]; alTerminar: () => void }) {
+function Inicio({ companyId, d, tareas, alTerminar, mia, equipo }: { companyId: string; d: Abierta; tareas: Tarea[]; alTerminar: () => void; mia?: ReactNode; equipo?: ReactNode }) {
   const hoy = d.hoy;
   const manana = otroDia(hoy, 1);
   const delDia = useMemo(() => tareas.filter((t) => !t.hecha && t.fecha && t.fecha <= hoy), [tareas, hoy]);
@@ -804,6 +810,8 @@ function Inicio({ companyId, d, tareas, alTerminar }: { companyId: string; d: Ab
 
   if (listo) {
     return (
+      <>
+      {mia}
       <section className="dly-hecha">
         <p className="dly-eyebrow">Listo</p>
         <h2>{listo.length ? `Tu día quedó armado: ${plural(listo.length, 'cosa', 'cosas')}.` : 'Día sin pendientes. Aprovéchalo.'}</h2>
@@ -817,11 +825,15 @@ function Inicio({ companyId, d, tareas, alTerminar }: { companyId: string; d: Ab
           </button>
         </div>
       </section>
+      {equipo}
+      </>
     );
   }
 
   return (
     <>
+      <div className="dly-columnas">
+      <div className="dly-col dly-col--izq">
       {traba && (
         <section className="dly-bloque dly-bloque--ayer">
           <p className="dly-eyebrow">Ayer</p>
@@ -842,6 +854,7 @@ function Inicio({ companyId, d, tareas, alTerminar }: { companyId: string; d: Ab
           )}
         </section>
       )}
+      {mia}
 
       <section className="dly-bloque">
         <p className="dly-eyebrow">Lo que trae el día</p>
@@ -896,7 +909,10 @@ function Inicio({ companyId, d, tareas, alTerminar }: { companyId: string; d: Ab
           </div>
         )}
       </section>
+      {equipo}
+      </div>
 
+      <div className="dly-col dly-col--der">
       <section className="dly-bloque">
         <p className="dly-eyebrow">¿Qué va hoy?</p>
         {delDia.length + sinFecha.length === 0 ? (
@@ -940,7 +956,6 @@ function Inicio({ companyId, d, tareas, alTerminar }: { companyId: string; d: Ab
           nota={(b) => (b.fecha && b.fecha !== hoy ? diaCorto(b.fecha) : 'hoy') + (b.hora ? ` · ${hora12(b.hora)}` : '')}
         />
       </section>
-
       {error && <div className="dly-error">{error}</div>}
       <div className="dly-pie">
         <button className="dly-btn dly-btn--tinta dly-btn--grande" onClick={() => void terminar()} disabled={ocupado}>
@@ -948,13 +963,15 @@ function Inicio({ companyId, d, tareas, alTerminar }: { companyId: string; d: Ab
         </button>
         <Escuchar texto={enVoz} />
       </div>
+      </div>
+      </div>
     </>
   );
 }
 
 /* ── Cierre del día ──────────────────────────────────────────────────────── */
 
-function Cierre({ companyId, d, tareas, alTerminar }: { companyId: string; d: Abierta; tareas: Tarea[]; alTerminar: () => void }) {
+function Cierre({ companyId, d, tareas, alTerminar, mia, equipo }: { companyId: string; d: Abierta; tareas: Tarea[]; alTerminar: () => void; mia?: ReactNode; equipo?: ReactNode }) {
   const hoy = d.hoy;
   const manana = otroDia(hoy, 1);
   const hechas = useMemo(() => tareas.filter((t) => t.hecha && t.hechaEl === hoy), [tareas, hoy]);
@@ -1027,6 +1044,8 @@ function Cierre({ companyId, d, tareas, alTerminar }: { companyId: string; d: Ab
 
   if (listo) {
     return (
+      <>
+      {mia}
       <section className="dly-hecha">
         <p className="dly-eyebrow">Día cerrado</p>
         <h2>{pasar.size ? `Mañana empiezas con ${plural(pasar.size, 'pendiente', 'pendientes')}.` : 'Mañana empiezas limpio.'}</h2>
@@ -1040,11 +1059,15 @@ function Cierre({ companyId, d, tareas, alTerminar }: { companyId: string; d: Ab
           </button>
         </div>
       </section>
+      {equipo}
+      </>
     );
   }
 
   return (
     <>
+      <div className="dly-columnas">
+      <div className="dly-col dly-col--izq">
       <section className="dly-bloque">
         <p className="dly-eyebrow">Lo que hiciste</p>
         <h2 className="dly-h2">
@@ -1060,7 +1083,11 @@ function Cierre({ companyId, d, tareas, alTerminar }: { companyId: string; d: Ab
         )}
         {cifras.length > 0 && <p className="dly-nota">Además: {juntar(cifras)}.</p>}
       </section>
+      {mia}
+      {equipo}
+      </div>
 
+      <div className="dly-col dly-col--der">
       <section className="dly-bloque">
         <p className="dly-eyebrow">Lo que quedó</p>
         {quedaron.length ? (
@@ -1094,13 +1121,14 @@ function Cierre({ companyId, d, tareas, alTerminar }: { companyId: string; d: Ab
         <Borradores lista={borradores} alQuitar={(id) => setBorradores((l) => l.filter((b) => b.id !== id))} nota={(b) => diaCorto(b.fecha ?? manana) + (b.hora ? ` · ${hora12(b.hora)}` : '')} />
         <p className="dly-nota">Si no hubo nada, déjalo en blanco.</p>
       </section>
-
       {error && <div className="dly-error">{error}</div>}
       <div className="dly-pie">
         <button className="dly-btn dly-btn--tinta dly-btn--grande" onClick={() => void terminar()} disabled={ocupado}>
           <Check size={15} strokeWidth={1.8} /> {ocupado ? 'Guardando…' : 'Cerrar el día'}
         </button>
         <Escuchar texto={enVoz} />
+      </div>
+      </div>
       </div>
     </>
   );
