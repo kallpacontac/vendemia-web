@@ -37,6 +37,7 @@ import {
   guardarJornada,
   leerPropuestas,
   momentoAhora,
+  ponerActiva,
   quitarAsignada,
   telefonoWhatsapp,
   terminarDaily,
@@ -409,7 +410,7 @@ const cuandoLima = (iso: string) =>
 type CuandoTarea = 'hora' | 'manana' | 'sin' | 'otro';
 
 function estadoDe(p: Miembro, m: MomentoDe | null, deHoy: boolean): { texto: string; tono: '' | 'ok' | 'falta' } {
-  if (!p.conDaily) return { texto: 'Sin daily', tono: '' };
+  if (!p.conDaily) return { texto: 'Daily apagada', tono: '' };
   if (!m) return { texto: deHoy ? 'Todavía no cierra' : 'No tuvo cierre', tono: 'falta' };
   if (m.estado === 'hecha') return { texto: deHoy ? 'Cerró su día' : 'Cerró', tono: 'ok' };
   if (m.estado === 'saltada') return { texto: 'No se conectó', tono: 'falta' };
@@ -468,6 +469,16 @@ function Equipo({ companyId, momento, d, alCambiar }: { companyId: string; momen
     setOcupado(null);
   };
 
+  /** Datos 0060: encender o apagar su daily y lo que Mia le propone. */
+  const encender = async (p: Miembro) => {
+    setOcupado(`on:${p.id}`);
+    setError(null);
+    const e = await ponerActiva(companyId, p.id, !p.conDaily);
+    if (e) setError(e);
+    await alCambiar();
+    setOcupado(null);
+  };
+
   return (
     <section className="dly-bloque dly-equipo">
       <h2 className="dly-h2">
@@ -487,6 +498,10 @@ function Equipo({ companyId, momento, d, alCambiar }: { companyId: string; momen
                 <span className="dly-persona__nombre">{p.nombre}</span>
                 <span className={`dly-estado ${est.tono ? `dly-estado--${est.tono}` : ''}`}>{est.texto}</span>
               </div>
+              <label className="dly-persona__mia" title="Su daily y lo que Mia le propone: seguimientos a clientes, contestar, preparar. Apagada, lo de sus contactos te llega a ti.">
+                <input type="checkbox" checked={p.conDaily} disabled={ocupado === `on:${p.id}`} onChange={() => void encender(p)} />
+                {p.conDaily ? 'Mia trabaja con esta persona' : 'Mia no le propone nada'}
+              </label>
               {parte?.hecho && parte.hecho.length > 0 && (
                 <p>
                   {otroDiaQue}
@@ -573,8 +588,8 @@ function Equipo({ companyId, momento, d, alCambiar }: { companyId: string; momen
       </ul>
       {sinDaily.length > 0 && (
         <p className="dly-nota">
-          {juntar(sinDaily)} {sinDaily.length === 1 ? 'todavía no usa' : 'todavía no usan'} la daily: se activa desde su cuenta, en Mi día › Daily. Las tareas que le
-          dejes igual le aparecen en su día.
+          {juntar(sinDaily)} {sinDaily.length === 1 ? 'tiene' : 'tienen'} la daily apagada: no le llegan avisos ni seguimientos, y lo de sus contactos te llega a ti.
+          Las tareas que le dejes igual le aparecen en su día.
         </p>
       )}
       {error && <div className="dly-error">{error}</div>}

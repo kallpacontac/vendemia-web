@@ -23,7 +23,7 @@
 --
 -- Requiere la 0057 (mia_le_toca). Las funciones que cambian son copias de su
 -- versión vigente (0056 y 0057) con el cambio marcado. Idempotente.
--- Prueba: tests/pruebas_0058_pglite.mjs. Deshacer: 0058_mia_prioridad_deshacer.sql.
+-- Prueba: tests/pruebas_0058_prioridad_pglite.mjs. Deshacer: 0058_mia_prioridad_deshacer.sql.
 begin;
 
 do $$

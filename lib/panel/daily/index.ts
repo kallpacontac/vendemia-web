@@ -115,7 +115,7 @@ export interface Asignada {
 export interface Miembro {
   id: string;
   nombre: string;
-  /** Activó su daily. */
+  /** Tiene la daily y a Mia encendidas (desde la 0060, todos por defecto). */
   conDaily: boolean;
   inicio: MomentoDe | null;
   cierre: MomentoDe | null;
@@ -205,6 +205,19 @@ export async function asignarTarea(companyId: string, para: string, titulo: stri
   });
   if (!error) return null;
   return error.code === 'PGRST202' || error.code === '42883' ? FALTA_0057 : error.message;
+}
+
+/**
+ * Encender o apagar la daily y a Mia para alguien del equipo (datos 0060). El dueño y el admin,
+ * a cualquiera; cada persona, la suya. Apagada = no le llega nada (ni avisos ni lo que propone Mia),
+ * y lo de sus contactos va al dueño y al admin. Devuelve el error en palabras, o null.
+ */
+export async function ponerActiva(companyId: string, persona: string, activa: boolean): Promise<string | null> {
+  const { error } = await supabase().rpc('mia_jornada_poner_activa', { p_company: companyId, p_user: persona, p_activa: activa });
+  if (!error) return null;
+  if (error.code === 'PGRST202' || error.code === '42883') return 'Falta un paso en la base: correr modules/datos/sql/0060_mia_equipo_por_defecto.sql.';
+  if (/sin_permiso/.test(error.message)) return 'Solo el dueño o un administrador cambia la daily de otra persona.';
+  return error.message;
 }
 
 export async function quitarAsignada(id: string): Promise<string | null> {
