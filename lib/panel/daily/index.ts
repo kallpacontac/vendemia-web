@@ -14,6 +14,8 @@ export type Momentos = 'dos' | 'inicio' | 'cierre';
 
 export interface Jornada {
   activa: boolean;
+  /** Datos 0061: la apagó el dueño o un admin; solo ellos la vuelven a encender. */
+  bloqueada: boolean;
   momentos: Momentos;
   /** HH:MM, hora de Lima. */
   horaInicio: string;
@@ -35,6 +37,7 @@ export interface Jornada {
 /** Lo que sugiere Mia la primera vez: los dos momentos, de lunes a sábado. */
 export const JORNADA_INICIAL: Jornada = {
   activa: true,
+  bloqueada: false,
   momentos: 'dos',
   horaInicio: '09:00',
   horaCierre: '18:30',
@@ -137,6 +140,7 @@ function deJornada(j: Record<string, unknown> | null): Jornada | null {
   if (!j) return null;
   return {
     activa: j.activa !== false,
+    bloqueada: j.bloqueada === true,
     momentos: j.momentos === 'inicio' || j.momentos === 'cierre' ? j.momentos : 'dos',
     horaInicio: hhmm(j.hora_inicio, JORNADA_INICIAL.horaInicio),
     horaCierre: hhmm(j.hora_cierre, JORNADA_INICIAL.horaCierre),
@@ -217,7 +221,14 @@ export async function ponerActiva(companyId: string, persona: string, activa: bo
   if (!error) return null;
   if (error.code === 'PGRST202' || error.code === '42883') return 'Falta un paso en la base: correr modules/datos/sql/0060_mia_equipo_por_defecto.sql.';
   if (/sin_permiso/.test(error.message)) return 'Solo el dueño o un administrador cambia la daily de otra persona.';
+  if (/bloqueada/.test(error.message)) return 'Tu daily la apagó el dueño o un administrador: solo ellos la vuelven a encender.';
   return error.message;
+}
+
+/** Datos 0061: si el WhatsApp de Mia está encendido para el negocio. null = no se sabe (falta la 0061). */
+export async function whatsappActivo(companyId: string): Promise<boolean | null> {
+  const { data, error } = await supabase().rpc('mia_whatsapp_activo', { p_company: companyId });
+  return error ? null : data === true;
 }
 
 export async function quitarAsignada(id: string): Promise<string | null> {

@@ -41,6 +41,7 @@ import {
   quitarAsignada,
   telefonoWhatsapp,
   terminarDaily,
+  whatsappActivo,
   type Abierta,
   type Jornada,
   type Miembro,
@@ -138,10 +139,14 @@ export default function Daily() {
   const [ajustes, setAjustes] = useState(false);
   const [rehacer, setRehacer] = useState(false);
   const [propuestas, setPropuestas] = useState<Propuesta[]>([]);
+  const [waNegocio, setWaNegocio] = useState<boolean | null>(null);
 
   useEffect(() => {
     if (pedido === 'inicio' || pedido === 'cierre') setMomento(pedido);
   }, [pedido]);
+  useEffect(() => {
+    if (companyId) void whatsappActivo(companyId).then(setWaNegocio);
+  }, [companyId]);
 
   const cargar = useCallback(async () => {
     if (!companyId) return;
@@ -211,10 +216,16 @@ export default function Daily() {
       )}
       {d?.jornada && !d.jornada.activa && (
         <p className="dly-nota">
-          La daily está apagada: no te aviso.{' '}
-          <button className="dly-enlace" onClick={() => setAjustes(true)}>
-            Encenderla
-          </button>
+          {d.jornada.bloqueada ? (
+            'Tu daily la apagó el dueño o un administrador: no te aviso. Solo ellos la vuelven a encender.'
+          ) : (
+            <>
+              La daily está apagada: no te aviso.{' '}
+              <button className="dly-enlace" onClick={() => setAjustes(true)}>
+                Encenderla
+              </button>
+            </>
+          )}
         </p>
       )}
 
@@ -239,6 +250,7 @@ export default function Daily() {
         <Ajustes
           inicial={d?.jornada ?? JORNADA_INICIAL}
           nueva={!d?.jornada}
+          waNegocio={waNegocio}
           alGuardar={async (j) => {
             const e = await guardarJornada(companyId, usuario, j);
             if (e) return e;
@@ -498,7 +510,7 @@ function Equipo({ companyId, momento, d, alCambiar }: { companyId: string; momen
                 <span className="dly-persona__nombre">{p.nombre}</span>
                 <span className={`dly-estado ${est.tono ? `dly-estado--${est.tono}` : ''}`}>{est.texto}</span>
               </div>
-              <label className="dly-persona__mia" title="Su daily y lo que Mia le propone: seguimientos a clientes, contestar, preparar. Apagada, lo de sus contactos te llega a ti.">
+              <label className="dly-persona__mia" title="Su daily y lo que Mia le propone: seguimientos a clientes, contestar, preparar. Apagada, lo de sus contactos te llega a ti. Si se la apagas tú, solo tú o un admin la vuelven a encender.">
                 <input type="checkbox" checked={p.conDaily} disabled={ocupado === `on:${p.id}`} onChange={() => void encender(p)} />
                 {p.conDaily ? 'Mia trabaja con esta persona' : 'Mia no le propone nada'}
               </label>
@@ -1180,11 +1192,14 @@ function Opciones<T extends string | number | null>({
 function Ajustes({
   inicial,
   nueva,
+  waNegocio,
   alGuardar,
   alCerrar,
 }: {
   inicial: Jornada;
   nueva: boolean;
+  /** Datos 0061: el WhatsApp de Mia, encendido por negocio desde la base. */
+  waNegocio: boolean | null;
   alGuardar: (j: Jornada) => Promise<string | null>;
   alCerrar: () => void;
 }) {
@@ -1221,16 +1236,20 @@ function Ajustes({
 
         <div className="dly-campo">
           <span>¿Cuándo?</span>
-          <Opciones<string>
-            valor={encendido}
-            opciones={[
-              { v: 'dos', t: 'Inicio y cierre' },
-              { v: 'cierre', t: 'Solo al cierre' },
-              { v: 'inicio', t: 'Solo al inicio' },
-              { v: 'apagada', t: 'Apagada' },
-            ]}
-            alElegir={(v) => (v === 'apagada' ? cambiar({ activa: false }) : cambiar({ activa: true, momentos: v as Jornada['momentos'] }))}
-          />
+          {inicial.bloqueada ? (
+            <small>La apagó el dueño o un administrador: solo ellos la vuelven a encender.</small>
+          ) : (
+            <Opciones<string>
+              valor={encendido}
+              opciones={[
+                { v: 'dos', t: 'Inicio y cierre' },
+                { v: 'cierre', t: 'Solo al cierre' },
+                { v: 'inicio', t: 'Solo al inicio' },
+                { v: 'apagada', t: 'Apagada' },
+              ]}
+              alElegir={(v) => (v === 'apagada' ? cambiar({ activa: false }) : cambiar({ activa: true, momentos: v as Jornada['momentos'] }))}
+            />
+          )}
           {encendido === 'dos' && <small>Recomendado: en la mañana armas el día y en la tarde lo cierras.</small>}
         </div>
 
@@ -1285,7 +1304,11 @@ function Ajustes({
               {conWa && (
                 <>
                   <input className="dly-input" inputMode="tel" placeholder="987 654 321" value={tel} onChange={(e) => setTel(e.target.value)} aria-label="Tu número de WhatsApp" />
-                  <small>Te escribe el número de avisos de Vendemia. El recordatorio va solo por el celular, para no insistirte por los dos.</small>
+                  <small>
+                    {waNegocio === false
+                      ? 'El WhatsApp de Mia todavía no está encendido para tu negocio: guardo tu número y, mientras, te aviso en el celular.'
+                      : 'Te escribe el número de avisos de Vendemia, también con lo que Mia te propone. El recordatorio va solo por el celular, para no insistirte por los dos.'}
+                  </small>
                 </>
               )}
             </div>
