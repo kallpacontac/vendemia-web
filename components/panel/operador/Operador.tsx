@@ -1051,7 +1051,7 @@ export function Postit({
           </button>
         )}
         {conEdicion && !t.hecha && (
-          <button onClick={() => setEditando(true)} title="Editar">
+          <button className="op-postit__icono" onClick={() => setEditando(true)} title="Editar" aria-label="Editar">
             <Pencil size={14} />
           </button>
         )}
@@ -1064,6 +1064,8 @@ export function Postit({
               else alBorrar();
             }}
             title="Borrar"
+            aria-label="Borrar"
+            className="op-postit__icono"
           >
             <Trash2 size={14} />
           </button>
