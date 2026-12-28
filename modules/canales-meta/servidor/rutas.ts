@@ -10,6 +10,8 @@
  *     elegir       { sello, pageId, messenger, instagram }
  *     plantillas   { pedir? }  → estado de las plantillas; con pedir, manda a revisión las que falten
  *     probar       { para, texto }  un WhatsApp de prueba por la API (lo del día a día lo manda el bot)
+ *     mensajes     {}  → { conversaciones }  lo último de Instagram y Messenger (sql/0002)
+ *     responder    { canal, para, texto }  contestar por Instagram o Messenger desde el panel
  *     desconectar  { canal }
  *
  * Quién puede: lo decide Postgres (meta_panel → tu_pagina_autorizar) con la
@@ -118,12 +120,16 @@ export async function accion(req: Request, nombre: string) {
       case 'elegir': return await elegirPagina(a.jwt, a.companyId, a.b);
       case 'plantillas': return await plantillas(a.companyId, Boolean(a.b.pedir));
       case 'probar': return await mensajePrueba(a.companyId, a.b);
+      case 'mensajes': return await bandejaPaginas(a.companyId);
+      case 'responder': return await responderPagina(a.companyId, a.b);
       case 'desconectar': return await desconectar(a.companyId, String(a.b.canal ?? ''));
       default: return json({ error: 'No existe.' }, 404);
     }
   } catch (e) {
     log('meta_accion_error', { accion: nombre, mensaje: e instanceof Error ? e.message.slice(0, 160) : 'x' });
-    if (/meta_srv_|schema cache|could not find/i.test(e instanceof Error ? e.message : '')) {
+    const m = e instanceof Error ? e.message : '';
+    if (/meta_srv_mensajes/i.test(m)) return json({ error: 'Falta aplicar modules/canales-meta/sql/0002_bandeja_paginas.sql.' }, 503);
+    if (/meta_srv_|schema cache|could not find/i.test(m)) {
       return json({ error: 'Falta aplicar modules/canales-meta/sql/0001_canales_meta.sql.' }, 503);
     }
     return json({ error: mensajeMeta(e) }, 502);
@@ -350,6 +356,58 @@ async function mensajePrueba(companyId: string, b: Record<string, unknown>) {
     cuerpo: { messaging_product: 'whatsapp', recipient_type: 'individual', to: para, ...cuerpo },
   });
   return json({ ok: true, id: r.messages?.[0]?.id ?? null });
+}
+
+// ── Bandeja de Instagram y Messenger ────────────────────────────────────────
+// El dueño ve lo que entró por su página y su Instagram y contesta desde el
+// panel (también es lo que Meta pide ver en el video de pages_messaging e
+// instagram_manage_messages). Sin nombres: leer el perfil en Messenger exige
+// otra revisión de Meta (Business Asset User Profile Access).
+
+interface FilaMensaje {
+  id: number;
+  canal: 'instagram' | 'messenger';
+  cuenta_id: string;
+  at: string;
+  eco: boolean;
+  de: string | null;
+  para: string | null;
+  texto: string | null;
+  adjuntos: string[] | null;
+}
+
+async function bandejaPaginas(companyId: string) {
+  const filas = await rpc<FilaMensaje[]>(servidor(), 'meta_srv_mensajes', { p_company: companyId, p_limite: 120 });
+  // Una conversación por cliente y canal: el cliente es quien escribe, o a quien se le contestó.
+  const porCliente = new Map<string, { canal: FilaMensaje['canal']; cliente: string; ultimo: string; mensajes: Array<{ id: number; at: string; mio: boolean; texto: string | null; adjuntos: string[] }> }>();
+  for (const f of filas ?? []) {
+    const cliente = f.eco ? f.para : f.de;
+    if (!cliente || cliente === f.cuenta_id) continue;
+    const k = `${f.canal}:${cliente}`;
+    let c = porCliente.get(k);
+    if (!c) porCliente.set(k, (c = { canal: f.canal, cliente, ultimo: f.at, mensajes: [] }));
+    if (c.mensajes.length < 12) c.mensajes.push({ id: f.id, at: f.at, mio: f.eco, texto: f.texto, adjuntos: f.adjuntos ?? [] });
+  }
+  const conversaciones = [...porCliente.values()].slice(0, 15).map((c) => ({ ...c, mensajes: c.mensajes.reverse() }));
+  return json({ ok: true, conversaciones });
+}
+
+async function responderPagina(companyId: string, b: Record<string, unknown>) {
+  const canal = String(b.canal ?? '');
+  const para = String(b.para ?? '');
+  const texto = String(b.texto ?? '').trim().slice(0, 1000);
+  if (canal !== 'instagram' && canal !== 'messenger') return json({ error: 'Canal desconocido.' }, 400);
+  if (!esId(para)) return json({ error: 'Falta a quién contestar.' }, 400);
+  if (!texto) return json({ error: 'Escribe la respuesta.' }, 400);
+  const c = await rpc<{ status: string; page_id?: string; token?: string }>(servidor(), 'meta_srv_canal', { p_company: companyId, p_canal: canal });
+  if (c.status !== 'ok' || !c.page_id || !c.token) return json({ error: `Primero conecta ${canal === 'instagram' ? 'Instagram' : 'Messenger'}.` }, 409);
+  // El mismo endpoint para los dos: con el id de Instagram (IGSID) va por Instagram.
+  // RESPONSE solo vale dentro de las 24 h desde el último mensaje del cliente.
+  const r = await graph<{ message_id?: string }>(`${c.page_id}/messages`, {
+    token: descifrar(c.token), metodo: 'POST',
+    cuerpo: { recipient: { id: para }, messaging_type: 'RESPONSE', message: { text: texto } },
+  });
+  return json({ ok: true, id: r.message_id ?? null });
 }
 
 // ── Desconectar ─────────────────────────────────────────────────────────────

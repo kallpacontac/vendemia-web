@@ -66,7 +66,7 @@ export const EMPRESA = {
  * informando de nada — el sentido de esa fecha es marcar cuándo cambió el
  * texto, y eso solo lo sabe quien lo cambia.
  */
-export const ACTUALIZADO = '17 de noviembre de 2026';
+export const ACTUALIZADO = '28 de diciembre de 2026';
 
 /**
  * La misma fecha en ISO, para el `lastmod` del sitemap.
@@ -75,7 +75,7 @@ export const ACTUALIZADO = '17 de noviembre de 2026';
  * una persona al pie de la página y la otra un rastreador, no porque puedan
  * decir cosas distintas.
  */
-export const ACTUALIZADO_ISO = '2026-11-17';
+export const ACTUALIZADO_ISO = '2026-12-28';
 
 export type Bloque = {
   h?: string;
@@ -229,6 +229,24 @@ export const PRIVACIDAD: PaginaLegal = {
       ],
     },
     {
+      /**
+       * Meta lo revisa para pages_messaging e instagram_manage_messages: qué datos
+       * de la página y del Instagram se reciben y para qué. Código:
+       * modules/canales-meta (no leemos nombres ni fotos de perfil: eso pediría
+       * otra revisión). Si empieza a leer algo más, cambiar esto ANTES.
+       */
+      h: 'Datos obtenidos de Instagram y Messenger',
+      p: [
+        'Si el negocio conecta su página de Facebook y su cuenta profesional de Instagram desde el panel (Configuración → WhatsApp oficial, Instagram y Messenger), recibimos a través de las API de Meta los mensajes directos que le escriben a esa página y a esa cuenta:',
+      ],
+      li: [
+        'El identificador que Meta asigna a quien escribe para esa página o esa cuenta (no su nombre de usuario, su foto ni su número de teléfono).',
+        'El contenido de los mensajes que esa persona envía y de las respuestas que se le dan, con los adjuntos que incluya.',
+        'Los datos técnicos de cada mensaje, como la fecha y la hora.',
+        'Para conectarlas, el nombre y el identificador de las páginas que el negocio administra y de la cuenta de Instagram vinculada, y un token de acceso de la página que guardamos cifrado.',
+      ],
+    },
+    {
       p: [
         'Esos datos se usan únicamente para prestar el servicio al negocio que nos contrató: responder a sus clientes, agendar sus citas, registrar sus pedidos y enseñarle sus conversaciones en su panel.',
         'No los vendemos, no los cedemos a terceros, no los usamos para publicidad ni para crear perfiles, y no los cruzamos entre negocios distintos: lo que un cliente le dice a un negocio no lo ve ningún otro.',
@@ -267,7 +285,7 @@ export const PRIVACIDAD: PaginaLegal = {
         'Solo con los proveedores necesarios para que el servicio funcione, que actúan como encargados y tratan únicamente lo que necesitan para su función:',
       ],
       li: [
-        'Meta, como proveedor de la API de WhatsApp Business por la que se envían y reciben los mensajes.',
+        'Meta, como proveedor de las API de WhatsApp Business, Messenger e Instagram por las que se envían y reciben los mensajes.',
         'El proveedor de inteligencia artificial que genera las respuestas de la asistente, que recibe el contenido de la conversación en curso para poder contestarla.',
         'Nuestros proveedores de alojamiento, base de datos y almacenamiento de archivos (donde se guardan las conversaciones y los archivos enviados).',
         'El proveedor de pagos, solo para cobrar el plan del negocio que nos contrata.',
@@ -294,7 +312,7 @@ export const PRIVACIDAD: PaginaLegal = {
       p: [
         `Puedes acceder a tus datos, rectificarlos, cancelarlos y oponerte a su tratamiento —los derechos ARCO de la Ley 29733— escribiendo a ${EMPRESA.email}. Responderemos en los plazos legales.`,
         'Si consideras que no hemos atendido bien tu solicitud, puedes acudir a la Autoridad Nacional de Protección de Datos Personales del Ministerio de Justicia.',
-        'Si le escribiste por WhatsApp a un negocio que usa Vendemia y quieres que se borren tus datos, el procedimiento está explicado paso a paso en nuestra página de eliminación de datos.',
+        'Si le escribiste por WhatsApp, Instagram o Messenger a un negocio que usa Vendemia y quieres que se borren tus datos, el procedimiento está explicado paso a paso en nuestra página de eliminación de datos.',
       ],
       enlaces: [{ href: '/eliminacion-de-datos', label: 'Cómo pedir la eliminación de tus datos' }],
     },
@@ -454,7 +472,7 @@ export const ELIMINACION: PaginaLegal = {
   slug: 'eliminacion-de-datos',
   titulo: 'Eliminación de datos',
   bajada:
-    'Cómo pedir que borremos tus datos, qué se borra y en cuánto tiempo. Vale tanto si eres un negocio que usa Vendemia como si le escribiste por WhatsApp a uno.',
+    'Cómo pedir que borremos tus datos, qué se borra y en cuánto tiempo. Vale tanto si eres un negocio que usa Vendemia como si le escribiste a uno por WhatsApp, Instagram o Messenger.',
   bloques: [
     {
       h: 'Cómo pedirlo',
@@ -464,7 +482,7 @@ export const ELIMINACION: PaginaLegal = {
     {
       p: ['Para encontrar tus datos necesitamos:'],
       li: [
-        'Si le escribiste a un negocio: el número de teléfono desde el que escribiste y el nombre del negocio.',
+        'Si le escribiste a un negocio: el número de teléfono desde el que escribiste (o, por Instagram o Messenger, tu usuario de Instagram o el nombre de tu perfil de Facebook) y el nombre del negocio.',
         'Si eres un negocio que usa Vendemia: el nombre del negocio y el correo o teléfono asociado a la cuenta.',
       ],
     },

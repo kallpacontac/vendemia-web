@@ -3,7 +3,7 @@
  * CANALES DE META · WhatsApp oficial (coexistencia), Instagram y Messenger
  * ══════════════════════════════════════════════════════════════════════════
  *
- * La web hace dos cosas, y ninguna es contestar:
+ * La web hace dos cosas (y una excepción):
  *   1. Conectar: el dueño pulsa «Conectar» en Configuración, pasa por la ventana
  *      de Meta (Embedded Signup para WhatsApp; Facebook Login for Business para
  *      Instagram y Messenger) y aquí se canjea el código por el token, se
@@ -11,6 +11,8 @@
  *   2. Recibir: Meta manda los mensajes a /api/meta/webhook; se comprueba la
  *      firma y se guardan en meta_eventos. El bot los lee de ahí y contesta
  *      directo a graph.facebook.com (docs/prompt-bot-meta-cloud-api.md).
+ *   La excepción: en Instagram y Messenger el dueño ve lo último y contesta a
+ *   mano desde el panel (acciones «mensajes» y «responder», sql/0002).
  *
  * Variables (Vercel):
  *   META_APP_ID / NEXT_PUBLIC_META_APP_ID   el id de la app de Meta (el mismo)

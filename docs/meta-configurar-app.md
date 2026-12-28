@@ -37,9 +37,11 @@ En **Facebook Login for Business › Settings**:
 1. **WhatsApp Embedded Signup**: plantilla «WhatsApp Embedded Signup», permisos
    `whatsapp_business_management`, `whatsapp_business_messaging`. Su **Configuration ID** va a
    `NEXT_PUBLIC_META_CONFIG_WHATSAPP`.
-2. **Páginas e Instagram**: tipo de token **User access token**, permisos `pages_show_list`,
-   `pages_manage_metadata`, `pages_messaging`, `instagram_basic`, `instagram_manage_messages`,
-   `business_management`. Su ID va a `NEXT_PUBLIC_META_CONFIG_PAGINAS`.
+2. **Páginas e Instagram**: variación «General», tipo de token **User access token**, activos
+   **Páginas** y **Cuentas de Instagram**, permisos `pages_show_list`, `pages_manage_metadata`,
+   `pages_messaging`, `instagram_basic`, `instagram_manage_messages`. Su ID va a
+   `NEXT_PUBLIC_META_CONFIG_PAGINAS`. Sin `business_management`: no se usa y pedir de más es
+   motivo de rechazo (28-dic).
 
 ## 3. Webhooks
 
@@ -59,7 +61,7 @@ Suscribir estos campos:
 
 Pedir acceso avanzado para: `whatsapp_business_management`, `whatsapp_business_messaging`,
 `pages_show_list`, `pages_manage_metadata`, `pages_messaging`, `instagram_basic`,
-`instagram_manage_messages`, `business_management`.
+`instagram_manage_messages` (la primera solicitud llevó solo los de WhatsApp: §4.2; la segunda, §4.3).
 
 Cada permiso pide un **video** corto. Se graba con el panel en producción y un número propio
 conectado (Configuración › WhatsApp oficial). Los dos de WhatsApp, como los pide Meta:
@@ -150,6 +152,58 @@ la asistente, Supabase (base de datos y archivos) y Vercel (alojamiento); respon
 Triatlón S.A.C. (Perú); no se venden datos ni se usan para publicidad; el negocio pide la
 eliminación en `/eliminacion-de-datos`. Debe coincidir con `/privacidad` (lib/legal.ts).
 
+### 4.3 La segunda solicitud: Instagram y Messenger (28-dic)
+
+La primera (WhatsApp) se aprobó el 23-dic. Esta pide 5 permisos y nada más:
+
+| Permiso | Para qué lo usa el código (modules/canales-meta/servidor/rutas.ts) |
+|---|---|
+| `pages_show_list` | `me/accounts`: la lista de páginas para que el dueño elija la de su negocio |
+| `pages_manage_metadata` | `{page}/subscribed_apps` (POST al conectar, DELETE al desconectar): que los mensajes lleguen al webhook |
+| `pages_messaging` | recibir los mensajes de la página y contestar con `{page}/messages` |
+| `instagram_basic` | leer el Instagram profesional vinculado a la página (`instagram_business_account{id,username}`) |
+| `instagram_manage_messages` | recibir los mensajes directos de ese Instagram y contestar con `{page}/messages` |
+
+No se leen nombres ni fotos de perfil (en Messenger eso exige «Business Asset User Profile
+Access», otra revisión): en la bandeja sale «Cliente ···1234».
+
+**Antes de mandarla:**
+1. Una **página de Facebook** de Vendemia y un **Instagram profesional** vinculado a ella. En la app de
+   Instagram: Configuración › Mensajes y respuestas a historias › Controles de mensajes ›
+   Herramientas conectadas › **Permitir acceso a los mensajes**.
+2. En la app de Meta, los productos **Messenger** e **Instagram** (API con inicio de sesión de Facebook).
+3. La configuración 2.2 creada, su ID en Vercel (`NEXT_PUBLIC_META_CONFIG_PAGINAS`) y desplegado.
+4. Webhooks de **Page** e **Instagram** con la misma URL y los campos de §3.
+5. `modules/canales-meta/sql/0002_bandeja_paginas.sql` corrida (la bandeja).
+6. La página conectada en el negocio de la cuenta del revisor (`unicos`), para que el revisor la vea.
+
+**El video** (uno solo, se sube en los 5 permisos; sin audio está bien):
+1. Panel › Configuración › «WhatsApp oficial, Instagram y Messenger» › **Conectar Instagram y
+   Messenger** → la ventana de Meta con los permisos → elegir la página y el Instagram → en el
+   panel, «¿Cuál es la página del negocio?» → Conectar → queda «Messenger · página» e «Instagram · @usuario».
+2. Desde otro celular, un mensaje a la página por **Messenger** → abrir «Mensajes de Instagram y
+   Messenger» en el panel → aparece → escribir la respuesta → Responder → se ve llegar en Messenger.
+3. Lo mismo por **Instagram Direct**.
+
+**Textos** (en inglés, uno por permiso):
+
+> **pages_show_list** — Vendemia is a customer-service and sales assistant for small businesses in Peru. When a business owner connects Messenger and Instagram from Settings → "WhatsApp oficial, Instagram y Messenger" → "Conectar Instagram y Messenger", we call GET /me/accounts to list the Facebook Pages they manage, so they can choose the Page of their business. We only read the Page id, name, the Page access token and the linked Instagram account. The list is shown once and is not stored; only the chosen Page is saved.
+
+> **pages_manage_metadata** — After the business owner chooses their Page, we call POST /{page-id}/subscribed_apps so that messages sent to that Page (and to its linked Instagram account) are delivered to our webhook. When the owner presses "Desconectar", we call DELETE /{page-id}/subscribed_apps. We do not change any other Page setting.
+
+> **pages_messaging** — Customers of the business write to its Facebook Page on Messenger. Vendemia receives those messages through the webhook and shows them in the business panel (Settings → "Mensajes de Instagram y Messenger"), where the business replies with POST /{page-id}/messages (messaging_type RESPONSE, within the 24-hour window). The same channel is used by the business's assistant to answer questions about its services, prices and appointments. We never send promotional or unsolicited messages.
+
+> **instagram_basic** — When the business connects its Page, we read the Instagram professional account linked to it (instagram_business_account id and username) to show the owner which Instagram account is connected and to route its Direct messages to the right business. We do not read media, followers or any other profile data.
+
+> **instagram_manage_messages** — Customers of the business send Direct messages to its Instagram professional account. Vendemia receives them through the webhook and shows them in the business panel (Settings → "Mensajes de Instagram y Messenger"), where the business replies with POST /{page-id}/messages using the customer's Instagram-scoped id, within the 24-hour window. We never send unsolicited messages.
+
+**Instrucciones para el revisor:**
+
+> 1. Go to https://vendemias.com/login and sign in with the test account provided (email and password below).
+> 2. Open Configuración → "WhatsApp oficial, Instagram y Messenger". The Facebook Page and Instagram account of our test business are already connected (Messenger · page name, Instagram · @username).
+> 3. To test messaging: send a message to that Page on Messenger, or a Direct message to that Instagram account, from any account. Open "Mensajes de Instagram y Messenger" in the same card: the message appears within 25 seconds (or press the refresh icon). Type a reply and press "Responder"; it arrives in Messenger / Instagram.
+> 4. To see the connection flow, press "Cambiar o añadir": the Facebook Login for Business dialog opens, the user grants the permissions and chooses a Page; the panel then asks which Page belongs to the business.
+
 ## 5. Variables
 
 **Vercel** (Production):
@@ -170,7 +224,8 @@ Las `NEXT_PUBLIC_` se leen al compilar: después de ponerlas, **volver a despleg
 
 ## 6. La base
 
-Correr `modules/canales-meta/sql/0001_canales_meta.sql` en el SQL Editor de Supabase. Probada en
+Correr `modules/canales-meta/sql/0001_canales_meta.sql` en el SQL Editor de Supabase (ya está, 17-dic)
+y `0002_bandeja_paginas.sql` (la bandeja de Instagram y Messenger, 28-dic). Probada en
 PGlite (`sql/tests/pruebas_0001_pglite.mjs`, 24 comprobaciones).
 
 ## 7. Lo que tiene que tener el negocio (Saray)

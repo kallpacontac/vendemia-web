@@ -17,7 +17,7 @@
  * Lo del servidor está en modules/canales-meta; la base, en su sql/0001.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Instagram, MessageCircle, Unplug } from 'lucide-react';
+import { CheckCircle2, Instagram, MessageCircle, RefreshCw, Unplug } from 'lucide-react';
 import { useSesion } from './Sesion';
 import { useAvisar } from './Avisos';
 import { supabase } from '@/lib/supabase/client';
@@ -48,6 +48,18 @@ interface PaginaFb {
   nombre: string;
   instagram: { id: string; usuario: string | null } | null;
 }
+
+interface Conversacion {
+  canal: 'instagram' | 'messenger';
+  cliente: string;
+  ultimo: string;
+  mensajes: Array<{ id: number; at: string; mio: boolean; texto: string | null; adjuntos: string[] }>;
+}
+
+const ADJUNTO: Record<string, string> = {
+  image: 'una foto', video: 'un video', audio: 'un audio', file: 'un archivo', sticker: 'un sticker',
+  story_mention: 'una mención en su historia', share: 'una publicación', reel: 'un reel',
+};
 
 interface RespuestaFb {
   authResponse?: { code?: string } | null;
@@ -139,6 +151,9 @@ export default function CanalesMeta() {
   const [pruebaPara, setPruebaPara] = useState('');
   const [pruebaTexto, setPruebaTexto] = useState('Hola, este es un mensaje de prueba de Vendemia.');
   const [pruebaPlantilla, setPruebaPlantilla] = useState(false);
+  const [bandeja, setBandeja] = useState<Conversacion[] | null>(null);
+  const [bandejaAbierta, setBandejaAbierta] = useState(false);
+  const [respuestas, setRespuestas] = useState<Record<string, string>>({});
   const sesionWa = useRef<{ event?: string; data?: { waba_id?: string; phone_number_id?: string; current_step?: string; error_message?: string } } | null>(null);
 
   const leer = useCallback(async () => {
@@ -295,6 +310,42 @@ export default function CanalesMeta() {
     avisar('Enviado por la API oficial. Revisa ese WhatsApp.');
   }
 
+  const verBandeja = useCallback(async () => {
+    if (!companyId) return;
+    const r = await llamar<{ conversaciones?: Conversacion[] }>('mensajes', { companyId });
+    if (r.error) return avisar(r.error, 'error');
+    setBandeja(r.conversaciones ?? []);
+  }, [companyId, avisar]);
+
+  // Abierta, se refresca sola cada 25 s mientras la pestaña está a la vista.
+  const hayPaginas = Boolean(ig || ms);
+  useEffect(() => {
+    if (!bandejaAbierta || !hayPaginas) return;
+    void verBandeja();
+    const t = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void verBandeja();
+    }, 25_000);
+    return () => window.clearInterval(t);
+  }, [bandejaAbierta, hayPaginas, verBandeja]);
+
+  async function responder(c: Conversacion) {
+    const k = `${c.canal}:${c.cliente}`;
+    const texto = (respuestas[k] ?? '').trim();
+    if (!companyId || !texto) return;
+    setOcupado(`resp-${k}`);
+    const r = await llamar<{ ok?: boolean }>('responder', { companyId, canal: c.canal, para: c.cliente, texto });
+    setOcupado(null);
+    if (!r.ok) return avisar(r.error ?? 'No se pudo enviar.', 'error');
+    setRespuestas((x) => ({ ...x, [k]: '' }));
+    // Se ve al momento; cuando Meta mande el eco, la lectura siguiente lo trae de la base.
+    setBandeja((b) =>
+      (b ?? []).map((x) =>
+        x === c ? { ...x, mensajes: [...x.mensajes, { id: -Date.now(), at: new Date().toISOString(), mio: true, texto, adjuntos: [] }] } : x,
+      ),
+    );
+    window.setTimeout(() => void verBandeja(), 4000);
+  }
+
   async function desconectar(canal: Canal, etiqueta: string) {
     if (!companyId || !window.confirm(`¿Desconectar ${etiqueta}? Los mensajes nuevos dejarán de entrar a Vendemia.`)) return;
     setOcupado(`fuera-${canal}`);
@@ -432,6 +483,70 @@ export default function CanalesMeta() {
                     </li>
                   ))}
               </ul>
+            )}
+            {(ig || ms) && (
+              <details style={{ marginTop: 10 }} open={bandejaAbierta} onToggle={(e) => setBandejaAbierta((e.target as HTMLDetailsElement).open)}>
+                <summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 600 }}>Mensajes de Instagram y Messenger</summary>
+                <div style={{ display: 'grid', gap: 10, marginTop: 8 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span className="muted" style={{ fontSize: 12.5 }}>Lo último que te escribieron. Se actualiza solo.</span>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => void verBandeja()} aria-label="Actualizar">
+                      <RefreshCw size={14} />
+                    </button>
+                  </div>
+                  {!bandeja ? (
+                    <p className="muted" style={{ fontSize: 13 }}>Cargando…</p>
+                  ) : bandeja.length === 0 ? (
+                    <p className="muted" style={{ fontSize: 13 }}>Todavía no entró ningún mensaje. Escríbele a tu página o a tu Instagram desde otra cuenta para probar.</p>
+                  ) : (
+                    bandeja.map((c) => {
+                      const k = `${c.canal}:${c.cliente}`;
+                      return (
+                        <div key={k} style={{ border: '1px solid var(--line, #E6E2DA)', borderRadius: 10, padding: 10, display: 'grid', gap: 6, minWidth: 0 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+                            {c.canal === 'instagram' ? <Instagram size={14} /> : <MessageCircle size={14} />}
+                            <b>{c.canal === 'instagram' ? 'Instagram' : 'Messenger'}</b>
+                            <span className="muted">· Cliente ···{c.cliente.slice(-4)} · {fecha(c.ultimo)}</span>
+                          </div>
+                          <div style={{ display: 'grid', gap: 4 }}>
+                            {c.mensajes.map((m) => (
+                              <p
+                                key={m.id}
+                                style={{
+                                  margin: 0, fontSize: 13.5, padding: '6px 9px', borderRadius: 9, maxWidth: '85%', overflowWrap: 'anywhere',
+                                  justifySelf: m.mio ? 'end' : 'start', background: m.mio ? '#EEF3EC' : '#F4F2EE',
+                                }}
+                              >
+                                {m.texto || (m.adjuntos.length ? `Envió ${m.adjuntos.map((a) => ADJUNTO[a] ?? 'un adjunto').join(', ')}` : '…')}
+                              </p>
+                            ))}
+                          </div>
+                          <div style={{ display: 'flex', gap: 6, alignItems: 'flex-end' }}>
+                            <textarea
+                              className="input"
+                              rows={1}
+                              maxLength={1000}
+                              placeholder="Escribe tu respuesta"
+                              style={{ flex: 1, minWidth: 0 }}
+                              value={respuestas[k] ?? ''}
+                              onChange={(e) => setRespuestas((x) => ({ ...x, [k]: e.target.value }))}
+                            />
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              disabled={Boolean(ocupado) || !(respuestas[k] ?? '').trim()}
+                              onClick={() => void responder(c)}
+                            >
+                              {ocupado === `resp-${k}` ? 'Enviando…' : 'Responder'}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                  <p className="muted" style={{ fontSize: 12 }}>Meta deja contestar hasta 24 horas después del último mensaje del cliente.</p>
+                </div>
+              </details>
             )}
             {paginas ? (
               <div style={{ display: 'grid', gap: 8, marginTop: 6 }}>
