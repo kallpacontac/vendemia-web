@@ -334,6 +334,8 @@ body .main .panel-header .topbar__actions { display: flex; flex-wrap: nowrap; wi
 .main--configuracion .cfg-vistas button { padding: 9px 16px; border: 1.5px solid var(--line); border-radius: var(--r-full); background: #fff; color: var(--ink-soft); cursor: pointer; font: 700 13px 'Plus Jakarta Sans'; }
 .main--configuracion .cfg-vistas button.active { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
 .main--configuracion .cfg-vistas button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.main--configuracion .cfg-probar { align-self: center; margin-left: auto; font-size: 13.5px; color: var(--ink-soft); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.main--configuracion .cfg-probar:hover { color: var(--ink); }
 /* Atajos del tono (paso 3): rellenan el texto; el puesto se marca como una opción elegida. */
 .main--configuracion .tono-atajos { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
 .main--configuracion .tono-atajos .btn.on { border-color: var(--brand); background: var(--brand-soft); color: var(--brand-txt); }

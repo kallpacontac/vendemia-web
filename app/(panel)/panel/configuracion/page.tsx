@@ -848,6 +848,12 @@ function Configuracion() {
           <button type="button" role="tab" aria-selected={vista === 'mia'} className={vista === 'mia' ? 'active' : ''} onClick={() => setVista('mia')}>
             Asistente
           </button>
+          {/* 29-dic: la misma prueba de los primeros pasos, sin tope (components/panel/empezar). */}
+          {vista === 'mia' && (
+            <Link href="/panel/empezar" className="cfg-probar">
+              Probar a Mia como cliente →
+            </Link>
+          )}
         </div>
 
         {/* Ocultas y no desmontadas: un adjunto a medio subir o un cambio sin guardar siguen ahí al volver. */}

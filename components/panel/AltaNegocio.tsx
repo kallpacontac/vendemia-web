@@ -146,8 +146,14 @@ export default function AltaNegocio({ salir }: { salir: () => Promise<void> }) {
        * Quien viene de una placa (`?origen=placa`) sigue a activarla; los demás
        * se quedan en su panel. Antes, desde /panel se iba a «Mi página», y eso
        * mandaba a Fideliza también a los negocios del bot.
+       *
+       * 29-dic: quien no iba a ninguna pantalla en concreto (la portada del
+       * panel) sigue a los primeros pasos —qué vendes y prueba a Mia— en vez de
+       * aterrizar en un Dashboard vacío. Ver components/panel/empezar.
        */
-      window.location.assign(tomarDestino() ?? rutaActual());
+      const destino = tomarDestino() ?? rutaActual();
+      const aLaPortada = /^\/panel\/?(\?.*)?$/.test(destino.split('#')[0]);
+      window.location.assign(aLaPortada ? '/panel/empezar' : destino);
     } catch (err) {
       setError(mensaje(err));
       setEnviando(false);
