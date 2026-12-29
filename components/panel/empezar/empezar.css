@@ -29,21 +29,29 @@
 
 /* ── Cabecera: los tres pasos ────────────────────────────────── */
 .emp-cab{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.emp-pasos{display:flex;align-items:center;gap:18px;margin:0;padding:0;list-style:none;flex-wrap:wrap}
-.emp-pasos li{display:inline-flex;align-items:center;gap:6px;font:500 13px/1 var(--sans);color:var(--tinta-3)}
-.emp-pasos li + li::before{content:'';width:18px;height:1px;background:var(--linea);margin-right:12px}
-.emp-pasos button{display:inline-flex;align-items:center;gap:6px;background:none;border:0;padding:4px 0;font:inherit;color:inherit;cursor:pointer}
-.emp-pasos button:disabled{cursor:default}
+.emp-pasos{display:flex;align-items:flex-end;gap:10px;margin:0;padding:0;list-style:none;flex:1 1 420px;max-width:560px}
+.emp-pasos li{display:flex;flex-direction:column;justify-content:flex-end;gap:7px;flex:1;min-width:0;font:500 13px/1 var(--sans);color:var(--tinta-3)}
+.emp-pasos__nombre{display:inline-flex;align-items:center;gap:6px;background:none;border:0;padding:2px 0;font:inherit;color:inherit;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+span.emp-pasos__nombre{cursor:default}
+.emp-pasos__nombre:disabled{cursor:default}
 .emp-pasos .is-hecho{color:var(--tinta-2)}
 .emp-pasos .is-actual{color:var(--tinta)}
-.emp-pasos .is-actual button{text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:1px}
+/* La barra de cada paso: se llena al terminarlo; el actual, a medias. */
+.emp-pasos i{position:relative;display:block;height:2px;border-radius:2px;background:var(--linea);overflow:hidden}
+.emp-pasos i::after{content:'';position:absolute;inset:0;background:var(--tinta);transform:scaleX(0);transform-origin:left;transition:transform .6s var(--curva)}
+.emp-pasos .is-actual i::after{transform:scaleX(.34)}
+.emp-pasos .is-actual.is-mitad i::after{transform:scaleX(.7)}
+.emp-pasos .is-hecho i::after{transform:scaleX(1)}
 .emp-despues{background:none;border:0;padding:6px 0;font:400 13.5px/1 var(--sans);color:var(--tinta-2);cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--linea)}
 .emp-despues:hover{color:var(--tinta);text-decoration-color:currentColor}
 
 /* ── Un paso: explica a la izquierda, se trabaja a la derecha ── */
 .emp-paso{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(20px,3.4vw,56px);align-items:start}
 .emp-izq,.emp-der{min-width:0}
-.emp-izq > *,.emp-der > *{animation:emp-sube .3s var(--curva) both}
+.emp-paso{animation:emp-entra .36s var(--curva) both}
+.emp-paso.is-atras{--dx:-22px}
+@keyframes emp-entra{from{opacity:0;transform:translateX(var(--dx,22px))}}
+.emp-izq > *,.emp-der > *{animation:emp-sube .34s var(--curva) both}
 .emp-izq > :nth-child(2){animation-delay:.06s}.emp-izq > :nth-child(3){animation-delay:.12s}.emp-izq > :nth-child(n+4){animation-delay:.18s}
 .emp-der > *{animation-delay:.1s}
 @keyframes emp-sube{from{opacity:0;transform:translateY(6px)}}
@@ -53,8 +61,15 @@
 .emp h2{margin:0;font:400 24px/1.1 var(--serif);letter-spacing:-.01em}
 .emp-sub{margin:12px 0 0;max-width:46ch;font:400 15px/1.5 var(--sans);color:var(--tinta-2)}
 .emp-pistas{margin:20px 0 0;padding:0;list-style:none;max-width:40ch}
-.emp-pistas li{padding:9px 0;border-top:1px solid var(--linea);font:400 14px/1.4 var(--sans);color:var(--tinta-2)}
-.emp-pistas li::before{content:'—';margin-right:10px;color:var(--tinta-3)}
+.emp-pistas li{border-top:1px solid var(--linea)}
+.emp-pistas button{display:flex;align-items:center;gap:10px;width:100%;padding:9px 0;background:none;border:0;text-align:left;font:400 14px/1.4 var(--sans);color:var(--tinta-2);cursor:pointer}
+.emp-pistas button:hover:not(:disabled) .emp-pistas__texto{color:var(--tinta);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--linea)}
+.emp-pistas button:disabled{cursor:default}
+.emp-pistas small{margin-left:auto;font:400 12px/1 var(--sans);color:var(--tinta-3)}
+.emp-pistas__marca{display:inline-grid;place-items:center;width:20px;height:20px;flex:none;border:1px dashed var(--tinta-3);border-radius:50%;color:var(--tinta-3);transition:background .25s,border-color .25s,color .25s}
+.emp-pistas .is-hecho .emp-pistas__marca{border:1px solid var(--tinta);background:var(--tinta);color:var(--papel-claro);animation:emp-marca .35s var(--curva)}
+.emp-pistas .is-hecho .emp-pistas__texto{color:var(--tinta)}
+@keyframes emp-marca{0%{transform:scale(.6)}60%{transform:scale(1.12)}100%{transform:scale(1)}}
 .emp-etiqueta{display:block;margin:20px 0 8px;font:500 11px/1.2 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--tinta-3)}
 .emp-nota{margin:8px 0 0;font:400 13px/1.45 var(--sans);color:var(--tinta-3)}
 .emp-error{margin:8px 0 0;font:400 13.5px/1.45 var(--sans);color:var(--mal)}
@@ -82,7 +97,15 @@
 .emp-caja.is-escuchando{border-color:var(--tinta)}
 .emp-caja textarea{min-height:clamp(190px,36vh,340px);padding:18px 20px;border:0;border-radius:18px 18px 0 0;background:transparent;resize:vertical;font:400 16px/1.55 var(--sans);color:var(--tinta);outline:none}
 .emp-caja textarea::placeholder{color:var(--tinta-3)}
-.emp-caja__pie{display:flex;align-items:center;gap:10px;padding:10px 12px;border-top:1px solid var(--linea)}
+.emp-caja__pie{position:relative;display:flex;align-items:center;gap:10px;padding:10px 12px;border-top:1px solid var(--linea)}
+/* Mientras lee: una línea que recorre el borde y el texto atenuado. */
+.emp-caja.is-leyendo textarea{color:var(--tinta-3)}
+.emp-caja.is-leyendo .emp-caja__pie::before{content:'';position:absolute;top:-1px;left:0;width:30%;height:2px;background:var(--tinta);animation:emp-recorre 1.2s var(--curva) infinite}
+@keyframes emp-recorre{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
+.emp-estado{min-height:1.45em;margin:10px 2px 0;font:400 13.5px/1.45 var(--sans);color:var(--tinta-2)}
+.emp-estado__frase{display:inline-block;animation:emp-sube .3s var(--curva) both}
+.emp-primario.is-listo{animation:emp-llama 1.4s ease-out .2s 2}
+@keyframes emp-llama{0%{box-shadow:0 0 0 0 rgba(29,28,25,.28)}100%{box-shadow:0 0 0 12px rgba(29,28,25,0)}}
 .emp-caja__pie .emp-primario{margin-left:auto}
 
 /* ── 2 · Esto entendí ────────────────────────────────────────── */
@@ -107,7 +130,7 @@ textarea.emp-campo{resize:none;field-sizing:content;min-height:2.7em}
 .emp-lista__cab{display:flex;align-items:baseline;gap:10px;padding-bottom:8px;border-bottom:1px solid var(--linea)}
 .emp-lista__cab span{font:400 13px/1 var(--sans);color:var(--tinta-3)}
 .emp-lista--reglas{margin-top:24px}
-.emp-item{display:grid;grid-template-columns:minmax(0,1fr) 108px 84px 30px;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--linea)}
+.emp-item{animation:emp-sube .32s var(--curva) both;animation-delay:calc(max(var(--i,0),0) * 55ms + 140ms);display:grid;grid-template-columns:minmax(0,1fr) 108px 84px 30px;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--linea)}
 .emp-item--sin-min{grid-template-columns:minmax(0,1fr) 120px 30px}
 .emp-item__nota{grid-column:1 / -1;margin:-2px 0 2px;font:400 12.5px/1.35 var(--sans);color:var(--tinta-3)}
 .emp-precio,.emp-min{display:flex;align-items:center;gap:4px;height:40px;padding:0 10px;box-sizing:border-box;border:1px solid var(--linea);border-radius:10px;background:var(--papel-claro)}
@@ -127,6 +150,21 @@ textarea.emp-campo{resize:none;field-sizing:content;min-height:2.7em}
 .emp-barra .emp-error{flex-basis:100%;margin:0;text-align:right}
 
 /* ── 3 · Prueba a Mia ────────────────────────────────────────── */
+.emp-mision{margin:18px 0 0;padding:0;list-style:none;max-width:420px;counter-reset:m}
+.emp-mision li{border-top:1px solid var(--linea)}
+.emp-mision button{display:flex;align-items:center;gap:12px;width:100%;padding:10px 0;background:none;border:0;text-align:left;font:400 15px/1.35 var(--sans);color:var(--tinta-3);cursor:pointer}
+.emp-mision button:disabled{cursor:default}
+.emp-mision small{margin-left:auto;font:400 12px/1 var(--sans);color:var(--tinta-3)}
+.emp-mision__n{display:inline-grid;place-items:center;width:26px;height:26px;flex:none;border:1px solid var(--linea);border-radius:50%;font:400 16px/1 var(--serif);color:var(--tinta-3);transition:background .3s,border-color .3s,color .3s}
+.emp-mision .is-actual button{color:var(--tinta)}
+.emp-mision .is-actual .emp-mision__n{border-color:var(--tinta);color:var(--tinta);animation:emp-llama 1.6s ease-out .3s 2}
+.emp-mision .is-actual button:hover:not(:disabled) span:not(.emp-mision__n){text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--tinta-3)}
+.emp-mision .is-hecho button{color:var(--tinta-2)}
+.emp-mision .is-hecho span:not(.emp-mision__n){text-decoration:line-through;text-decoration-color:var(--tinta-3)}
+.emp-mision .is-hecho .emp-mision__n{background:var(--tinta);border-color:var(--tinta);color:var(--papel-claro);animation:emp-marca .35s var(--curva)}
+.emp-listo{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;margin-top:16px;padding:14px 16px;max-width:420px;box-sizing:border-box;background:var(--papel-claro);border:1px solid var(--linea);border-radius:16px;animation:emp-sube .4s var(--curva) both}
+.emp-listo p{flex:1 1 200px;margin:0;font:400 14px/1.45 var(--sans);color:var(--tinta-2)}
+.emp-listo em{display:block;font:400 22px/1.15 var(--serif);font-style:normal;color:var(--tinta)}
 .emp-sabe{margin:20px 0 0;max-width:420px}
 .emp-sabe div{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px;padding:9px 0;border-top:1px solid var(--linea);font:400 14px/1.35 var(--sans)}
 .emp-sabe dt{font:500 11px/1.6 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--tinta-3)}
@@ -140,7 +178,11 @@ textarea.emp-campo{resize:none;field-sizing:content;min-height:2.7em}
 
 .emp-chat{display:flex;flex-direction:column;min-width:0;height:clamp(440px,calc(100dvh - 240px),820px);background:var(--papel-hondo);border:1px solid var(--linea);border-radius:20px;overflow:hidden}
 .emp-chat__hilo{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:10px;padding:18px 16px}
-.emp-chat__vacio{margin:auto;max-width:30ch;text-align:center;font:400 14.5px/1.5 var(--sans);color:var(--tinta-3)}
+.emp-chat__vacio{margin:auto;max-width:32ch;text-align:center;font:400 14.5px/1.55 var(--sans);color:var(--tinta-3)}
+.emp-chat__vacio b{font-weight:500;color:var(--tinta)}
+.emp-chat__sugeridas button.is-sugerida{border-color:var(--tinta);color:var(--tinta);animation:emp-llama 1.6s ease-out .5s 3}
+.emp-msj__mal.is-pista{animation:emp-pista 1.8s ease .6s 2}
+@keyframes emp-pista{0%,100%{color:var(--tinta-2)}35%{color:var(--tinta);text-decoration-color:var(--tinta)}}
 .emp-chat__fallo{align-self:center;text-align:center}
 .emp-msj{display:flex;flex-direction:column;max-width:min(80%,520px);animation:emp-sube .22s var(--curva) both}
 .emp-msj--cliente{align-self:flex-end;align-items:flex-end}
@@ -181,14 +223,35 @@ textarea.emp-campo{resize:none;field-sizing:content;min-height:2.7em}
 
 /* ── Tableta y celular: una columna ──────────────────────────── */
 @media(max-width:999.98px){
-  .emp-paso{grid-template-columns:1fr;gap:18px}
+  .emp-paso{grid-template-columns:1fr;gap:18px;align-items:stretch}
+  .emp-caja textarea{min-height:clamp(140px,24vh,240px)}
   /* En la prueba, el chat va justo debajo del título: lo demás, después. */
   .emp-paso--probar{display:flex;flex-direction:column}
   .emp-paso--probar .emp-izq{display:contents}
   .emp-paso--probar .emp-der{order:2}
   .emp-paso--probar .emp-sabe,.emp-paso--probar .emp-aprendidas,.emp-paso--probar .emp-acciones,.emp-paso--probar .emp-nota--pie{order:3;margin-top:0}
-  .emp-paso--probar .emp-sub{margin-top:-8px}
   .emp-chat{height:clamp(420px,68dvh,640px)}
+  /* En «Qué vendes», la caja justo debajo del título; la lista que guía, como fichas debajo. */
+  .emp-paso--vender{display:flex;flex-direction:column}
+  .emp-paso--vender .emp-izq{display:contents}
+  .emp-paso--vender .emp-der{order:1}
+  .emp-paso--vender .emp-pistas{order:2;display:flex;flex-wrap:wrap;gap:6px;margin:-6px 0 0;max-width:none}
+  .emp-paso--vender .emp-pistas li{border:0}
+  .emp-paso--vender .emp-pistas button{width:auto;padding:6px 11px 6px 7px;border:1px solid var(--linea);border-radius:999px;background:var(--papel-claro);font-size:13px;gap:7px}
+  .emp-paso--vender .emp-pistas small{display:none}
+  .emp-paso--vender .emp-pistas__marca{width:18px;height:18px}
+  .emp-paso--vender .emp-sub{margin-top:-8px}
+  .emp-mision,.emp-listo{max-width:none}
+  /* La misión, en una fila de fichas encima del chat: guía sin empujarlo fuera de la pantalla. */
+  .emp-paso--probar .emp-mision{display:flex;gap:6px;margin:-4px 0 0;overflow-x:auto;contain:inline-size;scrollbar-width:none}
+  .emp-paso--probar .emp-mision::-webkit-scrollbar{display:none}
+  .emp-paso--probar .emp-mision li{flex:none;border:0}
+  .emp-paso--probar .emp-mision button{width:auto;gap:7px;padding:5px 12px 5px 5px;border:1px solid var(--linea);border-radius:999px;background:var(--papel-claro);font-size:13px;white-space:nowrap}
+  .emp-paso--probar .emp-mision .is-actual button{border-color:var(--tinta)}
+  .emp-paso--probar .emp-mision small{display:none}
+  .emp-paso--probar .emp-mision__n{width:22px;height:22px;font-size:13px}
+  .emp-paso--probar .emp-listo{order:1}
+  .emp-paso--probar .emp-sub,.emp-paso--probar .emp-eyebrow{display:none}
   /* En «Esto entendí», lo que vendes justo debajo del título; el tipo y la descripción, después. */
   .emp-paso--revisar{display:flex;flex-direction:column}
   .emp-paso--revisar .emp-izq{display:contents}
@@ -202,9 +265,17 @@ textarea.emp-campo{resize:none;field-sizing:content;min-height:2.7em}
   .emp{border-radius:18px;padding:16px 14px}
   .emp h1{font-size:32px}
   .emp-sub{font-size:14.5px}
-  .emp-pasos{gap:10px}
-  .emp-pasos li + li::before{width:10px;margin-right:6px}
-  .emp-pistas{display:none}
+  /* Una sola fila: los tres tramos, el nombre solo del paso en curso, y la salida a la derecha. */
+  .emp-cab{flex-wrap:nowrap}
+  .emp-pasos{gap:6px;flex:1 1 auto;max-width:none;min-height:30px}
+  .emp-pasos li{font-size:12.5px}
+  .emp-pasos li:not(.is-actual) .emp-pasos__nombre{display:none}
+  .emp-pasos li.is-actual{flex:1.6}
+  .emp-despues{flex:none;font-size:13px}
+  .emp-listo{padding:12px 14px}
+  .emp-listo p span{display:none}
+  .emp-listo em{font-size:19px}
+  .emp-listo .emp-primario{min-height:40px}
   .emp-modos{grid-template-columns:1fr}
   .emp-modos button{flex-direction:row;align-items:baseline;gap:8px}
   .emp-item{grid-template-columns:minmax(0,1fr) 92px 30px}
@@ -218,8 +289,6 @@ textarea.emp-campo{resize:none;field-sizing:content;min-height:2.7em}
   .emp-barra .emp-primario{flex:1}
   .emp-volver{width:44px;min-height:44px;padding:0;justify-content:center;flex:none}
   .emp-volver span{display:none}
-  .emp-pasos li:first-child{display:none}
-  .emp-pasos li:nth-child(2)::before{display:none}
   .emp-msj{max-width:88%}
 }
 @media(prefers-reduced-motion:reduce){

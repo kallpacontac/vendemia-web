@@ -68,6 +68,48 @@ const EJEMPLO =
   'No hay clases sueltas. De lunes a viernes de 4 a 9 pm y sábados de 8 a 1.\n' +
   'Yape al 987 654 321 a nombre de Rosa Díaz.';
 
+/**
+ * Lo que guía el paso 1: se va marcando solo mientras el dueño escribe, y lo que
+ * falta se toca para empezar la frase. Detectarlo es aproximado a propósito
+ * (sin IA, al teclear): solo orienta; lo que cuenta es lo que entienda después.
+ */
+const PISTAS: { clave: string; texto: string; inicio: string; opcional: boolean; hay: (t: string) => boolean }[] = [
+  { clave: 'que', texto: 'Qué vendes y para quién', inicio: '', opcional: false, hay: (t) => t.trim().split(/\s+/).length >= 3 },
+  { clave: 'precios', texto: 'Los precios, también paquetes y promos', inicio: 'Precios: ', opcional: false, hay: (t) => /\d{2,}/.test(t) },
+  {
+    clave: 'horario',
+    texto: 'Tu horario',
+    inicio: 'Horario: ',
+    opcional: true,
+    hay: (t) => /(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|\d\s*(am|pm)\b|\bde \d{1,2} a \d{1,2}\b|horario|24 ?h)/i.test(t),
+  },
+  {
+    clave: 'pagos',
+    texto: 'Cómo te pagan',
+    inicio: 'Pagos: Yape al ',
+    opcional: true,
+    hay: (t) => /(yape|plin|efectivo|transferencia|tarjeta|bcp|interbank|bbva|scotiabank|contra ?entrega|\bpos\b)/i.test(t),
+  },
+  {
+    clave: 'condiciones',
+    texto: 'Tus condiciones',
+    inicio: 'Condiciones: ',
+    opcional: true,
+    hay: (t) => /(m[ií]nimo|adelanto|delivery|env[ií]o|reserva|no (se )?(vende|hace|acepta|atiende)|solo con|cancela)/i.test(t),
+  },
+];
+
+/** Lo que se va diciendo mientras la IA lee: que se note que avanza y en qué. */
+const LEYENDO = [
+  'Leyendo lo que escribiste…',
+  'Separando cada cosa con su precio…',
+  'Anotando tu horario y cómo te pagan…',
+  'Escribiendo las reglas para vender…',
+  'Casi listo…',
+];
+
+const ORDEN_PASOS: Paso[] = ['vender', 'revisar', 'probar'];
+
 /** Enfoca una sola vez y sin mover la página (autoFocus la desplaza hasta el campo). */
 const enfocar = (el: HTMLTextAreaElement | null) => {
   if (el && !el.dataset.enfocado) {
@@ -126,6 +168,13 @@ export default function Primeros({
   acciones: Acciones;
 }) {
   const [paso, setPaso] = useState<Paso>(pasoInicial);
+  /** Hacia dónde se va: el paso nuevo entra desde ese lado. */
+  const [dir, setDir] = useState<'adelante' | 'atras'>('adelante');
+  const ir = (p: Paso) => {
+    setDir(ORDEN_PASOS.indexOf(p) >= ORDEN_PASOS.indexOf(paso) ? 'adelante' : 'atras');
+    setPaso(p);
+  };
+  const [frase, setFrase] = useState(0);
   const [texto, setTexto] = useState('');
   const [borrador, setBorrador] = useState<Borrador | null>(null);
   const [ocupado, setOcupado] = useState<'entendiendo' | 'guardando' | null>(null);
@@ -144,6 +193,26 @@ export default function Primeros({
     if (r && r.top < 0) raiz.current?.scrollIntoView({ block: 'start' });
   }, [paso]);
 
+  useEffect(() => {
+    if (ocupado !== 'entendiendo') return setFrase(0);
+    const t = setInterval(() => setFrase((n) => Math.min(n + 1, LEYENDO.length - 1)), 1600);
+    return () => clearInterval(t);
+  }, [ocupado]);
+
+  const visto = texto;
+  const listo = PISTAS.filter((x) => !x.opcional).every((x) => x.hay(visto));
+  const agregar = (inicio: string) => {
+    const base = texto.replace(/\s+$/, '');
+    const nuevo = inicio ? (base ? `${base}\n${inicio}` : inicio) : texto;
+    setTexto(nuevo);
+    requestAnimationFrame(() => {
+      const c = caja.current;
+      if (!c) return;
+      c.focus({ preventScroll: true });
+      c.setSelectionRange(nuevo.length, nuevo.length);
+    });
+  };
+
   const dictado = useDictado(
     (dicho) => setTexto((t) => (t.trim() ? `${t.trim()}\n${dicho}` : dicho)),
     () => caja.current?.focus(),
@@ -160,7 +229,7 @@ export default function Primeros({
     if (!r) return setError('No pude leerlo esta vez. Vuelve a intentarlo en un momento.');
     if (!r.items.length && !r.descripcion) return setError('No encontré qué vendes. Escribe al menos un servicio o producto con su precio.');
     setBorrador(borradorDe(r, existentes, negocio.modo));
-    setPaso('revisar');
+    ir('revisar');
   };
 
   const guardar = async () => {
@@ -174,7 +243,7 @@ export default function Primeros({
     setCargados((n) => n + borrador.items.filter((i) => !i.id && i.nombre.trim()).length);
     if (borrador.conHorario && borrador.horario.length) setConHorario(true);
     if (borrador.conPagos && borrador.pagos.some((p) => !pagoSinNumero(p))) setConPagos(true);
-    setPaso('probar');
+    ir('probar');
   };
 
   const puedeProbar = cargados > 0;
@@ -184,17 +253,22 @@ export default function Primeros({
       <header className="emp-cab">
         <ol className="emp-pasos" aria-label="Primeros pasos">
           <li className="is-hecho">
-            <Check size={13} aria-hidden /> Tu negocio
+            <span className="emp-pasos__nombre">
+              <Check size={13} aria-hidden /> Tu negocio
+            </span>
+            <i aria-hidden />
           </li>
-          <li className={paso === 'probar' ? 'is-hecho' : 'is-actual'}>
-            <button type="button" onClick={() => setPaso(borrador && paso === 'probar' ? 'revisar' : 'vender')} disabled={ocupado !== null}>
+          <li className={paso === 'probar' ? 'is-hecho' : paso === 'revisar' ? 'is-actual is-mitad' : 'is-actual'} aria-current={paso !== 'probar' ? 'step' : undefined}>
+            <button type="button" className="emp-pasos__nombre" onClick={() => ir(borrador && paso === 'probar' ? 'revisar' : 'vender')} disabled={ocupado !== null}>
               {paso === 'probar' && <Check size={13} aria-hidden />} Qué vendes
             </button>
+            <i aria-hidden />
           </li>
-          <li className={paso === 'probar' ? 'is-actual' : ''}>
-            <button type="button" onClick={() => setPaso('probar')} disabled={!puedeProbar || ocupado !== null}>
+          <li className={paso === 'probar' ? 'is-actual' : ''} aria-current={paso === 'probar' ? 'step' : undefined}>
+            <button type="button" className="emp-pasos__nombre" onClick={() => ir('probar')} disabled={!puedeProbar || ocupado !== null}>
               Prueba a Mia
             </button>
+            <i aria-hidden />
           </li>
         </ol>
         <button type="button" className="emp-despues" onClick={acciones.salir}>
@@ -203,21 +277,32 @@ export default function Primeros({
       </header>
 
       {paso === 'vender' && (
-        <section className="emp-paso" key="vender">
+        <section className={`emp-paso emp-paso--vender is-${dir}`} key="vender">
           <div className="emp-izq">
             <p className="emp-eyebrow">{negocio.nombre}</p>
             <h1>¿Qué vendes y a cuánto?</h1>
             <p className="emp-sub">
               Cuéntalo como se lo dirías a un cliente, o pega tu lista de precios tal cual. Mia lo ordena y tú lo revisas antes de guardar.
             </p>
-            <ul className="emp-pistas">
-              <li>Qué vendes y para quién</li>
-              <li>Los precios, también paquetes y promos</li>
-              <li>Si quieres: horario, cómo te pagan y tus condiciones</li>
+            <ul className="emp-pistas" aria-label="Qué conviene contar">
+              {PISTAS.map((x) => {
+                const hay = x.hay(visto);
+                return (
+                  <li key={x.clave} className={hay ? 'is-hecho' : ''}>
+                    <button type="button" onClick={() => agregar(x.inicio)} disabled={hay || ocupado === 'entendiendo'} aria-pressed={hay}>
+                      <span className="emp-pistas__marca" aria-hidden>
+                        {hay ? <Check size={12} strokeWidth={2.5} /> : <Plus size={12} />}
+                      </span>
+                      <span className="emp-pistas__texto">{x.texto}</span>
+                      {x.opcional && !hay && <small>opcional</small>}
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           </div>
           <div className="emp-der">
-            <div className={`emp-caja${dictado.escuchando ? ' is-escuchando' : ''}`}>
+            <div className={`emp-caja${dictado.escuchando ? ' is-escuchando' : ''}${ocupado === 'entendiendo' ? ' is-leyendo' : ''}`}>
               <textarea
                 ref={caja}
                 aria-label="Qué vendes y a cuánto"
@@ -255,7 +340,7 @@ export default function Primeros({
                 )}
                 <button
                   type="button"
-                  className="emp-primario"
+                  className={`emp-primario${listo && !ocupado ? ' is-listo' : ''}`}
                   onClick={() => void entender()}
                   disabled={texto.trim().length < 3 || ocupado !== null || dictado.escuchando}
                 >
@@ -264,6 +349,19 @@ export default function Primeros({
                 </button>
               </div>
             </div>
+            <p className="emp-estado" aria-live="polite">
+              {ocupado === 'entendiendo' ? (
+                <span key={frase} className="emp-estado__frase">
+                  {LEYENDO[frase]}
+                </span>
+              ) : listo ? (
+                'Con esto Mia ya puede atender. Lo opcional suma, pero puedes seguir.'
+              ) : texto.trim() ? (
+                'Falta algo de lo que está a la izquierda; tócalo para agregarlo.'
+              ) : (
+                'Escribe, dicta 🎤 o pega tu lista de precios.'
+              )}
+            </p>
             {dictado.aviso && <p className="emp-nota">{dictado.aviso}</p>}
             {error && <p className="emp-error">{error}</p>}
           </div>
@@ -274,7 +372,8 @@ export default function Primeros({
         <Revisar
           borrador={borrador}
           cambiar={setBorrador}
-          volver={() => setPaso('vender')}
+          volver={() => ir('vender')}
+          dir={dir}
           guardar={() => void guardar()}
           guardando={ocupado === 'guardando'}
           error={error}
@@ -289,7 +388,8 @@ export default function Primeros({
           conPagos={conPagos}
           aprendidas={aprendidas}
           aprender={(r) => setAprendidas((l) => [...l, r])}
-          cambiarVenta={() => setPaso('vender')}
+          cambiarVenta={() => ir('vender')}
+          dir={dir}
           acciones={acciones}
         />
       )}
@@ -306,6 +406,7 @@ function Revisar({
   guardar,
   guardando,
   error,
+  dir,
 }: {
   borrador: Borrador;
   cambiar: (b: Borrador) => void;
@@ -313,20 +414,32 @@ function Revisar({
   guardar: () => void;
   guardando: boolean;
   error: string | null;
+  dir: 'adelante' | 'atras';
 }) {
+  /** Solo lo que llegó de la IA entra en cascada; lo que se agrega a mano aparece sin esperar. */
+  const iniciales = useRef(new Map(b.items.map((i, n) => [i.clave, n])));
   const poner = (c: Partial<Borrador>) => cambiar({ ...b, ...c });
   const ponerItem = (k: number, c: Partial<ItemBorrador>) => poner({ items: b.items.map((i) => (i.clave === k ? { ...i, ...c } : i)) });
   const conNombre = b.items.filter((i) => i.nombre.trim()).length;
   const sinPrecio = b.items.filter((i) => i.nombre.trim() && i.precio === null).length;
   const conDuracion = b.modo === 'appointment';
   const cosa = b.modo === 'ecommerce' ? 'producto' : b.modo === 'recurring_appointment' ? 'clase o paquete' : 'servicio';
+  const encontrado = [
+    `${conNombre} ${conNombre === 1 ? 'cosa que vendes' : 'cosas que vendes'}`,
+    b.reglas.length ? `${b.reglas.length} ${b.reglas.length === 1 ? 'regla' : 'reglas'}` : '',
+    b.horario.length ? 'tu horario' : '',
+    b.pagos.length ? 'cómo te pagan' : '',
+  ].filter(Boolean);
+  const resumen = encontrado.length > 1 ? `${encontrado.slice(0, -1).join(', ')} y ${encontrado[encontrado.length - 1]}` : encontrado[0];
 
   return (
-    <section className="emp-paso emp-paso--revisar" key="revisar">
+    <section className={`emp-paso emp-paso--revisar is-${dir}`} key="revisar">
       <div className="emp-izq">
         <p className="emp-eyebrow">Revisa antes de guardar</p>
         <h1>Esto entendí de tu negocio</h1>
-        <p className="emp-sub">Corrige lo que no esté bien. Todo se puede cambiar después en Catálogo y Ajustes.</p>
+        <p className="emp-sub">
+          Encontré {resumen}. Toca cualquier dato para cambiarlo; todo se puede ajustar después en Catálogo y Ajustes.
+        </p>
 
         <p className="emp-etiqueta" id="emp-modo">Cómo vendes</p>
         <div className="emp-modos" role="radiogroup" aria-labelledby="emp-modo">
@@ -384,7 +497,11 @@ function Revisar({
           </div>
           <ul>
             {b.items.map((i) => (
-              <li key={i.clave} className={`emp-item${conDuracion ? '' : ' emp-item--sin-min'}`}>
+              <li
+                key={i.clave}
+                className={`emp-item${conDuracion ? '' : ' emp-item--sin-min'}`}
+                style={{ '--i': iniciales.current.get(i.clave) ?? -2 } as React.CSSProperties}
+              >
                 <input
                   className="emp-campo emp-item__nombre"
                   aria-label="Nombre"
@@ -519,7 +636,9 @@ function Probar({
   aprender,
   cambiarVenta,
   acciones,
+  dir,
 }: {
+  dir: 'adelante' | 'atras';
   modo: Modo;
   cargados: number;
   conHorario: boolean;
@@ -535,6 +654,8 @@ function Probar({
   const [fallo, setFallo] = useState<string | null>(null);
   const [arreglos, setArreglos] = useState<Record<number, Arreglo>>({});
   const hilo = useRef<HTMLDivElement>(null);
+  const fila = useRef<HTMLOListElement>(null);
+  const entrada = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     hilo.current?.scrollTo({ top: hilo.current.scrollHeight, behavior: 'smooth' });
@@ -598,14 +719,80 @@ function Probar({
   const sugeridas = useMemo(() => PREGUNTAS[modo], [modo]);
   const ultimaMia = [...mensajes].reverse().find((m) => m.de === 'mia')?.clave;
 
+  /**
+   * La misión: lo que hay que ver para saber que Mia vende bien. Se marca sola
+   * con la conversación, y cada paso que falta se toca para probarlo.
+   */
+  const deMia = mensajes.filter((m) => m.de === 'mia').map((m) => m.texto);
+  const delCliente = mensajes.filter((m) => m.de === 'cliente').length;
+  const quiere = modo === 'ecommerce' ? 'Quiero comprar uno' : modo === 'recurring_appointment' ? 'Quiero inscribirme' : 'Quiero reservar';
+  /** Ya pidió comprar: el paso no se vuelve a mandar, se invita a seguir la conversación. */
+  const yaPidio = mensajes.some((m) => m.de === 'cliente' && m.texto === quiere);
+  /** Cerrar = Mia pide el pago o la captura, o da por hecha la reserva o el pedido. Preguntar «¿cuál prefieres?» no cuenta. */
+  const cerro = deMia.some((t) =>
+    /(captura|yape al|plin al|transferencia|te esperamos|(qued[oó]|est[aá]) (reservad|anotad|inscrit|registrad|confirmad)|ya (tengo|est[aá]s?) (anotad|inscrit|registrad|reservad)|te (anoto|reservo|inscribo|registro))/i.test(t),
+  );
+  const mision = [
+    { texto: 'Salúdala como cliente', hecho: deMia.length > 0, probar: () => enviar(sugeridas[0]) },
+    { texto: 'Pídele precios', hecho: deMia.some((t) => /S\/\s?\d|\d{2,}\s?soles/i.test(t)), probar: () => enviar('¿Qué precios tienen?') },
+    {
+      texto: modo === 'ecommerce' ? 'Intenta comprar' : modo === 'recurring_appointment' ? 'Intenta inscribirte' : 'Intenta reservar',
+      hecho: delCliente >= 2 && cerro,
+      probar: () => (yaPidio ? entrada.current?.focus({ preventScroll: true }) : enviar(quiere)),
+      despues: 'Contesta lo que te pida hasta cerrar',
+    },
+    {
+      texto: 'Si algo no te gustó, corrígelo',
+      hecho: aprendidas.length > 0,
+      probar: () => ultimaMia !== undefined && ponerArreglo(ultimaMia, {}),
+      opcional: true,
+    },
+  ];
+  const actual = mision.findIndex((x) => !x.hecho);
+
+  // En el celular la misión es una fila que se desliza: el paso actual, siempre a la vista.
+  useEffect(() => {
+    const ol = fila.current;
+    const li = ol?.querySelector<HTMLElement>('.is-actual');
+    if (ol && li && ol.scrollWidth > ol.clientWidth) ol.scrollTo({ left: li.offsetLeft - ol.offsetLeft - 8, behavior: 'smooth' });
+  }, [actual]);
+  const vende = mision.slice(0, 3).every((x) => x.hecho);
+
   return (
-    <section className="emp-paso emp-paso--probar" key="probar">
+    <section className={`emp-paso emp-paso--probar is-${dir}`} key="probar">
       <div className="emp-izq">
         <p className="emp-eyebrow">Sin límite de pruebas</p>
         <h1>Prueba a Mia</h1>
-        <p className="emp-sub">
-          Escríbele como si fueras un cliente. Si una respuesta no te gusta, toca «¿Algo no estuvo bien?» y dile cómo debió ser: se vuelve una regla.
-        </p>
+        <p className="emp-sub">Hazte pasar por un cliente. Sigue estos pasos (tócalos y se escriben solos) o escríbele lo que quieras.</p>
+
+        <ol className="emp-mision" ref={fila}>
+          {mision.map((x, n) => (
+            <li key={x.texto} className={x.hecho ? 'is-hecho' : n === actual ? 'is-actual' : ''}>
+              <button
+                type="button"
+                onClick={x.probar}
+                disabled={x.hecho || esperando || (n === 3 && ultimaMia === undefined)}
+              >
+                <span className="emp-mision__n" aria-hidden>
+                  {x.hecho ? <Check size={14} strokeWidth={2.4} /> : n + 1}
+                </span>
+                <span>{n === 2 && yaPidio && !x.hecho ? x.despues : x.texto}</span>
+                {x.opcional && !x.hecho && <small>opcional</small>}
+              </button>
+            </li>
+          ))}
+        </ol>
+
+        {vende && (
+          <div className="emp-listo" role="status">
+            <p>
+              <em>Mia ya vende como tú.</em> <span>Sigue probando lo que quieras o entra a tu panel.</span>
+            </p>
+            <button type="button" className="emp-primario" onClick={acciones.salir}>
+              Ir a mi panel <ArrowRight size={16} aria-hidden />
+            </button>
+          </div>
+        )}
 
         <dl className="emp-sabe">
           <div>
@@ -649,7 +836,13 @@ function Probar({
       <div className="emp-der">
         <div className="emp-chat">
           <div className="emp-chat__hilo" ref={hilo} aria-live="polite">
-            {!mensajes.length && <p className="emp-chat__vacio">Empieza tú: escribe lo que te escribiría un cliente, o toca una de abajo.</p>}
+            {!mensajes.length && (
+              <p className="emp-chat__vacio">
+                Aquí verás lo que tu cliente vería en WhatsApp.
+                <br />
+                Empieza saludando: toca <b>«{sugeridas[0]}»</b> abajo.
+              </p>
+            )}
             {mensajes.map((m) => {
               const a = arreglos[m.clave];
               return (
@@ -659,7 +852,11 @@ function Probar({
                     <div className="emp-msj__pie">
                       {m.corregida && <span className="emp-msj__marca">Con la regla nueva</span>}
                       {!a && !esperando && (
-                        <button type="button" className={`emp-enlace emp-msj__mal${m.clave === ultimaMia ? ' is-ultima' : ''}`} onClick={() => ponerArreglo(m.clave, {})}>
+                        <button
+                          type="button"
+                          className={`emp-enlace emp-msj__mal${m.clave === ultimaMia ? ' is-ultima' : ''}${m.clave === ultimaMia && !aprendidas.length && deMia.length <= 2 ? ' is-pista' : ''}`}
+                          onClick={() => ponerArreglo(m.clave, {})}
+                        >
                           ¿Algo no estuvo bien?
                         </button>
                       )}
@@ -740,8 +937,8 @@ function Probar({
           </div>
 
           <div className="emp-chat__sugeridas">
-            {sugeridas.map((s) => (
-              <button key={s} type="button" onClick={() => enviar(s)} disabled={esperando}>
+            {sugeridas.map((s, n) => (
+              <button key={s} type="button" className={n === 0 && !mensajes.length ? 'is-sugerida' : ''} onClick={() => enviar(s)} disabled={esperando}>
                 {s}
               </button>
             ))}
@@ -754,6 +951,7 @@ function Probar({
             }}
           >
             <textarea
+              ref={entrada}
               aria-label="Escríbele a Mia como cliente"
               placeholder="Escribe como cliente…"
               rows={1}
